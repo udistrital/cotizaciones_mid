@@ -1,0 +1,3750 @@
+swagger: "2.0"
+info:
+  title: beego Test API
+  description: |
+    beego has a very cool tools to autogenerate documents for your API
+  version: 1.0.0
+  termsOfService: http://beego.me/
+  contact:
+    email: astaxie@gmail.com
+  license:
+    name: Apache 2.0
+    url: http://www.apache.org/licenses/LICENSE-2.0.html
+basePath: /v1
+paths:
+  /cargue_masivo/:
+    get:
+      tags:
+      - cargue_masivo
+      description: |-
+        get CargueMasivo
+        <br>
+      operationId: CargueMasivoController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.CargueMasivo'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - cargue_masivo
+      description: |-
+        create CargueMasivo
+        <br>
+      operationId: CargueMasivoController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for CargueMasivo content
+        required: true
+        schema:
+          $ref: '#/definitions/models.CargueMasivo'
+      responses:
+        "201":
+          description: '{int} models.CargueMasivo'
+        "400":
+          description: the request contains incorrect syntax
+  /cargue_masivo/{id}:
+    get:
+      tags:
+      - cargue_masivo
+      description: |-
+        get CargueMasivo by id
+        <br>
+      operationId: CargueMasivoController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.CargueMasivo'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - cargue_masivo
+      description: |-
+        update the CargueMasivo
+        <br>
+      operationId: CargueMasivoController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for CargueMasivo content
+        required: true
+        schema:
+          $ref: '#/definitions/models.CargueMasivo'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.CargueMasivo'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - cargue_masivo
+      description: |-
+        delete the CargueMasivo
+        <br>
+      operationId: CargueMasivoController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /decision_solicitante/:
+    get:
+      tags:
+      - decision_solicitante
+      description: |-
+        get DecisionSolicitante
+        <br>
+      operationId: DecisionSolicitanteController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.DecisionSolicitante'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - decision_solicitante
+      description: |-
+        create DecisionSolicitante
+        <br>
+      operationId: DecisionSolicitanteController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for DecisionSolicitante content
+        required: true
+        schema:
+          $ref: '#/definitions/models.DecisionSolicitante'
+      responses:
+        "201":
+          description: '{int} models.DecisionSolicitante'
+        "400":
+          description: the request contains incorrect syntax
+  /decision_solicitante/{id}:
+    get:
+      tags:
+      - decision_solicitante
+      description: |-
+        get DecisionSolicitante by id
+        <br>
+      operationId: DecisionSolicitanteController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.DecisionSolicitante'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - decision_solicitante
+      description: |-
+        update the DecisionSolicitante
+        <br>
+      operationId: DecisionSolicitanteController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for DecisionSolicitante content
+        required: true
+        schema:
+          $ref: '#/definitions/models.DecisionSolicitante'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.DecisionSolicitante'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - decision_solicitante
+      description: |-
+        delete the DecisionSolicitante
+        <br>
+      operationId: DecisionSolicitanteController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /documento/:
+    get:
+      tags:
+      - documento
+      description: |-
+        get Documento
+        <br>
+      operationId: DocumentoController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.Documento'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - documento
+      description: |-
+        create Documento
+        <br>
+      operationId: DocumentoController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for Documento content
+        required: true
+        schema:
+          $ref: '#/definitions/models.Documento'
+      responses:
+        "201":
+          description: '{int} models.Documento'
+        "400":
+          description: the request contains incorrect syntax
+  /documento/{id}:
+    get:
+      tags:
+      - documento
+      description: |-
+        get Documento by id
+        <br>
+      operationId: DocumentoController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.Documento'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - documento
+      description: |-
+        update the Documento
+        <br>
+      operationId: DocumentoController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for Documento content
+        required: true
+        schema:
+          $ref: '#/definitions/models.Documento'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.Documento'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - documento
+      description: |-
+        delete the Documento
+        <br>
+      operationId: DocumentoController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /documento_cotizacion/:
+    get:
+      tags:
+      - documento_cotizacion
+      description: |-
+        get DocumentoCotizacion
+        <br>
+      operationId: DocumentoCotizacionController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.DocumentoCotizacion'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - documento_cotizacion
+      description: |-
+        create DocumentoCotizacion
+        <br>
+      operationId: DocumentoCotizacionController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for DocumentoCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.DocumentoCotizacion'
+      responses:
+        "201":
+          description: '{int} models.DocumentoCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+  /documento_cotizacion/{id}:
+    get:
+      tags:
+      - documento_cotizacion
+      description: |-
+        get DocumentoCotizacion by id
+        <br>
+      operationId: DocumentoCotizacionController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.DocumentoCotizacion'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - documento_cotizacion
+      description: |-
+        update the DocumentoCotizacion
+        <br>
+      operationId: DocumentoCotizacionController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for DocumentoCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.DocumentoCotizacion'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.DocumentoCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - documento_cotizacion
+      description: |-
+        delete the DocumentoCotizacion
+        <br>
+      operationId: DocumentoCotizacionController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /documento_requerido/:
+    get:
+      tags:
+      - documento_requerido
+      description: |-
+        get DocumentoRequerido
+        <br>
+      operationId: DocumentoRequeridoController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.DocumentoRequerido'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - documento_requerido
+      description: |-
+        create DocumentoRequerido
+        <br>
+      operationId: DocumentoRequeridoController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for DocumentoRequerido content
+        required: true
+        schema:
+          $ref: '#/definitions/models.DocumentoRequerido'
+      responses:
+        "201":
+          description: '{int} models.DocumentoRequerido'
+        "400":
+          description: the request contains incorrect syntax
+  /documento_requerido/{id}:
+    get:
+      tags:
+      - documento_requerido
+      description: |-
+        get DocumentoRequerido by id
+        <br>
+      operationId: DocumentoRequeridoController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.DocumentoRequerido'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - documento_requerido
+      description: |-
+        update the DocumentoRequerido
+        <br>
+      operationId: DocumentoRequeridoController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for DocumentoRequerido content
+        required: true
+        schema:
+          $ref: '#/definitions/models.DocumentoRequerido'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.DocumentoRequerido'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - documento_requerido
+      description: |-
+        delete the DocumentoRequerido
+        <br>
+      operationId: DocumentoRequeridoController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /forma_pago/:
+    get:
+      tags:
+      - forma_pago
+      description: |-
+        get FormaPago
+        <br>
+      operationId: FormaPagoController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.FormaPago'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - forma_pago
+      description: |-
+        create FormaPago
+        <br>
+      operationId: FormaPagoController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for FormaPago content
+        required: true
+        schema:
+          $ref: '#/definitions/models.FormaPago'
+      responses:
+        "201":
+          description: '{int} models.FormaPago'
+        "400":
+          description: the request contains incorrect syntax
+  /forma_pago/{id}:
+    get:
+      tags:
+      - forma_pago
+      description: |-
+        get FormaPago by id
+        <br>
+      operationId: FormaPagoController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.FormaPago'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - forma_pago
+      description: |-
+        update the FormaPago
+        <br>
+      operationId: FormaPagoController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for FormaPago content
+        required: true
+        schema:
+          $ref: '#/definitions/models.FormaPago'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.FormaPago'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - forma_pago
+      description: |-
+        delete the FormaPago
+        <br>
+      operationId: FormaPagoController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /hist_det_cotizacion/:
+    get:
+      tags:
+      - hist_det_cotizacion
+      description: |-
+        get HistDetCotizacion
+        <br>
+      operationId: HistDetCotizacionController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistDetCotizacion'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - hist_det_cotizacion
+      description: |-
+        create HistDetCotizacion
+        <br>
+      operationId: HistDetCotizacionController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for HistDetCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.HistDetCotizacion'
+      responses:
+        "201":
+          description: '{int} models.HistDetCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+  /hist_det_cotizacion/{id}:
+    get:
+      tags:
+      - hist_det_cotizacion
+      description: |-
+        get HistDetCotizacion by id
+        <br>
+      operationId: HistDetCotizacionController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistDetCotizacion'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - hist_det_cotizacion
+      description: |-
+        update the HistDetCotizacion
+        <br>
+      operationId: HistDetCotizacionController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for HistDetCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.HistDetCotizacion'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistDetCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - hist_det_cotizacion
+      description: |-
+        delete the HistDetCotizacion
+        <br>
+      operationId: HistDetCotizacionController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /hist_det_solicitud_cotizacion/:
+    get:
+      tags:
+      - hist_det_solicitud_cotizacion
+      description: |-
+        get HistDetSolicitudCotizacion
+        <br>
+      operationId: HistDetSolicitudCotizacionController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistDetSolicitudCotizacion'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - hist_det_solicitud_cotizacion
+      description: |-
+        create HistDetSolicitudCotizacion
+        <br>
+      operationId: HistDetSolicitudCotizacionController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for HistDetSolicitudCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.HistDetSolicitudCotizacion'
+      responses:
+        "201":
+          description: '{int} models.HistDetSolicitudCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+  /hist_det_solicitud_cotizacion/{id}:
+    get:
+      tags:
+      - hist_det_solicitud_cotizacion
+      description: |-
+        get HistDetSolicitudCotizacion by id
+        <br>
+      operationId: HistDetSolicitudCotizacionController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistDetSolicitudCotizacion'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - hist_det_solicitud_cotizacion
+      description: |-
+        update the HistDetSolicitudCotizacion
+        <br>
+      operationId: HistDetSolicitudCotizacionController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for HistDetSolicitudCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.HistDetSolicitudCotizacion'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistDetSolicitudCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - hist_det_solicitud_cotizacion
+      description: |-
+        delete the HistDetSolicitudCotizacion
+        <br>
+      operationId: HistDetSolicitudCotizacionController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /hist_mst_cotizacion/:
+    get:
+      tags:
+      - hist_mst_cotizacion
+      description: |-
+        get HistMstCotizacion
+        <br>
+      operationId: HistMstCotizacionController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistMstCotizacion'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - hist_mst_cotizacion
+      description: |-
+        create HistMstCotizacion
+        <br>
+      operationId: HistMstCotizacionController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for HistMstCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.HistMstCotizacion'
+      responses:
+        "201":
+          description: '{int} models.HistMstCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+  /hist_mst_cotizacion/{id}:
+    get:
+      tags:
+      - hist_mst_cotizacion
+      description: |-
+        get HistMstCotizacion by id
+        <br>
+      operationId: HistMstCotizacionController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistMstCotizacion'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - hist_mst_cotizacion
+      description: |-
+        update the HistMstCotizacion
+        <br>
+      operationId: HistMstCotizacionController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for HistMstCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.HistMstCotizacion'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistMstCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - hist_mst_cotizacion
+      description: |-
+        delete the HistMstCotizacion
+        <br>
+      operationId: HistMstCotizacionController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /hist_mst_solicitud_cotizacion/:
+    get:
+      tags:
+      - hist_mst_solicitud_cotizacion
+      description: |-
+        get HistMstSolicitudCotizacion
+        <br>
+      operationId: HistMstSolicitudCotizacionController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistMstSolicitudCotizacion'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - hist_mst_solicitud_cotizacion
+      description: |-
+        create HistMstSolicitudCotizacion
+        <br>
+      operationId: HistMstSolicitudCotizacionController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for HistMstSolicitudCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.HistMstSolicitudCotizacion'
+      responses:
+        "201":
+          description: '{int} models.HistMstSolicitudCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+  /hist_mst_solicitud_cotizacion/{id}:
+    get:
+      tags:
+      - hist_mst_solicitud_cotizacion
+      description: |-
+        get HistMstSolicitudCotizacion by id
+        <br>
+      operationId: HistMstSolicitudCotizacionController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistMstSolicitudCotizacion'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - hist_mst_solicitud_cotizacion
+      description: |-
+        update the HistMstSolicitudCotizacion
+        <br>
+      operationId: HistMstSolicitudCotizacionController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for HistMstSolicitudCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.HistMstSolicitudCotizacion'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistMstSolicitudCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - hist_mst_solicitud_cotizacion
+      description: |-
+        delete the HistMstSolicitudCotizacion
+        <br>
+      operationId: HistMstSolicitudCotizacionController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /hist_mst_solicitud_cotizacion_estado_hist/:
+    get:
+      tags:
+      - hist_mst_solicitud_cotizacion_estado_hist
+      description: |-
+        get HistMstSolicitudCotizacionEstadoHist
+        <br>
+      operationId: HistMstSolicitudCotizacionEstadoHistController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistMstSolicitudCotizacionEstadoHist'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - hist_mst_solicitud_cotizacion_estado_hist
+      description: |-
+        create HistMstSolicitudCotizacionEstadoHist
+        <br>
+      operationId: HistMstSolicitudCotizacionEstadoHistController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for HistMstSolicitudCotizacionEstadoHist content
+        required: true
+        schema:
+          $ref: '#/definitions/models.HistMstSolicitudCotizacionEstadoHist'
+      responses:
+        "201":
+          description: '{int} models.HistMstSolicitudCotizacionEstadoHist'
+        "400":
+          description: the request contains incorrect syntax
+  /hist_mst_solicitud_cotizacion_estado_hist/{id}:
+    get:
+      tags:
+      - hist_mst_solicitud_cotizacion_estado_hist
+      description: |-
+        get HistMstSolicitudCotizacionEstadoHist by id
+        <br>
+      operationId: HistMstSolicitudCotizacionEstadoHistController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistMstSolicitudCotizacionEstadoHist'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - hist_mst_solicitud_cotizacion_estado_hist
+      description: |-
+        update the HistMstSolicitudCotizacionEstadoHist
+        <br>
+      operationId: HistMstSolicitudCotizacionEstadoHistController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for HistMstSolicitudCotizacionEstadoHist content
+        required: true
+        schema:
+          $ref: '#/definitions/models.HistMstSolicitudCotizacionEstadoHist'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.HistMstSolicitudCotizacionEstadoHist'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - hist_mst_solicitud_cotizacion_estado_hist
+      description: |-
+        delete the HistMstSolicitudCotizacionEstadoHist
+        <br>
+      operationId: HistMstSolicitudCotizacionEstadoHistController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /mst_cotizacion/:
+    get:
+      tags:
+      - mst_cotizacion
+      description: |-
+        get MstCotizacion
+        <br>
+      operationId: MstCotizacionController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.MstCotizacion'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - mst_cotizacion
+      description: |-
+        create MstCotizacion
+        <br>
+      operationId: MstCotizacionController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for MstCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.MstCotizacion'
+      responses:
+        "201":
+          description: '{int} models.MstCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+  /mst_cotizacion/{id}:
+    get:
+      tags:
+      - mst_cotizacion
+      description: |-
+        get MstCotizacion by id
+        <br>
+      operationId: MstCotizacionController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.MstCotizacion'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - mst_cotizacion
+      description: |-
+        update the MstCotizacion
+        <br>
+      operationId: MstCotizacionController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for MstCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.MstCotizacion'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.MstCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - mst_cotizacion
+      description: |-
+        delete the MstCotizacion
+        <br>
+      operationId: MstCotizacionController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /mst_solicitud_cotizacion/:
+    get:
+      tags:
+      - mst_solicitud_cotizacion
+      description: |-
+        get MstSolicitudCotizacion
+        <br>
+      operationId: MstSolicitudCotizacionController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.MstSolicitudCotizacion'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - mst_solicitud_cotizacion
+      description: |-
+        create MstSolicitudCotizacion
+        <br>
+      operationId: MstSolicitudCotizacionController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for MstSolicitudCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.MstSolicitudCotizacion'
+      responses:
+        "201":
+          description: '{int} models.MstSolicitudCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+  /mst_solicitud_cotizacion/{id}:
+    get:
+      tags:
+      - mst_solicitud_cotizacion
+      description: |-
+        get MstSolicitudCotizacion by id
+        <br>
+      operationId: MstSolicitudCotizacionController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.MstSolicitudCotizacion'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - mst_solicitud_cotizacion
+      description: |-
+        update the MstSolicitudCotizacion
+        <br>
+      operationId: MstSolicitudCotizacionController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for MstSolicitudCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.MstSolicitudCotizacion'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.MstSolicitudCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - mst_solicitud_cotizacion
+      description: |-
+        delete the MstSolicitudCotizacion
+        <br>
+      operationId: MstSolicitudCotizacionController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /notificacion/:
+    get:
+      tags:
+      - notificacion
+      description: |-
+        get Notificacion
+        <br>
+      operationId: NotificacionController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.Notificacion'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - notificacion
+      description: |-
+        create Notificacion
+        <br>
+      operationId: NotificacionController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for Notificacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.Notificacion'
+      responses:
+        "201":
+          description: '{int} models.Notificacion'
+        "400":
+          description: the request contains incorrect syntax
+  /notificacion/{id}:
+    get:
+      tags:
+      - notificacion
+      description: |-
+        get Notificacion by id
+        <br>
+      operationId: NotificacionController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.Notificacion'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - notificacion
+      description: |-
+        update the Notificacion
+        <br>
+      operationId: NotificacionController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for Notificacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.Notificacion'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.Notificacion'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - notificacion
+      description: |-
+        delete the Notificacion
+        <br>
+      operationId: NotificacionController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /rel_hist_mst_det_cotizacion/:
+    get:
+      tags:
+      - rel_hist_mst_det_cotizacion
+      description: |-
+        get RelHistMstDetCotizacion
+        <br>
+      operationId: RelHistMstDetCotizacionController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.RelHistMstDetCotizacion'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - rel_hist_mst_det_cotizacion
+      description: |-
+        create RelHistMstDetCotizacion
+        <br>
+      operationId: RelHistMstDetCotizacionController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for RelHistMstDetCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.RelHistMstDetCotizacion'
+      responses:
+        "201":
+          description: '{int} models.RelHistMstDetCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+  /rel_hist_mst_det_cotizacion/{id}:
+    get:
+      tags:
+      - rel_hist_mst_det_cotizacion
+      description: |-
+        get RelHistMstDetCotizacion by id
+        <br>
+      operationId: RelHistMstDetCotizacionController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.RelHistMstDetCotizacion'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - rel_hist_mst_det_cotizacion
+      description: |-
+        update the RelHistMstDetCotizacion
+        <br>
+      operationId: RelHistMstDetCotizacionController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for RelHistMstDetCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.RelHistMstDetCotizacion'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.RelHistMstDetCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - rel_hist_mst_det_cotizacion
+      description: |-
+        delete the RelHistMstDetCotizacion
+        <br>
+      operationId: RelHistMstDetCotizacionController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /rel_hist_mst_det_solicitud_cotizacion/:
+    get:
+      tags:
+      - rel_hist_mst_det_solicitud_cotizacion
+      description: |-
+        get RelHistMstDetSolicitudCotizacion
+        <br>
+      operationId: RelHistMstDetSolicitudCotizacionController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.RelHistMstDetSolicitudCotizacion'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - rel_hist_mst_det_solicitud_cotizacion
+      description: |-
+        create RelHistMstDetSolicitudCotizacion
+        <br>
+      operationId: RelHistMstDetSolicitudCotizacionController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for RelHistMstDetSolicitudCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.RelHistMstDetSolicitudCotizacion'
+      responses:
+        "201":
+          description: '{int} models.RelHistMstDetSolicitudCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+  /rel_hist_mst_det_solicitud_cotizacion/{id}:
+    get:
+      tags:
+      - rel_hist_mst_det_solicitud_cotizacion
+      description: |-
+        get RelHistMstDetSolicitudCotizacion by id
+        <br>
+      operationId: RelHistMstDetSolicitudCotizacionController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.RelHistMstDetSolicitudCotizacion'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - rel_hist_mst_det_solicitud_cotizacion
+      description: |-
+        update the RelHistMstDetSolicitudCotizacion
+        <br>
+      operationId: RelHistMstDetSolicitudCotizacionController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for RelHistMstDetSolicitudCotizacion content
+        required: true
+        schema:
+          $ref: '#/definitions/models.RelHistMstDetSolicitudCotizacion'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.RelHistMstDetSolicitudCotizacion'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - rel_hist_mst_det_solicitud_cotizacion
+      description: |-
+        delete the RelHistMstDetSolicitudCotizacion
+        <br>
+      operationId: RelHistMstDetSolicitudCotizacionController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /rel_mst_solicitud_cotizacion_documento/:
+    get:
+      tags:
+      - rel_mst_solicitud_cotizacion_documento
+      description: |-
+        get RelMstSolicitudCotizacionDocumento
+        <br>
+      operationId: RelMstSolicitudCotizacionDocumentoController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.RelMstSolicitudCotizacionDocumento'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - rel_mst_solicitud_cotizacion_documento
+      description: |-
+        create RelMstSolicitudCotizacionDocumento
+        <br>
+      operationId: RelMstSolicitudCotizacionDocumentoController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for RelMstSolicitudCotizacionDocumento content
+        required: true
+        schema:
+          $ref: '#/definitions/models.RelMstSolicitudCotizacionDocumento'
+      responses:
+        "201":
+          description: '{int} models.RelMstSolicitudCotizacionDocumento'
+        "400":
+          description: the request contains incorrect syntax
+  /rel_mst_solicitud_cotizacion_documento/{id}:
+    get:
+      tags:
+      - rel_mst_solicitud_cotizacion_documento
+      description: |-
+        get RelMstSolicitudCotizacionDocumento by id
+        <br>
+      operationId: RelMstSolicitudCotizacionDocumentoController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.RelMstSolicitudCotizacionDocumento'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - rel_mst_solicitud_cotizacion_documento
+      description: |-
+        update the RelMstSolicitudCotizacionDocumento
+        <br>
+      operationId: RelMstSolicitudCotizacionDocumentoController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for RelMstSolicitudCotizacionDocumento content
+        required: true
+        schema:
+          $ref: '#/definitions/models.RelMstSolicitudCotizacionDocumento'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.RelMstSolicitudCotizacionDocumento'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - rel_mst_solicitud_cotizacion_documento
+      description: |-
+        delete the RelMstSolicitudCotizacionDocumento
+        <br>
+      operationId: RelMstSolicitudCotizacionDocumentoController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /rel_solicitud_cotizacion_proveedor/:
+    get:
+      tags:
+      - rel_solicitud_cotizacion_proveedor
+      description: |-
+        get RelSolicitudCotizacionProveedor
+        <br>
+      operationId: RelSolicitudCotizacionProveedorController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.RelSolicitudCotizacionProveedor'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - rel_solicitud_cotizacion_proveedor
+      description: |-
+        create RelSolicitudCotizacionProveedor
+        <br>
+      operationId: RelSolicitudCotizacionProveedorController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for RelSolicitudCotizacionProveedor content
+        required: true
+        schema:
+          $ref: '#/definitions/models.RelSolicitudCotizacionProveedor'
+      responses:
+        "201":
+          description: '{int} models.RelSolicitudCotizacionProveedor'
+        "400":
+          description: the request contains incorrect syntax
+  /rel_solicitud_cotizacion_proveedor/{id}:
+    get:
+      tags:
+      - rel_solicitud_cotizacion_proveedor
+      description: |-
+        get RelSolicitudCotizacionProveedor by id
+        <br>
+      operationId: RelSolicitudCotizacionProveedorController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.RelSolicitudCotizacionProveedor'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - rel_solicitud_cotizacion_proveedor
+      description: |-
+        update the RelSolicitudCotizacionProveedor
+        <br>
+      operationId: RelSolicitudCotizacionProveedorController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for RelSolicitudCotizacionProveedor content
+        required: true
+        schema:
+          $ref: '#/definitions/models.RelSolicitudCotizacionProveedor'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.RelSolicitudCotizacionProveedor'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - rel_solicitud_cotizacion_proveedor
+      description: |-
+        delete the RelSolicitudCotizacionProveedor
+        <br>
+      operationId: RelSolicitudCotizacionProveedorController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /solicitud_cotizacion_actividad_economica/:
+    get:
+      tags:
+      - solicitud_cotizacion_actividad_economica
+      description: |-
+        get SolicitudCotizacionActividadEconomica
+        <br>
+      operationId: SolicitudCotizacionActividadEconomicaController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudCotizacionActividadEconomica'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - solicitud_cotizacion_actividad_economica
+      description: |-
+        create SolicitudCotizacionActividadEconomica
+        <br>
+      operationId: SolicitudCotizacionActividadEconomicaController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for SolicitudCotizacionActividadEconomica content
+        required: true
+        schema:
+          $ref: '#/definitions/models.SolicitudCotizacionActividadEconomica'
+      responses:
+        "201":
+          description: '{int} models.SolicitudCotizacionActividadEconomica'
+        "400":
+          description: the request contains incorrect syntax
+  /solicitud_cotizacion_actividad_economica/{id}:
+    get:
+      tags:
+      - solicitud_cotizacion_actividad_economica
+      description: |-
+        get SolicitudCotizacionActividadEconomica by id
+        <br>
+      operationId: SolicitudCotizacionActividadEconomicaController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudCotizacionActividadEconomica'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - solicitud_cotizacion_actividad_economica
+      description: |-
+        update the SolicitudCotizacionActividadEconomica
+        <br>
+      operationId: SolicitudCotizacionActividadEconomicaController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for SolicitudCotizacionActividadEconomica content
+        required: true
+        schema:
+          $ref: '#/definitions/models.SolicitudCotizacionActividadEconomica'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudCotizacionActividadEconomica'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - solicitud_cotizacion_actividad_economica
+      description: |-
+        delete the SolicitudCotizacionActividadEconomica
+        <br>
+      operationId: SolicitudCotizacionActividadEconomicaController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /solicitud_cotizacion_nucleo_basico/:
+    get:
+      tags:
+      - solicitud_cotizacion_nucleo_basico
+      description: |-
+        get SolicitudCotizacionNucleoBasico
+        <br>
+      operationId: SolicitudCotizacionNucleoBasicoController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudCotizacionNucleoBasico'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - solicitud_cotizacion_nucleo_basico
+      description: |-
+        create SolicitudCotizacionNucleoBasico
+        <br>
+      operationId: SolicitudCotizacionNucleoBasicoController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for SolicitudCotizacionNucleoBasico content
+        required: true
+        schema:
+          $ref: '#/definitions/models.SolicitudCotizacionNucleoBasico'
+      responses:
+        "201":
+          description: '{int} models.SolicitudCotizacionNucleoBasico'
+        "400":
+          description: the request contains incorrect syntax
+  /solicitud_cotizacion_nucleo_basico/{id}:
+    get:
+      tags:
+      - solicitud_cotizacion_nucleo_basico
+      description: |-
+        get SolicitudCotizacionNucleoBasico by id
+        <br>
+      operationId: SolicitudCotizacionNucleoBasicoController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudCotizacionNucleoBasico'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - solicitud_cotizacion_nucleo_basico
+      description: |-
+        update the SolicitudCotizacionNucleoBasico
+        <br>
+      operationId: SolicitudCotizacionNucleoBasicoController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for SolicitudCotizacionNucleoBasico content
+        required: true
+        schema:
+          $ref: '#/definitions/models.SolicitudCotizacionNucleoBasico'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudCotizacionNucleoBasico'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - solicitud_cotizacion_nucleo_basico
+      description: |-
+        delete the SolicitudCotizacionNucleoBasico
+        <br>
+      operationId: SolicitudCotizacionNucleoBasicoController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /solicitud_cotizacion_observacion_proveedor/:
+    get:
+      tags:
+      - solicitud_cotizacion_observacion_proveedor
+      description: |-
+        get SolicitudCotizacionObservacionProveedor
+        <br>
+      operationId: SolicitudCotizacionObservacionProveedorController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudCotizacionObservacionProveedor'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - solicitud_cotizacion_observacion_proveedor
+      description: |-
+        create SolicitudCotizacionObservacionProveedor
+        <br>
+      operationId: SolicitudCotizacionObservacionProveedorController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for SolicitudCotizacionObservacionProveedor content
+        required: true
+        schema:
+          $ref: '#/definitions/models.SolicitudCotizacionObservacionProveedor'
+      responses:
+        "201":
+          description: '{int} models.SolicitudCotizacionObservacionProveedor'
+        "400":
+          description: the request contains incorrect syntax
+  /solicitud_cotizacion_observacion_proveedor/{id}:
+    get:
+      tags:
+      - solicitud_cotizacion_observacion_proveedor
+      description: |-
+        get SolicitudCotizacionObservacionProveedor by id
+        <br>
+      operationId: SolicitudCotizacionObservacionProveedorController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudCotizacionObservacionProveedor'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - solicitud_cotizacion_observacion_proveedor
+      description: |-
+        update the SolicitudCotizacionObservacionProveedor
+        <br>
+      operationId: SolicitudCotizacionObservacionProveedorController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for SolicitudCotizacionObservacionProveedor content
+        required: true
+        schema:
+          $ref: '#/definitions/models.SolicitudCotizacionObservacionProveedor'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudCotizacionObservacionProveedor'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - solicitud_cotizacion_observacion_proveedor
+      description: |-
+        delete the SolicitudCotizacionObservacionProveedor
+        <br>
+      operationId: SolicitudCotizacionObservacionProveedorController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /solicitud_cotizacion_observacion_proveedor_respuesta/:
+    get:
+      tags:
+      - solicitud_cotizacion_observacion_proveedor_respuesta
+      description: |-
+        get SolicitudCotizacionObservacionProveedorRespuesta
+        <br>
+      operationId: SolicitudCotizacionObservacionProveedorRespuestaController.Get
+        All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudCotizacionObservacionProveedorRespuesta'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - solicitud_cotizacion_observacion_proveedor_respuesta
+      description: |-
+        create SolicitudCotizacionObservacionProveedorRespuesta
+        <br>
+      operationId: SolicitudCotizacionObservacionProveedorRespuestaController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for SolicitudCotizacionObservacionProveedorRespuesta content
+        required: true
+        schema:
+          $ref: '#/definitions/models.SolicitudCotizacionObservacionProveedorRespuesta'
+      responses:
+        "201":
+          description: '{int} models.SolicitudCotizacionObservacionProveedorRespuesta'
+        "400":
+          description: the request contains incorrect syntax
+  /solicitud_cotizacion_observacion_proveedor_respuesta/{id}:
+    get:
+      tags:
+      - solicitud_cotizacion_observacion_proveedor_respuesta
+      description: |-
+        get SolicitudCotizacionObservacionProveedorRespuesta by id
+        <br>
+      operationId: SolicitudCotizacionObservacionProveedorRespuestaController.Get
+        One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudCotizacionObservacionProveedorRespuesta'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - solicitud_cotizacion_observacion_proveedor_respuesta
+      description: |-
+        update the SolicitudCotizacionObservacionProveedorRespuesta
+        <br>
+      operationId: SolicitudCotizacionObservacionProveedorRespuestaController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for SolicitudCotizacionObservacionProveedorRespuesta content
+        required: true
+        schema:
+          $ref: '#/definitions/models.SolicitudCotizacionObservacionProveedorRespuesta'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudCotizacionObservacionProveedorRespuesta'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - solicitud_cotizacion_observacion_proveedor_respuesta
+      description: |-
+        delete the SolicitudCotizacionObservacionProveedorRespuesta
+        <br>
+      operationId: SolicitudCotizacionObservacionProveedorRespuestaController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+  /validacion_ordenador/:
+    get:
+      tags:
+      - validacion_ordenador
+      description: |-
+        get ValidacionOrdenador
+        <br>
+      operationId: ValidacionOrdenadorController.Get All
+      parameters:
+      - in: query
+        name: query
+        description: Filter. e.g. col1:v1,col2:v2 ... Varios valores con |, e.g. Id__in:1|2
+          o campo__icontains:a|b. Un | literal se escribe \|
+        type: string
+      - in: query
+        name: fields
+        description: Fields returned. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: sortby
+        description: Sorted-by fields. e.g. col1,col2 ...
+        type: string
+      - in: query
+        name: order
+        description: Order corresponding to each sortby field, if single value, apply
+          to all sortby fields. e.g. desc,asc ...
+        type: string
+      - in: query
+        name: limit
+        description: Limit the size of result set. Must be a non-negative integer;
+          0 means no limit
+        type: string
+      - in: query
+        name: offset
+        description: Start position of result set. Must be a non-negative integer
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.ValidacionOrdenador'
+        "404":
+          description: not found resource
+    post:
+      tags:
+      - validacion_ordenador
+      description: |-
+        create ValidacionOrdenador
+        <br>
+      operationId: ValidacionOrdenadorController.Post
+      parameters:
+      - in: body
+        name: body
+        description: body for ValidacionOrdenador content
+        required: true
+        schema:
+          $ref: '#/definitions/models.ValidacionOrdenador'
+      responses:
+        "201":
+          description: '{int} models.ValidacionOrdenador'
+        "400":
+          description: the request contains incorrect syntax
+  /validacion_ordenador/{id}:
+    get:
+      tags:
+      - validacion_ordenador
+      description: |-
+        get ValidacionOrdenador by id
+        <br>
+      operationId: ValidacionOrdenadorController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: The key for staticblock
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.ValidacionOrdenador'
+        "404":
+          description: not found resource
+    put:
+      tags:
+      - validacion_ordenador
+      description: |-
+        update the ValidacionOrdenador
+        <br>
+      operationId: ValidacionOrdenadorController.Put
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to update
+        required: true
+        type: string
+      - in: body
+        name: body
+        description: body for ValidacionOrdenador content
+        required: true
+        schema:
+          $ref: '#/definitions/models.ValidacionOrdenador'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.ValidacionOrdenador'
+        "400":
+          description: the request contains incorrect syntax
+    delete:
+      tags:
+      - validacion_ordenador
+      description: |-
+        delete the ValidacionOrdenador
+        <br>
+      operationId: ValidacionOrdenadorController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: The id you want to delete
+        required: true
+        type: string
+      responses:
+        "200":
+          description: '{string} delete success!'
+        "404":
+          description: not found resource
+definitions:
+  models.CargueMasivo:
+    title: CargueMasivo
+    type: object
+    properties:
+      Aceptados:
+        type: integer
+        format: int64
+      Activo:
+        type: boolean
+      CargadoPorTerceroId:
+        type: integer
+        format: int64
+      EnlacePlantilla:
+        type: string
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      HistMstSolicitudCotizacionId:
+        $ref: '#/definitions/models.HistMstSolicitudCotizacion'
+      Id:
+        type: integer
+        format: int64
+      Rechazados:
+        type: integer
+        format: int64
+      Respuesta:
+        type: string
+      TotalRegistros:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.DecisionSolicitante:
+    title: DecisionSolicitante
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      MensajeAProveedor:
+        type: string
+      RelSolicitudCotizacionProveedorId:
+        $ref: '#/definitions/models.RelSolicitudCotizacionProveedor'
+      ResultadoId:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.Documento:
+    title: Documento
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      Enlace:
+        type: string
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      TipoDocumentoId:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.DocumentoCotizacion:
+    title: DocumentoCotizacion
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      CotizacionId:
+        $ref: '#/definitions/models.MstCotizacion'
+      DocumentoId:
+        $ref: '#/definitions/models.Documento'
+      DocumentoRequeridoId:
+        $ref: '#/definitions/models.DocumentoRequerido'
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.DocumentoRequerido:
+    title: DocumentoRequerido
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      Descripcion:
+        type: string
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      Obligatorio:
+        type: boolean
+      SolicitudCotizacionId:
+        $ref: '#/definitions/models.MstSolicitudCotizacion'
+      TipoDocumentoId:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.Fecha:
+    title: Fecha
+    type: object
+  models.FormaPago:
+    title: FormaPago
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      Condicion:
+        type: string
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      MstSolicitudCotizacionId:
+        $ref: '#/definitions/models.MstSolicitudCotizacion'
+      PorcentajePago:
+        type: number
+        format: double
+      TipoFormaPagoId:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.HistDetCotizacion:
+    title: HistDetCotizacion
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      DetCotizacionId:
+        type: integer
+        format: int64
+      DetSolicitudCotizacionId:
+        type: integer
+        format: int64
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      FichaTecnica:
+        type: string
+      Id:
+        type: integer
+        format: int64
+      Iva:
+        type: number
+        format: double
+      MstCotizacionId:
+        $ref: '#/definitions/models.MstCotizacion'
+      RegistroActual:
+        type: boolean
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+      ValorUnitario:
+        type: number
+        format: double
+  models.HistDetSolicitudCotizacion:
+    title: HistDetSolicitudCotizacion
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      Cantidad:
+        type: number
+        format: double
+      Descripcion:
+        type: string
+      DetSolicitudCotizacionId:
+        type: integer
+        format: int64
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      MstSolicitudCotizacionId:
+        $ref: '#/definitions/models.MstSolicitudCotizacion'
+      Nombre:
+        type: string
+      RegistroActual:
+        type: boolean
+      TipoBienServicioId:
+        type: integer
+        format: int64
+      TipoRegistro:
+        type: string
+      UnidadMedidaId:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.HistMstCotizacion:
+    title: HistMstCotizacion
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      AnteriorId:
+        $ref: '#/definitions/models.HistMstCotizacion'
+      Descripcion:
+        type: string
+      Descuentos:
+        type: string
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaEnvio:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      FechaVencimiento:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      InformacionEntrega:
+        type: string
+      MstCotizacionId:
+        $ref: '#/definitions/models.MstCotizacion'
+      Observaciones:
+        type: string
+      RegistroActual:
+        type: boolean
+      SoporteCotizacion:
+        type: string
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.HistMstSolicitudCotizacion:
+    title: HistMstSolicitudCotizacion
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      AnteriorId:
+        $ref: '#/definitions/models.HistMstSolicitudCotizacion'
+      Consecutivo:
+        type: integer
+        format: int64
+      CriterioSeleccion:
+        type: string
+      DependenciaDestinoId:
+        type: integer
+        format: int64
+      DependenciaSolicitanteId:
+        type: integer
+        format: int64
+      EstadoId:
+        type: integer
+        format: int64
+      FechaApertura:
+        $ref: '#/definitions/models.Fecha'
+      FechaCierre:
+        $ref: '#/definitions/models.Fecha'
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      FechaProcesamiento:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      JustificacionSeleccion:
+        type: string
+      MedioPagoId:
+        type: integer
+        format: int64
+      MetodoSeleccionId:
+        type: integer
+        format: int64
+      MstSolicitudCotizacionId:
+        $ref: '#/definitions/models.MstSolicitudCotizacion'
+      NumeroNecesidad:
+        type: number
+        format: double
+      NumeroSolicitud:
+        type: string
+      Objetivo:
+        type: string
+      Observaciones:
+        type: string
+      OrdenadorGastoId:
+        type: integer
+        format: int64
+      PlanAccion:
+        type: string
+      PlazoEjecucion:
+        type: string
+      RegistroActual:
+        type: boolean
+      Requisitos:
+        type: string
+      ResponsableTerceroId:
+        type: integer
+        format: int64
+      TipoContratoId:
+        type: integer
+        format: int64
+      TipoNecesidadId:
+        type: integer
+        format: int64
+      Titulo:
+        type: string
+      UnidadEjecutoraId:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+      Vigencia:
+        type: integer
+        format: int32
+  models.HistMstSolicitudCotizacionEstadoHist:
+    title: HistMstSolicitudCotizacionEstadoHist
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      EstadoHistId:
+        type: integer
+        format: int64
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      HistMstSolicitudCotizacionId:
+        $ref: '#/definitions/models.HistMstSolicitudCotizacion'
+      Id:
+        type: integer
+        format: int64
+      Justificacion:
+        type: string
+      ResponsableTerceroId:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.MstCotizacion:
+    title: MstCotizacion
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      RelSolicitudCotizacionProveedorId:
+        $ref: '#/definitions/models.RelSolicitudCotizacionProveedor'
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.MstSolicitudCotizacion:
+    title: MstSolicitudCotizacion
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.Notificacion:
+    title: Notificacion
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      EstadoEnvioId:
+        type: integer
+        format: int64
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      ProveedorNotificadoId:
+        type: integer
+        format: int64
+      TerceroNotificaId:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.RelHistMstDetCotizacion:
+    title: RelHistMstDetCotizacion
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      DetalleId:
+        $ref: '#/definitions/models.HistDetCotizacion'
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      MaestroId:
+        $ref: '#/definitions/models.HistMstCotizacion'
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.RelHistMstDetSolicitudCotizacion:
+    title: RelHistMstDetSolicitudCotizacion
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      DetalleId:
+        $ref: '#/definitions/models.HistDetSolicitudCotizacion'
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      MaestroId:
+        $ref: '#/definitions/models.HistMstSolicitudCotizacion'
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.RelMstSolicitudCotizacionDocumento:
+    title: RelMstSolicitudCotizacionDocumento
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      DocumentoId:
+        $ref: '#/definitions/models.Documento'
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      MstSolicitudCotizacionId:
+        $ref: '#/definitions/models.MstSolicitudCotizacion'
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.RelSolicitudCotizacionProveedor:
+    title: RelSolicitudCotizacionProveedor
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      MstSolicitudCotizacionId:
+        $ref: '#/definitions/models.MstSolicitudCotizacion'
+      NotificacionId:
+        $ref: '#/definitions/models.Notificacion'
+      ProveedorId:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.SolicitudCotizacionActividadEconomica:
+    title: SolicitudCotizacionActividadEconomica
+    type: object
+    properties:
+      ActividadEconomicaId:
+        type: integer
+        format: int64
+      Activo:
+        type: boolean
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      MstSolicitudCotizacionId:
+        $ref: '#/definitions/models.MstSolicitudCotizacion'
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.SolicitudCotizacionNucleoBasico:
+    title: SolicitudCotizacionNucleoBasico
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      MstSolicitudCotizacionId:
+        $ref: '#/definitions/models.MstSolicitudCotizacion'
+      NucleoBasicoId:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.SolicitudCotizacionObservacionProveedor:
+    title: SolicitudCotizacionObservacionProveedor
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      FechaVistoSolicitante:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      RelSolicitudCotizacionProveedorId:
+        $ref: '#/definitions/models.RelSolicitudCotizacionProveedor'
+      Texto:
+        type: string
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+      VistoSolicitante:
+        type: boolean
+  models.SolicitudCotizacionObservacionProveedorRespuesta:
+    title: SolicitudCotizacionObservacionProveedorRespuesta
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      ObservacionId:
+        $ref: '#/definitions/models.SolicitudCotizacionObservacionProveedor'
+      RespuestaAId:
+        $ref: '#/definitions/models.SolicitudCotizacionObservacionProveedorRespuesta'
+      Texto:
+        type: string
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.ValidacionOrdenador:
+    title: ValidacionOrdenador
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      FechaCreacion:
+        type: string
+        format: datetime
+      FechaModificacion:
+        type: string
+        format: datetime
+      Id:
+        type: integer
+        format: int64
+      MstSolicitudCotizacionId:
+        $ref: '#/definitions/models.MstSolicitudCotizacion'
+      Observaciones:
+        type: string
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+tags:
+- name: hist_mst_solicitud_cotizacion_estado_hist
+  description: |
+    HistMstSolicitudCotizacionEstadoHistController operations for HistMstSolicitudCotizacionEstadoHist
+- name: mst_cotizacion
+  description: |
+    MstCotizacionController operations for MstCotizacion
+- name: mst_solicitud_cotizacion
+  description: |
+    MstSolicitudCotizacionController operations for MstSolicitudCotizacion
+- name: forma_pago
+  description: |
+    FormaPagoController operations for FormaPago
+- name: solicitud_cotizacion_actividad_economica
+  description: |
+    SolicitudCotizacionActividadEconomicaController operations for SolicitudCotizacionActividadEconomica
+- name: rel_solicitud_cotizacion_proveedor
+  description: |
+    RelSolicitudCotizacionProveedorController operations for RelSolicitudCotizacionProveedor
+- name: solicitud_cotizacion_observacion_proveedor
+  description: |
+    SolicitudCotizacionObservacionProveedorController operations for SolicitudCotizacionObservacionProveedor
+- name: solicitud_cotizacion_observacion_proveedor_respuesta
+  description: |
+    SolicitudCotizacionObservacionProveedorRespuestaController operations for SolicitudCotizacionObservacionProveedorRespuesta
+- name: validacion_ordenador
+  description: |
+    ValidacionOrdenadorController operations for ValidacionOrdenador
+- name: cargue_masivo
+  description: |
+    CargueMasivoController operations for CargueMasivo
+- name: hist_det_cotizacion
+  description: |
+    HistDetCotizacionController operations for HistDetCotizacion
+- name: hist_det_solicitud_cotizacion
+  description: |
+    HistDetSolicitudCotizacionController operations for HistDetSolicitudCotizacion
+- name: hist_mst_solicitud_cotizacion
+  description: |
+    HistMstSolicitudCotizacionController operations for HistMstSolicitudCotizacion
+- name: decision_solicitante
+  description: |
+    DecisionSolicitanteController operations for DecisionSolicitante
+- name: hist_mst_cotizacion
+  description: |
+    HistMstCotizacionController operations for HistMstCotizacion
+- name: notificacion
+  description: |
+    NotificacionController operations for Notificacion
+- name: solicitud_cotizacion_nucleo_basico
+  description: |
+    SolicitudCotizacionNucleoBasicoController operations for SolicitudCotizacionNucleoBasico
+- name: rel_hist_mst_det_cotizacion
+  description: |
+    RelHistMstDetCotizacionController operations for RelHistMstDetCotizacion
+- name: rel_hist_mst_det_solicitud_cotizacion
+  description: |
+    RelHistMstDetSolicitudCotizacionController operations for RelHistMstDetSolicitudCotizacion
+- name: documento
+  description: |
+    DocumentoController operations for Documento
+- name: documento_requerido
+  description: |
+    DocumentoRequeridoController operations for DocumentoRequerido
+- name: documento_cotizacion
+  description: |
+    DocumentoCotizacionController operations for DocumentoCotizacion
+- name: rel_mst_solicitud_cotizacion_documento
+  description: |
+    RelMstSolicitudCotizacionDocumentoController operations for RelMstSolicitudCotizacionDocumento
