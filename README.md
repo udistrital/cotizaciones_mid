@@ -1,1 +1,48 @@
 # cotizaciones_mid
+
+Middleware (MID) de cotizaciones de la OAS. Expone una API Beego que consume por
+HTTP los CRUD externos de la plataforma. La base del proyecto sigue el mismo
+patrón de capa de servicios de `agora_mid`.
+
+## Servicios consumidos
+
+La capa `services/` encapsula el consumo de cada CRUD externo. Cada service lee
+su URL base desde `conf/app.conf` y delega la ejecución HTTP en
+`github.com/udistrital/utils_oas/v2/request`, reutilizando las utilidades
+compartidas de `services/http_utils.go`.
+
+| Service | Clave de configuración | Operaciones |
+| --- | --- | --- |
+| `cotizaciones` | `CotizacionesCrudHost` | GetAll, GetOne, Post, Put |
+| `gestion_proveedores` | `GestionProveedoresCrudHost` | GetAll, GetOne, Post, Put |
+| `parametros` | `ParametrosHost` | GetAll, GetOne |
+| `terceros` | `TercerosCrudHost` | GetAll, GetOne |
+
+## Contratos
+
+Los contratos de los CRUD consumidos están en `docs/contratos/`:
+
+- `cotizaciones_crud/swagger.yml`
+- `gestion_proveedores_crud/swagger.yml`
+- `terceros_crud/swagger.yml`
+
+## Configuración
+
+Las URL base de los CRUD se resuelven desde variables de entorno (ver
+`.env.example`) e se inyectan en `conf/app.conf`.
+
+## Ejecución
+
+```bash
+go mod download
+go run main.go
+```
+
+El servicio queda disponible en el puerto definido por `httpport` (por defecto
+`8080`).
+
+## Pruebas
+
+```bash
+go test ./...
+```
