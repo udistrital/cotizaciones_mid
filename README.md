@@ -13,7 +13,7 @@ compartidas de `services/http_utils.go`.
 
 | Service | Clave de configuración | Operaciones |
 | --- | --- | --- |
-| `cotizaciones` | `CotizacionesCrudHost` | GetAll, GetOne, Post, Put |
+| `cotizaciones` | `CotizacionesCrudHost` | GetAll, GetOne, Post, Put, Delete |
 | `gestion_proveedores` | `GestionProveedoresCrudHost` | GetAll, GetOne, Post, Put |
 | `parametros` | `ParametrosHost` | GetAll, GetOne |
 | `terceros` | `TercerosCrudHost` | GetAll, GetOne |
