@@ -19,6 +19,7 @@ type DocumentoRequeridoServicio interface {
 	Registrar(ctx context.Context, solicitudID int, entrada models.DocumentoRequeridoEntrada) (models.DocumentoRequerido, error)
 	Actualizar(ctx context.Context, solicitudID, documentoID int, entrada models.DocumentoRequeridoEntrada) (models.DocumentoRequerido, error)
 	Eliminar(ctx context.Context, solicitudID, documentoID int) (models.DocumentoRequerido, error)
+	ListarActivos(ctx context.Context, solicitudID int) ([]models.DocumentoRequerido, error)
 }
 
 var documentoRequeridoServicio DocumentoRequeridoServicio
@@ -32,6 +33,35 @@ func ConfigurarDocumentoRequeridoService(servicio DocumentoRequeridoServicio) {
 // solicitud de cotización.
 type DocumentoRequeridoController struct {
 	beego.Controller
+}
+
+// GetAll lista los documentos requeridos activos de la solicitud de la ruta.
+// @Title GetAll
+// @Description Lista los documentos requeridos activos de una solicitud de cotización
+// @Param	id	path	int	true	"Id de la solicitud de cotización"
+// @Success 200 {object} []models.DocumentoRequerido
+// @Failure 400 identificador inválido
+// @Failure 404 la solicitud no existe o está inactiva
+// @Failure 502 el CRUD de cotizaciones no respondió correctamente
+// @router /solicitud/:id/documento_requerido [get]
+func (c *DocumentoRequeridoController) GetAll() {
+	solicitudID, ok := leerIDRuta(&c.Controller, ":id",
+		"El identificador de la solicitud debe ser un entero positivo")
+	if !ok {
+		return
+	}
+	if documentoRequeridoServicio == nil {
+		utils.WriteError(&c.Controller, http.StatusInternalServerError,
+			"El servicio de documentos requeridos no está configurado", nil)
+		return
+	}
+
+	documentos, err := documentoRequeridoServicio.ListarActivos(c.Ctx.Request.Context(), solicitudID)
+	if err != nil {
+		responderErrorDocumento(&c.Controller, err)
+		return
+	}
+	utils.WriteSuccess(&c.Controller, http.StatusOK, "Documentos requeridos consultados", documentos)
 }
 
 // Post registra un documento requerido en la solicitud de la ruta.

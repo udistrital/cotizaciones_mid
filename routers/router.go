@@ -15,7 +15,7 @@ import (
 
 func init() {
 	ns := beego.NewNamespace("/v1",
-		beego.NSRouter("/solicitud/:id/documento_requerido", &controllers.DocumentoRequeridoController{}, "post:Post"),
+		beego.NSRouter("/solicitud/:id/documento_requerido", &controllers.DocumentoRequeridoController{}, "get:GetAll;post:Post"),
 		beego.NSRouter("/solicitud/:id/documento_requerido/:documentoId", &controllers.DocumentoRequeridoController{}, "put:Put;delete:Delete"),
 	)
 	beego.AddNamespace(ns)

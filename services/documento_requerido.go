@@ -36,6 +36,7 @@ const (
 	msgConsultarDocumento     = "No fue posible consultar el documento requerido"
 	msgActualizarDocumento    = "No fue posible actualizar el documento requerido"
 	msgEliminarDocumento      = "No fue posible eliminar el documento requerido"
+	msgConsultarDocumentos    = "No fue posible consultar los documentos requeridos"
 )
 
 // DocumentoRequeridoError describe un fallo del dominio con el código HTTP que
@@ -230,6 +231,52 @@ func (s *DocumentoRequeridoService) Eliminar(
 				documentoID, respuesta.Data.Id, respuesta.Data.Activo))
 	}
 	return aDocumentoRequerido(respuesta.Data, solicitudID), nil
+}
+
+// ListarActivos devuelve los documentos requeridos activos de la solicitud,
+// ordenados por Id. Consultar no exige estado Borrador. Si la solicitud no
+// tiene documentos activos devuelve una lista vacía.
+func (s *DocumentoRequeridoService) ListarActivos(
+	ctx context.Context,
+	solicitudID int,
+) ([]models.DocumentoRequerido, error) {
+	if solicitudID <= 0 {
+		return nil, errorDocumento(http.StatusBadRequest, msgSolicitudIDInvalido, nil)
+	}
+	if err := verificarSolicitudActiva(ctx, solicitudID); err != nil {
+		return nil, err
+	}
+
+	filtros := url.Values{
+		"query":  {fmt.Sprintf("SolicitudCotizacionId.Id:%d,Activo:true", solicitudID)},
+		"sortby": {"Id"},
+		"order":  {"asc"},
+		"limit":  {"0"}, // sin límite: se devuelven todos los activos
+	}
+	var raw json.RawMessage
+	ok, status, err := GetAllCotizaciones(ctx, endpointDocumentoRequerido, filtros, &raw)
+	if !ok {
+		// Versiones anteriores del CRUD responden 404 cuando no hay registros.
+		if status == http.StatusNotFound {
+			return []models.DocumentoRequerido{}, nil
+		}
+		return nil, errorDocumento(http.StatusBadGateway, msgConsultarDocumentos, err)
+	}
+	lista, err := decodeAPIList[documentoRequeridoCRUD](raw)
+	if err != nil {
+		return nil, errorDocumento(http.StatusBadGateway, msgConsultarDocumentos, err)
+	}
+
+	documentos := make([]models.DocumentoRequerido, 0, len(lista))
+	for _, doc := range lista {
+		// Defensa ante un filtro no aplicado por el CRUD: solo los activos de
+		// esta solicitud.
+		if !doc.Activo || doc.SolicitudCotizacionId == nil || doc.SolicitudCotizacionId.Id != solicitudID {
+			continue
+		}
+		documentos = append(documentos, aDocumentoRequerido(doc, solicitudID))
+	}
+	return documentos, nil
 }
 
 // endpointDocumento arma la ruta del CRUD de un documento requerido.
