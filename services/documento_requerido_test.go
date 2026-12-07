@@ -35,6 +35,8 @@ type crudFalso struct {
 	cuerpoPut       string
 	statusDelete    int
 	cuerpoDelete    string
+	statusLista     int
+	cuerpoLista     string
 
 	postRecibido   map[string]any
 	llamadasPost   int
@@ -42,6 +44,7 @@ type crudFalso struct {
 	rutaPut        string
 	llamadasPut    int
 	rutaDelete     string
+	consultaLista  map[string]string
 	llamadasDelete int
 	queryCabecera  string
 	fieldsCabecera string
@@ -71,6 +74,13 @@ func (f *crudFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&f.postRecibido)
 		w.WriteHeader(f.statusPost)
 		_, _ = io.WriteString(w, f.cuerpoPost)
+	case r.Method == http.MethodGet && r.URL.Path == "/v1/documento_requerido":
+		f.consultaLista = map[string]string{}
+		for clave := range r.URL.Query() {
+			f.consultaLista[clave] = r.URL.Query().Get(clave)
+		}
+		w.WriteHeader(f.statusLista)
+		_, _ = io.WriteString(w, f.cuerpoLista)
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documento_requerido/"):
 		w.WriteHeader(f.statusDocumento)
 		_, _ = io.WriteString(w, f.cuerpoDocumento)
@@ -677,4 +687,135 @@ func TestEliminarCRUDFallaEnElDelete(t *testing.T) {
 			esperarErrorDocumento(t, err, c.esperar, c.mensaje)
 		})
 	}
+}
+
+// listaDosActivos es la respuesta del GetAll del CRUD con dos documentos.
+const listaDosActivos = `{"Success":true,"Status":"200","Message":"Request successful","Total":2,"Data":[` +
+	`{"Id":31,"TipoDocumentoId":3,"SolicitudCotizacionId":{"Id":9428,"Activo":true},"Descripcion":"RUT","Obligatorio":true,"Activo":true},` +
+	`{"Id":32,"TipoDocumentoId":5,"SolicitudCotizacionId":{"Id":9428,"Activo":true},"Descripcion":"Experiencia","Obligatorio":false,"Activo":true}]}`
+
+func crudParaListar(status int, cuerpo string) *crudFalso {
+	return &crudFalso{
+		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
+		statusLista: status, cuerpoLista: cuerpo,
+	}
+}
+
+func TestListarActivosExitoso(t *testing.T) {
+	crud := crudParaListar(http.StatusOK, listaDosActivos)
+	nuevoCRUDFalso(t, crud)
+
+	docs, err := nuevoServicio().ListarActivos(context.Background(), 9428)
+	if err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	esperado := []models.DocumentoRequerido{
+		{Id: 31, SolicitudCotizacionId: 9428, TipoDocumentoId: 3, Descripcion: "RUT", Obligatorio: true, Activo: true},
+		{Id: 32, SolicitudCotizacionId: 9428, TipoDocumentoId: 5, Descripcion: "Experiencia", Obligatorio: false, Activo: true},
+	}
+	if len(docs) != len(esperado) || docs[0] != esperado[0] || docs[1] != esperado[1] {
+		t.Fatalf("documentos = %+v, se esperaba %+v", docs, esperado)
+	}
+}
+
+func TestListarActivosPideAlCRUDSoloLosActivosSinLimite(t *testing.T) {
+	crud := crudParaListar(http.StatusOK, listaDosActivos)
+	nuevoCRUDFalso(t, crud)
+
+	if _, err := nuevoServicio().ListarActivos(context.Background(), 9428); err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	esperado := map[string]string{
+		"query":  "SolicitudCotizacionId.Id:9428,Activo:true",
+		"sortby": "Id",
+		"order":  "asc",
+		"limit":  "0",
+	}
+	for clave, valor := range esperado {
+		if crud.consultaLista[clave] != valor {
+			t.Fatalf("%s = %q, se esperaba %q (consulta: %v)", clave, crud.consultaLista[clave], valor, crud.consultaLista)
+		}
+	}
+}
+
+func TestListarActivosNoExigeBorrador(t *testing.T) {
+	crud := crudParaListar(http.StatusOK, listaDosActivos)
+	crud.statusCabecera = http.StatusOK
+	crud.cuerpoCabecera = `{"Success":true,"Status":"200","Data":[{"Id":2,"EstadoId":2}],"Total":1}`
+	nuevoCRUDFalso(t, crud)
+
+	docs, err := nuevoServicio().ListarActivos(context.Background(), 9428)
+	if err != nil || len(docs) != 2 {
+		t.Fatalf("docs=%d err=%v: consultar se permite en cualquier estado", len(docs), err)
+	}
+	if crud.queryCabecera != "" {
+		t.Fatal("no se debía consultar el estado de la solicitud")
+	}
+}
+
+func TestListarActivosSinDocumentosDevuelveListaVacia(t *testing.T) {
+	casos := []struct {
+		nombre string
+		status int
+		cuerpo string
+	}{
+		{"CRUD responde lista vacía", http.StatusOK, `{"Success":true,"Status":"200","Data":[],"Total":0}`},
+		{"CRUD responde 404 sin registros", http.StatusNotFound, `{"Success":false,"Status":"404","Data":null}`},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			nuevoCRUDFalso(t, crudParaListar(c.status, c.cuerpo))
+
+			docs, err := nuevoServicio().ListarActivos(context.Background(), 9428)
+			if err != nil {
+				t.Fatalf("error inesperado: %v", err)
+			}
+			if docs == nil || len(docs) != 0 {
+				t.Fatalf("documentos = %#v, se esperaba una lista vacía no nil", docs)
+			}
+		})
+	}
+}
+
+func TestListarActivosDescartaInactivosODeOtraSolicitud(t *testing.T) {
+	cuerpo := `{"Success":true,"Status":"200","Total":3,"Data":[` +
+		`{"Id":31,"SolicitudCotizacionId":{"Id":9428},"TipoDocumentoId":3,"Descripcion":"ok","Obligatorio":true,"Activo":true},` +
+		`{"Id":33,"SolicitudCotizacionId":{"Id":9428},"TipoDocumentoId":3,"Descripcion":"inactivo","Obligatorio":true,"Activo":false},` +
+		`{"Id":34,"SolicitudCotizacionId":{"Id":7},"TipoDocumentoId":3,"Descripcion":"otra","Obligatorio":true,"Activo":true}]}`
+	nuevoCRUDFalso(t, crudParaListar(http.StatusOK, cuerpo))
+
+	docs, err := nuevoServicio().ListarActivos(context.Background(), 9428)
+	if err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	if len(docs) != 1 || docs[0].Id != 31 {
+		t.Fatalf("documentos = %+v, se esperaba solo el 31", docs)
+	}
+}
+
+func TestListarActivosErrores(t *testing.T) {
+	t.Run("solicitud inválida", func(t *testing.T) {
+		_, err := nuevoServicio().ListarActivos(context.Background(), 0)
+		esperarErrorDocumento(t, err, http.StatusBadRequest, msgSolicitudIDInvalido)
+	})
+	t.Run("solicitud no existe", func(t *testing.T) {
+		crud := crudParaListar(http.StatusOK, listaDosActivos)
+		crud.statusSolicitud, crud.cuerpoSolicitud = http.StatusNotFound, solicitud404
+		nuevoCRUDFalso(t, crud)
+
+		_, err := nuevoServicio().ListarActivos(context.Background(), 9428)
+		esperarErrorDocumento(t, err, http.StatusNotFound, msgSolicitudNoExiste)
+	})
+	t.Run("CRUD falla en la lista", func(t *testing.T) {
+		nuevoCRUDFalso(t, crudParaListar(http.StatusInternalServerError, `{"Success":false}`))
+
+		_, err := nuevoServicio().ListarActivos(context.Background(), 9428)
+		esperarErrorDocumento(t, err, http.StatusBadGateway, msgConsultarDocumentos)
+	})
+	t.Run("respuesta sin Data", func(t *testing.T) {
+		nuevoCRUDFalso(t, crudParaListar(http.StatusOK, `{"Success":true,"Status":"200"}`))
+
+		_, err := nuevoServicio().ListarActivos(context.Background(), 9428)
+		esperarErrorDocumento(t, err, http.StatusBadGateway, msgConsultarDocumentos)
+	})
 }

@@ -20,6 +20,7 @@ import (
 // servicioDocumentoFalso reemplaza al service real y registra cómo lo llamaron.
 type servicioDocumentoFalso struct {
 	documento   models.DocumentoRequerido
+	documentos  []models.DocumentoRequerido
 	err         error
 	llamado     bool
 	metodo      string
@@ -66,6 +67,16 @@ func (f *servicioDocumentoFalso) Eliminar(
 	return f.documento, f.err
 }
 
+func (f *servicioDocumentoFalso) ListarActivos(
+	_ context.Context,
+	solicitudID int,
+) ([]models.DocumentoRequerido, error) {
+	f.llamado = true
+	f.metodo = "ListarActivos"
+	f.solicitudID = solicitudID
+	return f.documentos, f.err
+}
+
 // ejecutar arma un DocumentoRequeridoController con los parámetros de ruta,
 // el cuerpo y el Content-Type dados, ejecuta la acción indicada ("Post" o
 // "Put") y devuelve la respuesta grabada.
@@ -103,6 +114,8 @@ func ejecutar(
 		c.Put()
 	case "Delete":
 		c.Delete()
+	case "GetAll":
+		c.GetAll()
 	default:
 		t.Fatalf("acción no soportada: %s", accion)
 	}
@@ -384,6 +397,79 @@ func TestDeleteDocumentoRequeridoTraduceErroresDelService(t *testing.T) {
 			}
 			if resp := leerRespuesta(t, rec); resp.Success {
 				t.Fatalf("envelope = %+v", resp)
+			}
+		})
+	}
+}
+
+// ejecutarGetAll ejecuta GetAll con la solicitud :id dada.
+func ejecutarGetAll(t *testing.T, servicio DocumentoRequeridoServicio, id string) *httptest.ResponseRecorder {
+	t.Helper()
+	return ejecutar(t, servicio, "GetAll", map[string]string{":id": id}, "", "")
+}
+
+func TestGetAllDocumentosRequeridosExitoso(t *testing.T) {
+	servicio := &servicioDocumentoFalso{documentos: []models.DocumentoRequerido{
+		{Id: 31, SolicitudCotizacionId: 9428, TipoDocumentoId: 3, Descripcion: "RUT", Obligatorio: true, Activo: true},
+		{Id: 32, SolicitudCotizacionId: 9428, TipoDocumentoId: 5, Descripcion: "Experiencia", Obligatorio: false, Activo: true},
+	}}
+
+	rec := ejecutarGetAll(t, servicio, "9428")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("código = %d, se esperaba 200\n%s", rec.Code, rec.Body.String())
+	}
+	resp := leerRespuesta(t, rec)
+	if !resp.Success || resp.Status != "200" || resp.Message != "Documentos requeridos consultados" {
+		t.Fatalf("envelope = %+v", resp)
+	}
+	lista, ok := resp.Data.([]any)
+	if !ok || len(lista) != 2 {
+		t.Fatalf("Data = %#v, se esperaba una lista de 2", resp.Data)
+	}
+	if servicio.metodo != "ListarActivos" || servicio.solicitudID != 9428 {
+		t.Fatalf("el service recibió metodo=%s solicitud=%d", servicio.metodo, servicio.solicitudID)
+	}
+}
+
+func TestGetAllDocumentosRequeridosListaVaciaEsArreglo(t *testing.T) {
+	rec := ejecutarGetAll(t, &servicioDocumentoFalso{documentos: []models.DocumentoRequerido{}}, "9428")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("código = %d, se esperaba 200", rec.Code)
+	}
+	// El MF recibe [] y no null cuando no hay documentos.
+	if !strings.Contains(rec.Body.String(), `"Data": []`) && !strings.Contains(rec.Body.String(), `"Data":[]`) {
+		t.Fatalf("se esperaba Data como lista vacía: %s", rec.Body.String())
+	}
+}
+
+func TestGetAllDocumentosRequeridosIdInvalido(t *testing.T) {
+	servicio := &servicioDocumentoFalso{}
+	rec := ejecutarGetAll(t, servicio, "abc")
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("código = %d, se esperaba 400", rec.Code)
+	}
+	if servicio.llamado {
+		t.Fatal("no se debía llamar al service")
+	}
+}
+
+func TestGetAllDocumentosRequeridosTraduceErrores(t *testing.T) {
+	casos := []struct {
+		nombre string
+		err    error
+		status int
+	}{
+		{"solicitud no existe", &services.DocumentoRequeridoError{StatusCode: 404, Message: "La solicitud de cotización no existe"}, 404},
+		{"CRUD caído", &services.DocumentoRequeridoError{StatusCode: 502, Message: "No fue posible consultar los documentos requeridos"}, 502},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			rec := ejecutarGetAll(t, &servicioDocumentoFalso{err: c.err}, "9428")
+			if rec.Code != c.status {
+				t.Fatalf("código = %d, se esperaba %d", rec.Code, c.status)
 			}
 		})
 	}
