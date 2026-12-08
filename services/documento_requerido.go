@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -31,6 +32,9 @@ const (
 	msgSolicitudSinVersion    = "La solicitud de cotización no tiene una versión vigente"
 	msgSolicitudVariasVersion = "La solicitud de cotización tiene más de una versión vigente"
 	msgServicioNoConfigurado  = "El servicio de documentos requeridos no está configurado correctamente"
+	msgConsultarEstado        = "No fue posible consultar el estado de la solicitud en Parámetros"
+	msgAutenticacionRequerida = "Se requiere un token de autenticación válido"
+	msgSinPermisoParametros   = "No tiene permisos para consultar el estado de la solicitud"
 	msgDocumentoIDInvalido    = "El identificador del documento requerido debe ser un entero positivo"
 	msgDocumentoNoExiste      = "El documento requerido no existe"
 	msgConsultarDocumento     = "No fue posible consultar el documento requerido"
@@ -55,24 +59,33 @@ func errorDocumento(status int, mensaje string, causa error) *DocumentoRequerido
 	return &DocumentoRequeridoError{StatusCode: status, Message: mensaje, Cause: causa}
 }
 
-// DocumentoRequeridoConfig reúne los valores que dependen del ambiente.
+// ResolvedorParametros obtiene el Id de un parámetro por su código y el código
+// de su tipo. Lo implementa ParametroResolver; es una interfaz para las pruebas.
+type ResolvedorParametros interface {
+	ResolverPorCodigo(ctx context.Context, tipo, codigo string) (int, error)
+}
+
+// DocumentoRequeridoConfig reúne los valores que dependen del ambiente. Son
+// códigos de Parámetros, no Ids: los Ids cambian entre ambientes.
 type DocumentoRequeridoConfig struct {
-	// EstadoBorradorId es el Id del estado "Borrador" de la solicitud de
-	// cotización. Es temporal: cuando se confirme el parámetro real, se
-	// resolverá desde Parámetros por su código en lugar de configurarse.
-	EstadoBorradorId int
+	// TipoParametroEstadoSolicitud es el código del tipo de parámetro de los
+	// estados de la solicitud de cotización (EST_SOL_COT).
+	TipoParametroEstadoSolicitud string
+	// CodigoEstadoBorrador es el código del estado Borrador (BORRADOR).
+	CodigoEstadoBorrador string
 }
 
 // DocumentoRequeridoService implementa el registro, la actualización y la
 // eliminación lógica de los documentos requeridos de una solicitud de
 // cotización sobre el CRUD de cotizaciones.
 type DocumentoRequeridoService struct {
-	config DocumentoRequeridoConfig
+	config     DocumentoRequeridoConfig
+	parametros ResolvedorParametros
 }
 
 // NewDocumentoRequeridoService crea el service de documentos requeridos.
-func NewDocumentoRequeridoService(config DocumentoRequeridoConfig) *DocumentoRequeridoService {
-	return &DocumentoRequeridoService{config: config}
+func NewDocumentoRequeridoService(config DocumentoRequeridoConfig, parametros ResolvedorParametros) *DocumentoRequeridoService {
+	return &DocumentoRequeridoService{config: config, parametros: parametros}
 }
 
 // solicitudCRUD es la porción de mst_solicitud_cotizacion que usa el MID.
@@ -345,9 +358,10 @@ func verificarSolicitudActiva(ctx context.Context, solicitudID int) error {
 // que su versión vigente esté en estado Borrador: solo en ese estado se pueden
 // gestionar sus documentos requeridos.
 func (s *DocumentoRequeridoService) verificarSolicitudEditable(ctx context.Context, solicitudID int) error {
-	if s.config.EstadoBorradorId <= 0 {
+	if s.parametros == nil || s.config.TipoParametroEstadoSolicitud == "" || s.config.CodigoEstadoBorrador == "" {
 		return errorDocumento(http.StatusInternalServerError, msgServicioNoConfigurado,
-			fmt.Errorf("EstadoBorradorId no configurado"))
+			fmt.Errorf("estado Borrador no configurado (tipo=%q, código=%q)",
+				s.config.TipoParametroEstadoSolicitud, s.config.CodigoEstadoBorrador))
 	}
 	if err := verificarSolicitudActiva(ctx, solicitudID); err != nil {
 		return err
@@ -356,10 +370,41 @@ func (s *DocumentoRequeridoService) verificarSolicitudEditable(ctx context.Conte
 	if err != nil {
 		return err
 	}
-	if cabecera.EstadoId != s.config.EstadoBorradorId {
+	estadoBorradorID, err := s.resolverEstado(ctx, s.config.CodigoEstadoBorrador)
+	if err != nil {
+		return err
+	}
+	if cabecera.EstadoId != estadoBorradorID {
 		return errorDocumento(http.StatusConflict, msgSolicitudNoBorrador, nil)
 	}
 	return nil
+}
+
+// resolverEstado obtiene de Parámetros el Id del estado de solicitud con el
+// código dado (por ejemplo BORRADOR). Si Parámetros rechaza el token responde
+// 401/403 para que el MF lo renueve; si el estado no existe es un error de
+// configuración (500).
+func (s *DocumentoRequeridoService) resolverEstado(ctx context.Context, codigo string) (int, error) {
+	id, err := s.parametros.ResolverPorCodigo(ctx, s.config.TipoParametroEstadoSolicitud, codigo)
+	if err == nil {
+		return id, nil
+	}
+	if errors.Is(err, errParametroNoEncontrado) {
+		return 0, errorDocumento(http.StatusInternalServerError, msgServicioNoConfigurado,
+			fmt.Errorf("no existe en Parámetros el estado %s del tipo %s",
+				codigo, s.config.TipoParametroEstadoSolicitud))
+	}
+	var consulta *errorConsultaParametro
+	if errors.As(err, &consulta) {
+		switch consulta.status {
+		case http.StatusUnauthorized:
+			return 0, errorDocumento(http.StatusUnauthorized, msgAutenticacionRequerida, err)
+		case http.StatusForbidden:
+			return 0, errorDocumento(http.StatusForbidden, msgSinPermisoParametros, err)
+		}
+		return 0, errorDocumento(http.StatusBadGateway, msgConsultarEstado, err)
+	}
+	return 0, errorDocumento(http.StatusInternalServerError, msgServicioNoConfigurado, err)
 }
 
 // consultarCabeceraVigente obtiene la versión vigente (RegistroActual) de la

@@ -71,9 +71,11 @@ func (c *DocumentoRequeridoController) GetAll() {
 // @Param	body	body	models.DocumentoRequeridoEntrada	true	"TipoDocumentoId, Descripcion y Obligatorio"
 // @Success 201 {object} models.DocumentoRequerido
 // @Failure 400 datos inválidos
+// @Failure 401 Parámetros rechazó el token (falta o venció el Authorization)
+// @Failure 403 el token no tiene permiso para consultar Parámetros
 // @Failure 404 la solicitud no existe o está inactiva
 // @Failure 409 la solicitud no está en estado Borrador o no tiene una versión vigente
-// @Failure 502 el CRUD de cotizaciones no respondió correctamente
+// @Failure 502 el CRUD de cotizaciones o Parámetros no respondió correctamente
 // @router /solicitud/:id/documento_requerido [post]
 func (c *DocumentoRequeridoController) Post() {
 	solicitudID, ok := leerIDRuta(&c.Controller, ":id",
@@ -108,9 +110,11 @@ func (c *DocumentoRequeridoController) Post() {
 // @Param	body		body	models.DocumentoRequeridoEntrada	true	"TipoDocumentoId, Descripcion y Obligatorio"
 // @Success 200 {object} models.DocumentoRequerido
 // @Failure 400 datos inválidos
+// @Failure 401 Parámetros rechazó el token (falta o venció el Authorization)
+// @Failure 403 el token no tiene permiso para consultar Parámetros
 // @Failure 404 la solicitud o el documento no existen
 // @Failure 409 la solicitud no está en estado Borrador o no tiene una versión vigente
-// @Failure 502 el CRUD de cotizaciones no respondió correctamente
+// @Failure 502 el CRUD de cotizaciones o Parámetros no respondió correctamente
 // @router /solicitud/:id/documento_requerido/:documentoId [put]
 func (c *DocumentoRequeridoController) Put() {
 	solicitudID, ok := leerIDRuta(&c.Controller, ":id",
@@ -150,9 +154,11 @@ func (c *DocumentoRequeridoController) Put() {
 // @Param	documentoId	path	int	true	"Id del documento requerido"
 // @Success 200 {object} models.DocumentoRequerido
 // @Failure 400 identificadores inválidos
+// @Failure 401 Parámetros rechazó el token (falta o venció el Authorization)
+// @Failure 403 el token no tiene permiso para consultar Parámetros
 // @Failure 404 la solicitud o el documento no existen
 // @Failure 409 la solicitud no está en estado Borrador o no tiene una versión vigente
-// @Failure 502 el CRUD de cotizaciones no respondió correctamente
+// @Failure 502 el CRUD de cotizaciones o Parámetros no respondió correctamente
 // @router /solicitud/:id/documento_requerido/:documentoId [delete]
 func (c *DocumentoRequeridoController) Delete() {
 	solicitudID, ok := leerIDRuta(&c.Controller, ":id",
