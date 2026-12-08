@@ -124,11 +124,31 @@ func nuevoCRUDFalso(t *testing.T, f *crudFalso) {
 
 func ptrBool(v bool) *bool { return &v }
 
-// estadoBorradorPrueba es el Id de "Borrador" configurado en las pruebas.
+// estadoBorradorPrueba es el Id de "Borrador" que devuelve el resolvedor
+// falso de Parámetros en las pruebas.
 const estadoBorradorPrueba = 1
 
+// resolvedorFalso simula Parámetros: devuelve id o err y guarda lo pedido.
+type resolvedorFalso struct {
+	id      int
+	err     error
+	llamado int
+	tipo    string
+	codigo  string
+}
+
+func (r *resolvedorFalso) ResolverPorCodigo(_ context.Context, tipo, codigo string) (int, error) {
+	r.llamado++
+	r.tipo, r.codigo = tipo, codigo
+	return r.id, r.err
+}
+
+func configPrueba() DocumentoRequeridoConfig {
+	return DocumentoRequeridoConfig{TipoParametroEstadoSolicitud: "EST_SOL_COT", CodigoEstadoBorrador: "BORRADOR"}
+}
+
 func nuevoServicio() *DocumentoRequeridoService {
-	return NewDocumentoRequeridoService(DocumentoRequeridoConfig{EstadoBorradorId: estadoBorradorPrueba})
+	return NewDocumentoRequeridoService(configPrueba(), &resolvedorFalso{id: estadoBorradorPrueba})
 }
 
 func entradaValida() models.DocumentoRequeridoEntrada {
@@ -389,18 +409,6 @@ func TestRegistrarFallaConsultandoCabecera(t *testing.T) {
 				t.Fatal("no se debía llamar al POST del CRUD")
 			}
 		})
-	}
-}
-
-func TestRegistrarSinEstadoBorradorConfigurado(t *testing.T) {
-	crud := &crudFalso{statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva}
-	nuevoCRUDFalso(t, crud)
-
-	servicio := NewDocumentoRequeridoService(DocumentoRequeridoConfig{})
-	_, err := servicio.Registrar(context.Background(), 9428, entradaValida())
-	esperarErrorDocumento(t, err, http.StatusInternalServerError, msgServicioNoConfigurado)
-	if crud.llamadasPost != 0 {
-		t.Fatal("no se debía llamar al POST del CRUD")
 	}
 }
 
@@ -744,12 +752,17 @@ func TestListarActivosNoExigeBorrador(t *testing.T) {
 	crud.cuerpoCabecera = `{"Success":true,"Status":"200","Data":[{"Id":2,"EstadoId":2}],"Total":1}`
 	nuevoCRUDFalso(t, crud)
 
-	docs, err := nuevoServicio().ListarActivos(context.Background(), 9428)
+	resolvedor := &resolvedorFalso{err: errors.New("no debía llamarse")}
+	servicio := NewDocumentoRequeridoService(configPrueba(), resolvedor)
+	docs, err := servicio.ListarActivos(context.Background(), 9428)
 	if err != nil || len(docs) != 2 {
 		t.Fatalf("docs=%d err=%v: consultar se permite en cualquier estado", len(docs), err)
 	}
 	if crud.queryCabecera != "" {
 		t.Fatal("no se debía consultar el estado de la solicitud")
+	}
+	if resolvedor.llamado != 0 {
+		t.Fatal("no se debía consultar Parámetros")
 	}
 }
 
@@ -818,4 +831,76 @@ func TestListarActivosErrores(t *testing.T) {
 		_, err := nuevoServicio().ListarActivos(context.Background(), 9428)
 		esperarErrorDocumento(t, err, http.StatusBadGateway, msgConsultarDocumentos)
 	})
+}
+
+func TestRegistrarConsultaElEstadoBorradorPorCodigo(t *testing.T) {
+	nuevoCRUDFalso(t, &crudFalso{
+		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
+		statusPost: http.StatusCreated, cuerpoPost: postCreado,
+	})
+	resolvedor := &resolvedorFalso{id: estadoBorradorPrueba}
+	servicio := NewDocumentoRequeridoService(configPrueba(), resolvedor)
+
+	if _, err := servicio.Registrar(context.Background(), 9428, entradaValida()); err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	if resolvedor.tipo != "EST_SOL_COT" || resolvedor.codigo != "BORRADOR" {
+		t.Fatalf("se consultó tipo=%q código=%q", resolvedor.tipo, resolvedor.codigo)
+	}
+}
+
+func TestRegistrarErroresDeParametros(t *testing.T) {
+	casos := []struct {
+		nombre  string
+		err     error
+		status  int
+		mensaje string
+	}{
+		{"estado no existe", errParametroNoEncontrado, http.StatusInternalServerError, msgServicioNoConfigurado},
+		{"token rechazado", &errorConsultaParametro{status: http.StatusUnauthorized, causa: errors.New("401")},
+			http.StatusUnauthorized, msgAutenticacionRequerida},
+		{"sin permiso", &errorConsultaParametro{status: http.StatusForbidden, causa: errors.New("403")},
+			http.StatusForbidden, msgSinPermisoParametros},
+		{"parametros caído", &errorConsultaParametro{status: http.StatusInternalServerError, causa: errors.New("500")},
+			http.StatusBadGateway, msgConsultarEstado},
+		{"sin respuesta", &errorConsultaParametro{status: 0, causa: errors.New("timeout")},
+			http.StatusBadGateway, msgConsultarEstado},
+		{"código inválido", errors.New("código inválido"), http.StatusInternalServerError, msgServicioNoConfigurado},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			crud := &crudFalso{
+				statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
+				statusPost: http.StatusCreated, cuerpoPost: postCreado,
+			}
+			nuevoCRUDFalso(t, crud)
+			servicio := NewDocumentoRequeridoService(configPrueba(), &resolvedorFalso{err: c.err})
+
+			_, err := servicio.Registrar(context.Background(), 9428, entradaValida())
+			esperarErrorDocumento(t, err, c.status, c.mensaje)
+			if crud.llamadasPost != 0 {
+				t.Fatal("no se debía registrar el documento")
+			}
+		})
+	}
+}
+
+func TestRegistrarSinConfiguracionDeParametros(t *testing.T) {
+	casos := map[string]*DocumentoRequeridoService{
+		"sin resolvedor": NewDocumentoRequeridoService(configPrueba(), nil),
+		"sin tipo": NewDocumentoRequeridoService(DocumentoRequeridoConfig{CodigoEstadoBorrador: "BORRADOR"},
+			&resolvedorFalso{id: 1}),
+		"sin código": NewDocumentoRequeridoService(DocumentoRequeridoConfig{TipoParametroEstadoSolicitud: "EST_SOL_COT"},
+			&resolvedorFalso{id: 1}),
+	}
+	for nombre, servicio := range casos {
+		t.Run(nombre, func(t *testing.T) {
+			nuevoCRUDFalso(t, &crudFalso{
+				statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
+				statusPost: http.StatusCreated, cuerpoPost: postCreado,
+			})
+			_, err := servicio.Registrar(context.Background(), 9428, entradaValida())
+			esperarErrorDocumento(t, err, http.StatusInternalServerError, msgServicioNoConfigurado)
+		})
+	}
 }
