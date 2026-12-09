@@ -1,15 +1,110 @@
 package main
 
 import (
-	_ "github.com/udistrital/cotizaciones_mid/routers"
+	"context"
+	"log"
+	"os"
+	"strings"
+	"time"
 
 	beego "github.com/beego/beego/v2/server/web"
+	beecontext "github.com/beego/beego/v2/server/web/context"
+	"github.com/beego/beego/v2/server/web/filter/cors"
+	apistatus "github.com/udistrital/utils_oas/v2/apiStatusLib"
+	"github.com/udistrital/utils_oas/v2/customerror"
+	"github.com/udistrital/utils_oas/v2/security"
+
+	"github.com/udistrital/cotizaciones_mid/config"
+	"github.com/udistrital/cotizaciones_mid/controllers"
+	_ "github.com/udistrital/cotizaciones_mid/routers"
+	"github.com/udistrital/cotizaciones_mid/services"
 )
 
 func main() {
+	if definidas, err := config.CargarDotEnv(".env"); err != nil {
+		log.Printf("config: no se pudo cargar .env: %v", err)
+	} else if definidas > 0 {
+		log.Printf("config: .env cargado (%d variables)", definidas)
+	}
+
+	// Beego lee conf/app.conf durante la inicialización del paquete, antes de
+	// main. Se recarga aquí para que las variables cargadas desde .env también
+	// apliquen a httpport, runmode y a los hosts de los CRUD.
+	if err := beego.LoadAppConfig("ini", "conf/app.conf"); err != nil {
+		log.Printf("config: no se pudo recargar conf/app.conf: %v", err)
+	}
+
+	controllers.ConfigurarSolicitudService(services.NewSolicitudService(
+		services.SolicitudConfig{
+			TipoParametroEstadoSolicitud: textoEnvODefecto(
+				"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
+			CodigoEstadoBorrador: textoEnvODefecto(
+				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR"),
+		},
+		services.NewParametroResolver(),
+	))
+
 	if beego.BConfig.RunMode == "dev" {
 		beego.BConfig.WebConfig.DirectoryIndex = true
 		beego.BConfig.WebConfig.StaticDir["/swagger"] = "swagger"
 	}
+
+	configurarCORS()
+	configurarPropagacionAuthorization()
+	apistatus.Init()
+	security.SetSecurityHeaders()
+	beego.ErrorController(&customerror.CustomErrorController{})
 	beego.Run()
+}
+
+// configurarCORS registra el filtro que responde los preflight OPTIONS y
+// agrega los encabezados CORS a las respuestas del MID. No se habilita PATCH:
+// las actualizaciones del dominio usan PUT.
+func configurarCORS() {
+	beego.InsertFilter("*", beego.BeforeRouter, cors.Allow(&cors.Options{
+		AllowOrigins: config.CORSAllowedOrigins(beego.BConfig.RunMode),
+		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowHeaders: []string{
+			"Origin",
+			"Accept",
+			"Content-Type",
+			"Authorization",
+			"User-Agent",
+			"X-Requested-With",
+			"X-CSRFToken",
+			"X-XSRF-TOKEN",
+			"X-Amzn-Trace-Id",
+		},
+		ExposeHeaders:    []string{"Content-Length"},
+		AllowCredentials: true,
+		MaxAge:           12 * time.Hour,
+	}))
+}
+
+// configurarPropagacionAuthorization registra el contexto compartido que
+// permite a los clientes HTTP reenviar el encabezado recibido por el MID.
+func configurarPropagacionAuthorization() {
+	beego.InsertFilter("*", beego.BeforeExec, func(ctx *beecontext.Context) {
+		authorization := ctx.Request.Header.Get("Authorization")
+		if strings.TrimSpace(authorization) == "" {
+			return
+		}
+
+		requestContext := context.WithValue(
+			ctx.Request.Context(),
+			"Authorization",
+			authorization,
+		)
+		ctx.Request = ctx.Request.WithContext(requestContext)
+	})
+}
+
+// textoEnvODefecto lee una variable de entorno de texto y usa el valor por
+// defecto cuando no está definida.
+func textoEnvODefecto(nombre, defecto string) string {
+	valor := strings.TrimSpace(os.Getenv(nombre))
+	if valor == "" {
+		return defecto
+	}
+	return valor
 }

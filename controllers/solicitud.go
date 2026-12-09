@@ -1,0 +1,181 @@
+package controllers
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/beego/beego/v2/core/logs"
+	beego "github.com/beego/beego/v2/server/web"
+
+	"github.com/udistrital/cotizaciones_mid/models"
+	"github.com/udistrital/cotizaciones_mid/services"
+	"github.com/udistrital/cotizaciones_mid/utils"
+)
+
+// SolicitudServicio es lo que el controller necesita de la capa de servicios.
+// Es una interfaz para poder probar el controller con un fake.
+type SolicitudServicio interface {
+	Crear(ctx context.Context, entrada models.SolicitudCreacion) (services.SolicitudResultado, error)
+	Actualizar(ctx context.Context, id int, cuerpo []byte) (services.SolicitudResultado, error)
+	Obtener(ctx context.Context, id int) (services.SolicitudResultado, error)
+}
+
+var solicitudServicio SolicitudServicio
+
+// ConfigurarSolicitudService inyecta el service desde main.go.
+func ConfigurarSolicitudService(servicio SolicitudServicio) {
+	solicitudServicio = servicio
+}
+
+// SolicitudController gestiona el registro, la actualización y la consulta de
+// solicitudes de cotización.
+type SolicitudController struct {
+	beego.Controller
+}
+
+// URLMapping registra los métodos del controlador para NSInclude.
+func (c *SolicitudController) URLMapping() {
+	c.Mapping("Post", c.Post)
+	c.Mapping("Put", c.Put)
+	c.Mapping("GetOne", c.GetOne)
+}
+
+// Post registra la solicitud base del paso 1 en estado Borrador.
+// @Title Post
+// @Description Registra la solicitud base de cotización en estado Borrador
+// @Param body body models.SolicitudCreacion true "datos de la necesidad (paso 1)"
+// @Success 201 {object} models.SolicitudData
+// @Success 206 {object} models.SolicitudData
+// @Failure 400 petición inválida
+// @Failure 401 Parámetros rechazó el token
+// @Failure 403 sin permiso para consultar Parámetros
+// @Failure 500 configuración incompleta
+// @Failure 502 cotizaciones_crud no disponible
+// @router /solicitud [post]
+func (c *SolicitudController) Post() {
+	var entrada models.SolicitudCreacion
+	if !decodificarCuerpo(&c.Controller, &entrada) {
+		return
+	}
+	if solicitudServicio == nil {
+		utils.WriteError(&c.Controller, http.StatusInternalServerError,
+			"El servicio de solicitudes no está configurado", nil)
+		return
+	}
+
+	resultado, err := solicitudServicio.Crear(c.Ctx.Request.Context(), entrada)
+	if err != nil {
+		responderErrorSolicitud(&c.Controller, err)
+		return
+	}
+	responderResultadoSolicitud(&c.Controller, resultado, http.StatusCreated,
+		"Solicitud de cotización registrada en Borrador")
+}
+
+// Put actualiza la solicitud existente con los datos complementarios del paso 2.
+// @Title Put
+// @Description Actualiza la solicitud de cotización existente (paso 2)
+// @Param id path int true "Id de la solicitud de cotización"
+// @Param body body models.SolicitudActualizacion true "datos complementarios del paso 2"
+// @Success 200 {object} models.SolicitudData
+// @Success 206 {object} models.SolicitudData
+// @Failure 400 petición inválida
+// @Failure 401 Parámetros rechazó el token
+// @Failure 403 sin permiso para consultar Parámetros
+// @Failure 404 la solicitud no existe
+// @Failure 409 la solicitud no está en Borrador o no tiene una versión vigente única
+// @Failure 500 configuración incompleta
+// @Failure 502 cotizaciones_crud no disponible
+// @router /solicitud/:id [put]
+func (c *SolicitudController) Put() {
+	id, ok := leerIDRuta(&c.Controller, ":id",
+		"El identificador de la solicitud debe ser un entero positivo")
+	if !ok {
+		return
+	}
+	cuerpo, ok := leerCuerpo(&c.Controller)
+	if !ok {
+		return
+	}
+	if solicitudServicio == nil {
+		utils.WriteError(&c.Controller, http.StatusInternalServerError,
+			"El servicio de solicitudes no está configurado", nil)
+		return
+	}
+
+	resultado, err := solicitudServicio.Actualizar(c.Ctx.Request.Context(), id, cuerpo)
+	if err != nil {
+		responderErrorSolicitud(&c.Controller, err)
+		return
+	}
+	responderResultadoSolicitud(&c.Controller, resultado, http.StatusOK,
+		"Solicitud de cotización actualizada")
+}
+
+// GetOne devuelve la versión vigente de la solicitud.
+// @Title Get One
+// @Description Consulta la versión vigente de una solicitud de cotización
+// @Param id path int true "Id de la solicitud de cotización"
+// @Success 200 {object} models.SolicitudData
+// @Failure 400 identificador inválido
+// @Failure 401 Parámetros rechazó el token
+// @Failure 403 sin permiso para consultar Parámetros
+// @Failure 404 la solicitud no existe
+// @Failure 409 la solicitud no tiene una versión vigente única
+// @Failure 500 configuración incompleta
+// @Failure 502 cotizaciones_crud no disponible
+// @router /solicitud/:id [get]
+func (c *SolicitudController) GetOne() {
+	id, ok := leerIDRuta(&c.Controller, ":id",
+		"El identificador de la solicitud debe ser un entero positivo")
+	if !ok {
+		return
+	}
+	if solicitudServicio == nil {
+		utils.WriteError(&c.Controller, http.StatusInternalServerError,
+			"El servicio de solicitudes no está configurado", nil)
+		return
+	}
+
+	resultado, err := solicitudServicio.Obtener(c.Ctx.Request.Context(), id)
+	if err != nil {
+		responderErrorSolicitud(&c.Controller, err)
+		return
+	}
+	responderResultadoSolicitud(&c.Controller, resultado, http.StatusOK,
+		"Solicitud de cotización consultada")
+}
+
+// responderResultadoSolicitud escribe el envelope estándar. Un resultado
+// parcial se publica con 206 y los avisos en MetaData.Errors.
+func responderResultadoSolicitud(
+	c *beego.Controller,
+	resultado services.SolicitudResultado,
+	status int,
+	mensaje string,
+) {
+	if resultado.Parcial {
+		utils.WritePartial(c, "Registro parcial de la solicitud de cotización",
+			resultado.Data, resultado.Avisos)
+		return
+	}
+	utils.WriteSuccess(c, status, mensaje, resultado.Data)
+}
+
+// responderErrorSolicitud traduce el error del service a la respuesta HTTP.
+// La causa técnica solo se registra en el log.
+func responderErrorSolicitud(c *beego.Controller, err error) {
+	var solicitudErr *services.SolicitudError
+	if !errors.As(err, &solicitudErr) {
+		logs.Error("solicitud: error inesperado: %v", err)
+		utils.WriteError(c, http.StatusInternalServerError,
+			"Error interno al procesar la solicitud de cotización", nil)
+		return
+	}
+	if solicitudErr.Cause != nil {
+		logs.Error("solicitud: status=%d mensaje=%s causa=%v",
+			solicitudErr.StatusCode, solicitudErr.Message, solicitudErr.Cause)
+	}
+	utils.WriteError(c, solicitudErr.StatusCode, solicitudErr.Message, nil)
+}

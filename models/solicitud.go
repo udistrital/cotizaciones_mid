@@ -1,0 +1,69 @@
+// Package models define los cuerpos que el MID recibe y devuelve. No son
+// tablas: los registros pertenecen a los CRUD externos.
+package models
+
+// SolicitudCreacion es el cuerpo de POST /v1/solicitud. El paso 1 envía los
+// datos de la necesidad; los campos del paso 2 son opcionales y se pueden
+// enviar si el MF ya los tiene.
+type SolicitudCreacion struct {
+	UsuarioCreacionId        *int    `json:"UsuarioCreacionId"`
+	ResponsableTerceroId     *int    `json:"ResponsableTerceroId"`
+	Vigencia                 *int16  `json:"Vigencia"`
+	UnidadEjecutoraId        *int    `json:"UnidadEjecutoraId"`
+	NumeroNecesidad          *string `json:"NumeroNecesidad"`
+	Titulo                   *string `json:"Titulo"`
+	FechaApertura            *string `json:"FechaApertura"`
+	FechaCierre              *string `json:"FechaCierre"`
+	Objetivo                 *string `json:"Objetivo"`
+	Requisitos               *string `json:"Requisitos"`
+	Observaciones            *string `json:"Observaciones"`
+	OrdenadorGastoId         *int    `json:"OrdenadorGastoId"`
+	DependenciaSolicitanteId *int    `json:"DependenciaSolicitanteId"`
+	JustificacionSeleccion   *string `json:"JustificacionSeleccion"`
+	MedioPagoId              *int    `json:"MedioPagoId"`
+	PlanAccion               *string `json:"PlanAccion"`
+	MetodoSeleccionId        *int    `json:"MetodoSeleccionId"`
+	DependenciaDestinoId     *int    `json:"DependenciaDestinoId"`
+	TipoContratoId           *int    `json:"TipoContratoId"`
+	CriterioSeleccion        *string `json:"CriterioSeleccion"`
+	PlazoEjecucion           *string `json:"PlazoEjecucion"`
+	TipoNecesidadId          *int    `json:"TipoNecesidadId"`
+}
+
+// SolicitudActualizacion es el cuerpo de PUT /v1/solicitud/{id}. Solo incluye
+// campos editables; los de solo lectura (Id, MstSolicitudCotizacionId,
+// EstadoId, RegistroActual, Activo, FechaCreacion y UsuarioCreacionId) se
+// conservan desde el registro almacenado o desde la ruta.
+type SolicitudActualizacion struct {
+	UsuarioModificacionId    *int    `json:"UsuarioModificacionId"`
+	ResponsableTerceroId     *int    `json:"ResponsableTerceroId"`
+	Vigencia                 *int16  `json:"Vigencia"`
+	UnidadEjecutoraId        *int    `json:"UnidadEjecutoraId"`
+	NumeroNecesidad          *string `json:"NumeroNecesidad"`
+	Titulo                   *string `json:"Titulo"`
+	FechaApertura            *string `json:"FechaApertura"`
+	FechaCierre              *string `json:"FechaCierre"`
+	Objetivo                 *string `json:"Objetivo"`
+	Requisitos               *string `json:"Requisitos"`
+	Observaciones            *string `json:"Observaciones"`
+	OrdenadorGastoId         *int    `json:"OrdenadorGastoId"`
+	DependenciaSolicitanteId *int    `json:"DependenciaSolicitanteId"`
+	JustificacionSeleccion   *string `json:"JustificacionSeleccion"`
+	MedioPagoId              *int    `json:"MedioPagoId"`
+	PlanAccion               *string `json:"PlanAccion"`
+	MetodoSeleccionId        *int    `json:"MetodoSeleccionId"`
+	DependenciaDestinoId     *int    `json:"DependenciaDestinoId"`
+	TipoContratoId           *int    `json:"TipoContratoId"`
+	CriterioSeleccion        *string `json:"CriterioSeleccion"`
+	PlazoEjecucion           *string `json:"PlazoEjecucion"`
+	TipoNecesidadId          *int    `json:"TipoNecesidadId"`
+}
+
+// SolicitudData es el contenido de Data en las respuestas del MID.
+type SolicitudData struct {
+	Id        int            `json:"Id"`
+	VersionId *int           `json:"VersionId"`
+	EstadoId  int            `json:"EstadoId"`
+	Estado    string         `json:"Estado"`
+	Solicitud map[string]any `json:"Solicitud,omitempty"`
+}

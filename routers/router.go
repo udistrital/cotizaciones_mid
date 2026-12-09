@@ -9,9 +9,13 @@ package routers
 
 import (
 	beego "github.com/beego/beego/v2/server/web"
+
+	"github.com/udistrital/cotizaciones_mid/controllers"
 )
 
 func init() {
-	ns := beego.NewNamespace("/v1")
+	ns := beego.NewNamespace("/v1",
+		beego.NSInclude(&controllers.SolicitudController{}),
+	)
 	beego.AddNamespace(ns)
 }

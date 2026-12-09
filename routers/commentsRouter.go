@@ -1,0 +1,37 @@
+package routers
+
+import (
+	beego "github.com/beego/beego/v2/server/web"
+	"github.com/beego/beego/v2/server/web/context/param"
+)
+
+func init() {
+
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudController"],
+		beego.ControllerComments{
+			Method:           "Post",
+			Router:           `/solicitud`,
+			AllowHTTPMethods: []string{"post"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudController"],
+		beego.ControllerComments{
+			Method:           "Put",
+			Router:           `/solicitud/:id`,
+			AllowHTTPMethods: []string{"put"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudController"],
+		beego.ControllerComments{
+			Method:           "GetOne",
+			Router:           `/solicitud/:id`,
+			AllowHTTPMethods: []string{"get"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
+}
