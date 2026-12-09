@@ -15,10 +15,14 @@ un contrato que distinga un registro exitoso, un fallo y una operación parcial.
 
 - Se expone `POST /v1/solicitud` para crear la solicitud base del paso 1 en
   estado `BORRADOR`.
-- Se expone `PUT /v1/solicitud/{id}` para actualizar la misma solicitud con los
-  datos complementarios del paso 2.
+- Se expone `PUT /v1/solicitud/{id}` para actualizar la versión vigente con los
+  datos complementarios del paso 2. El `{id}` es
+  `hist_mst_solicitud_cotizacion.id`.
 - Se expone `GET /v1/solicitud/{id}` para recuperar la versión vigente y
-  recargar el formulario.
+  recargar el formulario. El `{id}` es
+  `hist_mst_solicitud_cotizacion.id`.
+- La respuesta de `POST` devuelve `Data.Id` (versión), `Data.SolicitudId`
+  (`mst_solicitud_cotizacion.id`) y `Data.VersionId` como alias de `Id`.
 - La creación escribe el maestro, la versión vigente y el historial de estado
   inicial en `cotizaciones_crud`.
 - El estado `BORRADOR` se resuelve por `CodigoAbreviacion` en Parámetros

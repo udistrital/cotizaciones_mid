@@ -28,6 +28,7 @@ type crudFalso struct {
 
 	statusHist int
 	cuerpoHist string
+	histID     int
 
 	statusPostMaestro int
 	cuerpoPostMaestro string
@@ -81,6 +82,14 @@ func (f *crudFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, f.cuerpoMaestro)
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/hist_mst_solicitud_cotizacion":
 		f.queryHist = r.URL.Query().Get("query")
+		// Cuando la prueba registra una versión concreta, la lista solo la
+		// devuelve si el filtro Id coincide. Así se distingue la versión de
+		// la raíz en los casos en que no coinciden.
+		if f.histID > 0 && !strings.Contains(f.queryHist, fmt.Sprintf("Id:%d", f.histID)) {
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, `{"Success":true,"Status":"200","Data":[],"Total":0}`)
+			return
+		}
 		w.WriteHeader(f.statusHist)
 		_, _ = io.WriteString(w, f.cuerpoHist)
 	case r.Method == http.MethodPost && r.URL.Path == "/v1/mst_solicitud_cotizacion":
@@ -207,6 +216,33 @@ func versionJSONConOrdenador(histID, estadoID int, ordenador string) string {
 	}],"Total":1}`, histID, estadoID, ordenador)
 }
 
+// versionJSONConFlags permite probar versiones históricas o inactivas.
+func versionJSONConFlags(histID, estadoID int, registroActual, activo bool) string {
+	return fmt.Sprintf(`{"Success":true,"Status":"200","Message":"Request successful","Data":[{
+		"Id":%d,
+		"MstSolicitudCotizacionId":{"Id":10,"Activo":true},
+		"Vigencia":2026,
+		"EstadoId":%d,
+		"UnidadEjecutoraId":1,
+		"NumeroNecesidad":412,
+		"Titulo":"Titulo",
+		"FechaApertura":null,
+		"FechaCierre":null,
+		"Objetivo":"Objetivo viejo",
+		"Requisitos":"Req",
+		"Observaciones":"Obs",
+		"OrdenadorGastoId":292829,
+		"DependenciaSolicitanteId":null,
+		"DependenciaDestinoId":null,
+		"CriterioSeleccion":null,
+		"PlanAccion":null,
+		"RegistroActual":%t,
+		"Activo":%t,
+		"FechaCreacion":"2026-01-01T00:00:00-05:00",
+		"UsuarioCreacionId":100
+	}],"Total":1}`, histID, estadoID, registroActual, activo)
+}
+
 func crudCreacionExitosa() *crudFalso {
 	return &crudFalso{
 		statusMaestro:     http.StatusOK,
@@ -248,8 +284,9 @@ func TestCrearSolicitudExitosa(t *testing.T) {
 	if resultado.Parcial {
 		t.Fatal("no se esperaba una operación parcial")
 	}
-	if resultado.Data.Id != 10 || resultado.Data.VersionId == nil || *resultado.Data.VersionId != 20 {
-		t.Fatalf("Data = %+v, se esperaban Id=10 y VersionId=20", resultado.Data)
+	if resultado.Data.Id != 20 || resultado.Data.SolicitudId != 10 ||
+		resultado.Data.VersionId == nil || *resultado.Data.VersionId != 20 {
+		t.Fatalf("Data = %+v, se esperaban Id=20, SolicitudId=10 y VersionId=20", resultado.Data)
 	}
 	if resultado.Data.EstadoId != estadoBorradorPrueba || resultado.Data.Estado != "BORRADOR" {
 		t.Fatalf("estado = (%d, %q)", resultado.Data.EstadoId, resultado.Data.Estado)
@@ -301,7 +338,8 @@ func TestCrearSolicitudParcialSinVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Crear devolvió error: %v", err)
 	}
-	if !resultado.Parcial || resultado.Data.Id != 10 || resultado.Data.VersionId != nil {
+	if !resultado.Parcial || resultado.Data.Id != 0 || resultado.Data.SolicitudId != 10 ||
+		resultado.Data.VersionId != nil {
 		t.Fatalf("resultado parcial inesperado: %+v", resultado)
 	}
 	if len(resultado.Avisos) != 1 || resultado.Avisos[0].Kind != "partial_creation" {
@@ -319,7 +357,8 @@ func TestCrearSolicitudParcialSinEstado(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Crear devolvió error: %v", err)
 	}
-	if !resultado.Parcial || resultado.Data.Id != 10 || resultado.Data.VersionId == nil || *resultado.Data.VersionId != 20 {
+	if !resultado.Parcial || resultado.Data.Id != 20 || resultado.Data.SolicitudId != 10 ||
+		resultado.Data.VersionId == nil || *resultado.Data.VersionId != 20 {
 		t.Fatalf("resultado parcial inesperado: %+v", resultado)
 	}
 	if len(resultado.Avisos) != 1 || resultado.Avisos[0].Kind != "partial_creation" {
@@ -398,12 +437,13 @@ func TestActualizarSolicitudExitosa(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	resultado, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, cuerpoPaso2())
+	resultado, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpoPaso2())
 	if err != nil {
 		t.Fatalf("Actualizar devolvió error: %v", err)
 	}
-	if resultado.Data.Id != 10 || resultado.Data.VersionId == nil || *resultado.Data.VersionId != 20 {
-		t.Fatalf("Data = %+v", resultado.Data)
+	if resultado.Data.Id != 20 || resultado.Data.SolicitudId != 10 ||
+		resultado.Data.VersionId == nil || *resultado.Data.VersionId != 20 {
+		t.Fatalf("Data = %+v, se esperaban Id=20, SolicitudId=10 y VersionId=20", resultado.Data)
 	}
 	if crud.rutaPut != "/v1/hist_mst_solicitud_cotizacion/20" {
 		t.Fatalf("rutaPut = %q", crud.rutaPut)
@@ -432,9 +472,8 @@ func TestActualizarSolicitudExitosa(t *testing.T) {
 	if !ok || fk["Id"] != float64(10) {
 		t.Fatalf("MstSolicitudCotizacionId = %v", crud.putHist["MstSolicitudCotizacionId"])
 	}
-	if !strings.Contains(crud.queryHist, "MstSolicitudCotizacionId.Id:10") ||
-		!strings.Contains(crud.queryHist, "RegistroActual:true") ||
-		!strings.Contains(crud.queryHist, "Activo:true") {
+	if !strings.Contains(crud.queryHist, "Id:20") ||
+		strings.Contains(crud.queryHist, "MstSolicitudCotizacionId") {
 		t.Fatalf("query de versión inesperada: %s", crud.queryHist)
 	}
 }
@@ -458,7 +497,7 @@ func TestActualizarSolicitudNullLimpia(t *testing.T) {
 		"PlanAccion": "<p>plan de acción suficiente</p>",
 		"Objetivo": null
 	}`)
-	if _, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, cuerpo); err != nil {
+	if _, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpo); err != nil {
 		t.Fatalf("Actualizar devolvió error: %v", err)
 	}
 	if valor, existe := crud.putHist["Objetivo"]; !existe || valor != nil {
@@ -475,7 +514,7 @@ func TestActualizarSolicitudSinOrdenador(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, cuerpoPaso2SinOrdenador())
+	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpoPaso2SinOrdenador())
 	esperarErrorSolicitud(t, err, http.StatusBadRequest, msgOrdenadorObligatorio)
 	if crud.llamadasPut != 0 {
 		t.Fatalf("no se esperaba PUT, se hicieron %d", crud.llamadasPut)
@@ -491,7 +530,7 @@ func TestActualizarSolicitudConOrdenador(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	if _, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, cuerpoPaso2()); err != nil {
+	if _, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpoPaso2()); err != nil {
 		t.Fatalf("Actualizar devolvió error: %v", err)
 	}
 	if crud.putHist["OrdenadorGastoId"] != float64(292829) {
@@ -508,7 +547,7 @@ func TestActualizarSolicitudConservaOrdenador(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	if _, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, cuerpoPaso2SinOrdenador()); err != nil {
+	if _, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpoPaso2SinOrdenador()); err != nil {
 		t.Fatalf("Actualizar devolvió error: %v", err)
 	}
 	if crud.putHist["OrdenadorGastoId"] != float64(292829) {
@@ -558,7 +597,7 @@ func TestActualizarSolicitudCamposInmutables(t *testing.T) {
 			}
 			nuevoCRUDFalso(t, crud)
 
-			_, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, []byte(c.cuerpo))
+			_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, []byte(c.cuerpo))
 			esperarErrorSolicitud(t, err, http.StatusBadRequest, c.mensaje)
 			if crud.llamadasPut != 0 {
 				t.Fatalf("no se esperaba PUT, se hicieron %d", crud.llamadasPut)
@@ -590,7 +629,7 @@ func TestActualizarSolicitudInmutablesIguales(t *testing.T) {
 		"NumeroNecesidad": "NEC-2026-00412",
 		"Titulo": "Titulo"
 	}`)
-	if _, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, cuerpo); err != nil {
+	if _, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpo); err != nil {
 		t.Fatalf("Actualizar devolvió error: %v", err)
 	}
 	if crud.putHist["Vigencia"] != float64(2026) ||
@@ -628,7 +667,7 @@ func TestActualizarSolicitudIDsOpcionalesInvalidos(t *testing.T) {
 				fmt.Sprintf(",%q:%d}", c.campo, c.valor),
 				1,
 			)
-			_, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, []byte(cuerpo))
+			_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, []byte(cuerpo))
 			esperarErrorSolicitud(t, err, http.StatusBadRequest,
 				c.campo+" debe ser un entero positivo")
 			if crud.llamadasPut != 0 {
@@ -647,14 +686,14 @@ func TestActualizarSolicitudNoBorrador(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, cuerpoPaso2())
+	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpoPaso2())
 	esperarErrorSolicitud(t, err, http.StatusConflict, msgSolicitudNoBorrador)
 	if crud.llamadasPut != 0 {
 		t.Fatalf("no se esperaba PUT, se hicieron %d", crud.llamadasPut)
 	}
 }
 
-func TestActualizarSolicitudSinVersion(t *testing.T) {
+func TestActualizarSolicitudVersionNoExiste(t *testing.T) {
 	crud := &crudFalso{
 		statusMaestro: http.StatusOK,
 		cuerpoMaestro: maestroActivo(),
@@ -663,24 +702,39 @@ func TestActualizarSolicitudSinVersion(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, cuerpoPaso2())
-	esperarErrorSolicitud(t, err, http.StatusConflict, msgSolicitudSinVersion)
+	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpoPaso2())
+	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
 }
 
-func TestActualizarSolicitudVariasVersiones(t *testing.T) {
+func TestActualizarSolicitudVersionNoVigente(t *testing.T) {
 	crud := &crudFalso{
 		statusMaestro: http.StatusOK,
 		cuerpoMaestro: maestroActivo(),
 		statusHist:    http.StatusOK,
-		cuerpoHist: `{"Success":true,"Status":"200","Data":[
-			{"Id":20,"EstadoId":8194,"RegistroActual":true,"Activo":true},
-			{"Id":21,"EstadoId":8194,"RegistroActual":true,"Activo":true}
-		],"Total":2}`,
+		cuerpoHist:    versionJSONConFlags(20, estadoBorradorPrueba, false, true),
 	}
 	nuevoCRUDFalso(t, crud)
 
+	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpoPaso2())
+	esperarErrorSolicitud(t, err, http.StatusConflict, msgVersionNoVigente)
+}
+
+func TestActualizarSolicitudNoAceptaRaiz(t *testing.T) {
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: maestroActivo(),
+		statusHist:    http.StatusOK,
+		cuerpoHist:    versionJSON(20, estadoBorradorPrueba),
+		histID:        20,
+	}
+	nuevoCRUDFalso(t, crud)
+
+	// La raíz (10) no es una versión: el path debe usar el Id 20.
 	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, cuerpoPaso2())
-	esperarErrorSolicitud(t, err, http.StatusConflict, msgSolicitudVariasVersiones)
+	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
+	if crud.llamadasPut != 0 {
+		t.Fatalf("no se esperaba PUT, se hicieron %d", crud.llamadasPut)
+	}
 }
 
 func TestActualizarSolicitudFechaInvalida(t *testing.T) {
@@ -701,7 +755,7 @@ func TestActualizarSolicitudFechaInvalida(t *testing.T) {
 		"CriterioSeleccion": "<p>criterio suficiente</p>",
 		"PlanAccion": "<p>plan de acción suficiente</p>"
 	}`)
-	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, cuerpo)
+	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpo)
 	esperarErrorSolicitud(t, err, http.StatusBadRequest, msgFechaInvalida)
 	if crud.llamadasPut != 0 {
 		t.Fatalf("no se esperaba PUT, se hicieron %d", crud.llamadasPut)
@@ -726,7 +780,7 @@ func TestActualizarSolicitudCierreAnterior(t *testing.T) {
 		"CriterioSeleccion": "<p>criterio suficiente</p>",
 		"PlanAccion": "<p>plan de acción suficiente</p>"
 	}`)
-	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, cuerpo)
+	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpo)
 	esperarErrorSolicitud(t, err, http.StatusBadRequest, msgCierreMenor)
 }
 
@@ -749,7 +803,7 @@ func TestActualizarSolicitudCampoDesconocido(t *testing.T) {
 		"CriterioSeleccion": "<p>criterio suficiente</p>",
 		"PlanAccion": "<p>plan de acción suficiente</p>"
 	}`)
-	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, cuerpo)
+	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpo)
 	esperarErrorSolicitud(t, err, http.StatusBadRequest,
 		"La petición no es un JSON válido o contiene campos no permitidos")
 	if crud.llamadasPut != 0 {
@@ -767,7 +821,7 @@ func TestActualizarSolicitudPaso2Incompleto(t *testing.T) {
 	nuevoCRUDFalso(t, crud)
 
 	cuerpo := []byte(`{"UsuarioModificacionId": 200}`)
-	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 10, cuerpo)
+	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpo)
 	esperarErrorSolicitud(t, err, http.StatusBadRequest, msgPaso2Incompleto)
 }
 
@@ -780,12 +834,13 @@ func TestObtenerSolicitud(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 10)
+	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
 	if err != nil {
 		t.Fatalf("Obtener devolvió error: %v", err)
 	}
-	if resultado.Data.Id != 10 || resultado.Data.VersionId == nil || *resultado.Data.VersionId != 20 {
-		t.Fatalf("Data = %+v", resultado.Data)
+	if resultado.Data.Id != 20 || resultado.Data.SolicitudId != 10 ||
+		resultado.Data.VersionId == nil || *resultado.Data.VersionId != 20 {
+		t.Fatalf("Data = %+v, se esperaban Id=20, SolicitudId=10 y VersionId=20", resultado.Data)
 	}
 	if resultado.Data.Estado != "BORRADOR" {
 		t.Fatalf("Estado = %q", resultado.Data.Estado)
@@ -839,6 +894,47 @@ func TestObtenerSolicitudNoExiste(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	_, err := nuevoServicioPrueba().Obtener(context.Background(), 10)
+	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
 	esperarErrorSolicitud(t, err, http.StatusNotFound, msgSolicitudNoExiste)
+}
+
+func TestObtenerSolicitudVersionNoExiste(t *testing.T) {
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: maestroActivo(),
+		statusHist:    http.StatusNotFound,
+		cuerpoHist:    `{"Success":false,"Status":"404","Data":null}`,
+	}
+	nuevoCRUDFalso(t, crud)
+
+	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
+}
+
+func TestObtenerSolicitudVersionNoVigente(t *testing.T) {
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: maestroActivo(),
+		statusHist:    http.StatusOK,
+		cuerpoHist:    versionJSONConFlags(20, estadoBorradorPrueba, true, false),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	esperarErrorSolicitud(t, err, http.StatusConflict, msgVersionNoVigente)
+}
+
+func TestObtenerSolicitudNoAceptaRaiz(t *testing.T) {
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: maestroActivo(),
+		statusHist:    http.StatusOK,
+		cuerpoHist:    versionJSON(20, estadoBorradorPrueba),
+		histID:        20,
+	}
+	nuevoCRUDFalso(t, crud)
+
+	// La raíz (10) no es una versión: el path debe usar el Id 20.
+	_, err := nuevoServicioPrueba().Obtener(context.Background(), 10)
+	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
 }

@@ -67,3 +67,11 @@
 - [x] 8.3 Hacer inmutables `Vigencia`, `UnidadEjecutoraId`, `NumeroNecesidad` y `Titulo` en el `PUT`.
 - [x] 8.4 Validar `> 0` los IDs opcionales de pasos posteriores en el `PUT`.
 - [x] 8.5 Actualizar pruebas, OpenSpec y README.
+
+## 9. Identificador de versión en la ruta
+
+- [x] 9.1 Cambiar `GET/PUT /v1/solicitud/{id}` para recibir `hist_mst_solicitud_cotizacion.id`.
+- [x] 9.2 Devolver `Data.Id` (versión), `Data.SolicitudId` (raíz) y `Data.VersionId` (alias) en `POST`.
+- [x] 9.3 Validar versión vigente, raíz activa y estado `BORRADOR` en `PUT`.
+- [x] 9.4 Actualizar pruebas de servicio y controlador con raíz distinta de versión.
+- [x] 9.5 Actualizar OpenSpec y documentar el cambio en `avance3.md`.

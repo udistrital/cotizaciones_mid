@@ -13,6 +13,10 @@ PUT  /v1/solicitud/{id}
 GET  /v1/solicitud/{id}
 ```
 
+El `{id}` de `PUT` y `GET` es `hist_mst_solicitud_cotizacion.id` (la versión).
+`POST` devuelve `Data.Id` (versión), `Data.SolicitudId`
+(`mst_solicitud_cotizacion.id`) y `Data.VersionId` (alias de `Id`).
+
 ## Alcance
 
 | Incluido | Detalle |
@@ -24,6 +28,7 @@ GET  /v1/solicitud/{id}
 | Unidad ejecutora | Catálogo `UND_EJEC_COT` con `RECTORIA` e `IDEXUD`; el MF envía el Id. |
 | Datos de SICAPITAL | CDP, rubros, sede, justificación, responsable y acuerdo se reconsultan en vivo. |
 | Operación parcial | `206` con `MetaData.Errors` e IDs materializados. |
+| Identificador de ruta | `{id}` es la versión (`hist_mst_solicitud_cotizacion.id`); la raíz viaja en `SolicitudId`. |
 | Auditoría | Conserva `UsuarioCreacionId` y `FechaCreacion`; actualiza `UsuarioModificacionId` y `FechaModificacion`. |
 | Contrato | Swagger/OAS 2, envelope estándar y solo `PUT` para actualizar. |
 
@@ -90,12 +95,14 @@ tiene. Si ya está almacenado, se conserva cuando el cuerpo lo omite.
   "Status": "201",
   "Message": "Solicitud de cotización registrada en Borrador",
   "Data": {
-    "Id": 1,
-    "VersionId": 1,
+    "Id": 20,
+    "SolicitudId": 10,
+    "VersionId": 20,
     "EstadoId": 8194,
     "Estado": "BORRADOR",
     "Solicitud": {
-      "Id": 1,
+      "Id": 20,
+      "MstSolicitudCotizacionId": { "Id": 10 },
       "Vigencia": 2026,
       "EstadoId": 8194,
       "RegistroActual": true,
@@ -105,8 +112,9 @@ tiene. Si ya está almacenado, se conserva cuando el cuerpo lo omite.
 }
 ```
 
-`Data.Id` es el maestro, `Data.VersionId` la versión vigente y
-`Data.Solicitud` el registro del CRUD.
+`Data.Id` es la versión (`hist_mst_solicitud_cotizacion.id`), `Data.SolicitudId`
+es la raíz (`mst_solicitud_cotizacion.id`), `Data.VersionId` es un alias de
+`Data.Id` y `Data.Solicitud` es el registro del CRUD.
 
 ## Catálogos
 
@@ -156,7 +164,8 @@ versión vigente y el historial de estado inicial.
   `hist_mst_solicitud_cotizacion_estado_hist`
 - **AND** la versión queda con `EstadoId` de `BORRADOR`, `RegistroActual=true` y
   `Activo=true`
-- **AND** responde `201` con `Id` y `VersionId`
+- **AND** responde `201` con `Data.Id` (versión), `Data.SolicitudId` (raíz) y
+  `Data.VersionId` (alias de `Id`)
 
 #### Scenario: Falta un obligatorio
 
@@ -242,36 +251,37 @@ positivos cuando lleguen.
 
 ### Requirement: Actualización de la solicitud existente
 
-El sistema SHALL exponer `PUT /v1/solicitud/{id}` y SHALL actualizar en sitio la
-versión vigente en estado `BORRADOR`, sin crear otro maestro ni otra versión.
+El sistema SHALL exponer `PUT /v1/solicitud/{id}`, donde `{id}` es
+`hist_mst_solicitud_cotizacion.id`, y SHALL actualizar en sitio la versión
+vigente en estado `BORRADOR`, sin crear otro maestro ni otra versión.
 
 #### Scenario: Actualización del paso 2
 
 - **WHEN** llega un `PUT /v1/solicitud/{id}` con dependencias, fechas, criterio,
   plan y `UsuarioModificacionId`
-- **THEN** el MID actualiza la misma versión vigente
-- **AND** conserva `UsuarioCreacionId` y `FechaCreacion`
-- **AND** responde `200` con los datos actualizados
+- **THEN** el MID actualiza la versión identificada por `{id}`
+- **AND** conserva `MstSolicitudCotizacionId`, `UsuarioCreacionId` y
+  `FechaCreacion`
+- **AND** responde `200` con `Data.Id` (versión) y `Data.SolicitudId` (raíz)
 
 #### Scenario: Estado distinto de Borrador
 
-- **WHEN** la versión vigente no está en estado `BORRADOR`
+- **WHEN** la versión identificada por `{id}` no está en estado `BORRADOR`
 - **THEN** el MID responde `409` sin escribir en el CRUD
 
-#### Scenario: Sin versión vigente
+#### Scenario: Versión inexistente
 
-- **WHEN** la solicitud no tiene una versión con `RegistroActual=true` y
-  `Activo=true`
+- **WHEN** el `{id}` no corresponde a una versión de solicitud
+- **THEN** el MID responde `404`
+
+#### Scenario: Versión no vigente
+
+- **WHEN** la versión existe pero tiene `RegistroActual=false` o `Activo=false`
 - **THEN** el MID responde `409`
 
-#### Scenario: Varias versiones vigentes
+#### Scenario: Raíz inactiva
 
-- **WHEN** la solicitud tiene más de una versión vigente
-- **THEN** el MID responde `409`
-
-#### Scenario: Solicitud inexistente
-
-- **WHEN** el `{id}` no corresponde a un maestro activo
+- **WHEN** la versión es vigente pero su `mst_solicitud_cotizacion` está inactiva
 - **THEN** el MID responde `404`
 
 ### Requirement: Mezcla del cuerpo de actualización
@@ -296,17 +306,28 @@ rechazar los campos desconocidos.
 
 ### Requirement: Recarga de la solicitud
 
-El sistema SHALL exponer `GET /v1/solicitud/{id}` y SHALL devolver la versión
-vigente única.
+El sistema SHALL exponer `GET /v1/solicitud/{id}`, donde `{id}` es
+`hist_mst_solicitud_cotizacion.id`, y SHALL devolver la versión vigente única.
 
 #### Scenario: Recarga exitosa
 
-- **WHEN** existe un maestro activo con una versión vigente
-- **THEN** el MID responde `200` con `Data.Solicitud`
+- **WHEN** existe una versión vigente y su maestro está activo
+- **THEN** el MID responde `200` con `Data.Id` (versión), `Data.SolicitudId`
+  (raíz) y `Data.Solicitud`
 
 #### Scenario: Recarga inexistente
 
-- **WHEN** el `{id}` no corresponde a un maestro activo
+- **WHEN** el `{id}` no corresponde a una versión de solicitud
+- **THEN** el MID responde `404`
+
+#### Scenario: Versión no vigente
+
+- **WHEN** la versión existe pero tiene `RegistroActual=false` o `Activo=false`
+- **THEN** el MID responde `409`
+
+#### Scenario: Raíz inactiva
+
+- **WHEN** la versión es vigente pero su `mst_solicitud_cotizacion` está inactiva
 - **THEN** el MID responde `404`
 
 ### Requirement: Estado Borrador por catálogo
@@ -383,12 +404,14 @@ maestro, conservando los IDs materializados y publicando avisos.
 
 - **WHEN** se crea el maestro pero falla la versión
 - **THEN** el MID intenta eliminar lógicamente el maestro
-- **AND** responde `502` o `206` según el resultado de la compensación
+- **AND** responde `502` si la compensación funciona; si falla, `206` con
+  `Data.Id = 0`, `Data.SolicitudId` (raíz) y `Data.VersionId = null`
 
 #### Scenario: Falla el historial de estado
 
 - **WHEN** se crean el maestro y la versión pero falla el historial de estado
-- **THEN** el MID responde `206` con `Id` y `VersionId`
+- **THEN** el MID responde `206` con `Data.Id` (versión) y `Data.SolicitudId`
+  (raíz)
 - **AND** publica el aviso en `MetaData.Errors`
 
 ### Requirement: Validación de fechas

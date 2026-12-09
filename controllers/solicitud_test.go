@@ -110,11 +110,12 @@ func resultadoExitoso() services.SolicitudResultado {
 	versionID := 20
 	return services.SolicitudResultado{
 		Data: models.SolicitudData{
-			Id:        10,
-			VersionId: &versionID,
-			EstadoId:  8194,
-			Estado:    "BORRADOR",
-			Solicitud: map[string]any{"Id": 20, "Titulo": "Adquisición de servidores"},
+			Id:          20,
+			SolicitudId: 10,
+			VersionId:   &versionID,
+			EstadoId:    8194,
+			Estado:      "BORRADOR",
+			Solicitud:   map[string]any{"Id": 20, "Titulo": "Adquisición de servidores"},
 		},
 	}
 }
@@ -131,7 +132,9 @@ func TestPostSolicitudExitosa(t *testing.T) {
 		t.Fatalf("envelope = %+v", resp)
 	}
 	data, _ := json.Marshal(resp.Data)
-	if !bytes.Contains(data, []byte(`"Id":10`)) || !bytes.Contains(data, []byte(`"VersionId":20`)) {
+	if !bytes.Contains(data, []byte(`"Id":20`)) ||
+		!bytes.Contains(data, []byte(`"SolicitudId":10`)) ||
+		!bytes.Contains(data, []byte(`"VersionId":20`)) {
 		t.Fatalf("Data = %s", data)
 	}
 	if !servicio.llamado || servicio.metodo != "Crear" ||
@@ -145,10 +148,11 @@ func TestPostSolicitudParcial(t *testing.T) {
 	versionID := 20
 	servicio := &servicioSolicitudFalso{resultado: services.SolicitudResultado{
 		Data: models.SolicitudData{
-			Id:        10,
-			VersionId: &versionID,
-			EstadoId:  8194,
-			Estado:    "BORRADOR",
+			Id:          20,
+			SolicitudId: 10,
+			VersionId:   &versionID,
+			EstadoId:    8194,
+			Estado:      "BORRADOR",
 		},
 		Avisos:  []utils.Aviso{{Path: "hist", Service: "cotizaciones", Message: "sin estado", Kind: "partial_creation"}},
 		Parcial: true,
@@ -220,7 +224,7 @@ func TestPostSolicitudTraduceErroresDelService(t *testing.T) {
 func TestPutSolicitudExitosa(t *testing.T) {
 	servicio := &servicioSolicitudFalso{resultado: resultadoExitoso()}
 	cuerpo := `{"UsuarioModificacionId":200}`
-	rec := ejecutarSolicitud(t, servicio, "Put", map[string]string{":id": "10"}, cuerpo, "application/json")
+	rec := ejecutarSolicitud(t, servicio, "Put", map[string]string{":id": "20"}, cuerpo, "application/json")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("código = %d, se esperaba 200\n%s", rec.Code, rec.Body.String())
@@ -229,7 +233,7 @@ func TestPutSolicitudExitosa(t *testing.T) {
 	if !resp.Success || resp.Status != "200" {
 		t.Fatalf("envelope = %+v", resp)
 	}
-	if !servicio.llamado || servicio.metodo != "Actualizar" || servicio.id != 10 || string(servicio.cuerpo) != cuerpo {
+	if !servicio.llamado || servicio.metodo != "Actualizar" || servicio.id != 20 || string(servicio.cuerpo) != cuerpo {
 		t.Fatalf("el service recibió id=%d cuerpo=%s", servicio.id, servicio.cuerpo)
 	}
 }
@@ -249,7 +253,7 @@ func TestPutSolicitudIDInvalido(t *testing.T) {
 
 func TestGetOneSolicitudExitosa(t *testing.T) {
 	servicio := &servicioSolicitudFalso{resultado: resultadoExitoso()}
-	rec := ejecutarSolicitud(t, servicio, "GetOne", map[string]string{":id": "10"}, "", "")
+	rec := ejecutarSolicitud(t, servicio, "GetOne", map[string]string{":id": "20"}, "", "")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("código = %d, se esperaba 200\n%s", rec.Code, rec.Body.String())
@@ -258,7 +262,7 @@ func TestGetOneSolicitudExitosa(t *testing.T) {
 	if !resp.Success || resp.Status != "200" {
 		t.Fatalf("envelope = %+v", resp)
 	}
-	if !servicio.llamado || servicio.metodo != "Obtener" || servicio.id != 10 {
+	if !servicio.llamado || servicio.metodo != "Obtener" || servicio.id != 20 {
 		t.Fatalf("el service recibió id=%d", servicio.id)
 	}
 }

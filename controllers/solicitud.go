@@ -75,22 +75,22 @@ func (c *SolicitudController) Post() {
 
 // Put actualiza la solicitud existente con los datos complementarios del paso 2.
 // @Title Put
-// @Description Actualiza la solicitud de cotización existente (paso 2)
-// @Param id path int true "Id de la solicitud de cotización"
+// @Description Actualiza la versión vigente de la solicitud de cotización (paso 2)
+// @Param id path int true "Id de la versión de la solicitud de cotización"
 // @Param body body models.SolicitudActualizacion true "datos complementarios del paso 2"
 // @Success 200 {object} models.SolicitudData
 // @Success 206 {object} models.SolicitudData
 // @Failure 400 petición inválida
 // @Failure 401 Parámetros rechazó el token
 // @Failure 403 sin permiso para consultar Parámetros
-// @Failure 404 la solicitud no existe
-// @Failure 409 la solicitud no está en Borrador o no tiene una versión vigente única
+// @Failure 404 la versión de la solicitud no existe
+// @Failure 409 la versión no está en Borrador o no es la vigente
 // @Failure 500 configuración incompleta
 // @Failure 502 cotizaciones_crud no disponible
 // @router /solicitud/:id [put]
 func (c *SolicitudController) Put() {
 	id, ok := leerIDRuta(&c.Controller, ":id",
-		"El identificador de la solicitud debe ser un entero positivo")
+		"El identificador de la versión de la solicitud debe ser un entero positivo")
 	if !ok {
 		return
 	}
@@ -115,20 +115,20 @@ func (c *SolicitudController) Put() {
 
 // GetOne devuelve la versión vigente de la solicitud.
 // @Title Get One
-// @Description Consulta la versión vigente de una solicitud de cotización
-// @Param id path int true "Id de la solicitud de cotización"
+// @Description Consulta una versión vigente de una solicitud de cotización
+// @Param id path int true "Id de la versión de la solicitud de cotización"
 // @Success 200 {object} models.SolicitudData
 // @Failure 400 identificador inválido
 // @Failure 401 Parámetros rechazó el token
 // @Failure 403 sin permiso para consultar Parámetros
-// @Failure 404 la solicitud no existe
-// @Failure 409 la solicitud no tiene una versión vigente única
+// @Failure 404 la versión de la solicitud no existe
+// @Failure 409 la versión no es la vigente
 // @Failure 500 configuración incompleta
 // @Failure 502 cotizaciones_crud no disponible
 // @router /solicitud/:id [get]
 func (c *SolicitudController) GetOne() {
 	id, ok := leerIDRuta(&c.Controller, ":id",
-		"El identificador de la solicitud debe ser un entero positivo")
+		"El identificador de la versión de la solicitud debe ser un entero positivo")
 	if !ok {
 		return
 	}

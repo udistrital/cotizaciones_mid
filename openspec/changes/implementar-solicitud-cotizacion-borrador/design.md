@@ -27,9 +27,10 @@ recarga el formulario o abre el detalle.
 
 - `POST /v1/solicitud` crea el maestro, la versión vigente y el estado inicial
   `BORRADOR`.
-- `PUT /v1/solicitud/{id}` actualiza la misma versión vigente con los datos del
-  paso 2.
-- `GET /v1/solicitud/{id}` devuelve la versión vigente.
+- `PUT /v1/solicitud/{id}` actualiza la versión vigente, donde `{id}` es
+  `hist_mst_solicitud_cotizacion.id`.
+- `GET /v1/solicitud/{id}` devuelve la versión vigente, donde `{id}` es
+  `hist_mst_solicitud_cotizacion.id`.
 - Resolver `BORRADOR` por `EST_SOL_COT` + `BORRADOR` en Parámetros.
 - Conservar el usuario creador y la fecha de creación en la actualización.
 - Distinguir éxito, error y operación parcial.
@@ -54,11 +55,22 @@ de crear una nueva versión. La solicitud no se duplica (`mst` estable) y el
 paso 2 sigue siendo parte del mismo borrador. El versionado con `anterior_id`
 queda reservado para modificaciones posteriores a la publicación.
 
+### Identificador de ruta y O3
+
+El `{id}` de `GET` y `PUT /v1/solicitud/{id}` es
+`hist_mst_solicitud_cotizacion.id`, no `mst_solicitud_cotizacion.id`. Los ítems
+se enlazan a la versión con
+`rel_hist_mst_det_solicitud_cotizacion.maestro_id`; usar la raíz en la ruta
+haría que `/v1/solicitud/{id}/detalle` tuviera dos significados. `POST` devuelve
+`Data.Id` (versión), `Data.SolicitudId` (raíz) y `Data.VersionId` como alias de
+`Id`. Esta decisión se toma antes de #93 y no requiere cambios de esquema.
+
 ### Sin número de solicitud en borrador
 
 `NumeroSolicitud`, `Consecutivo` y `FechaProcesamiento` quedan `NULL`. La
-respuesta devuelve `Id` y `VersionId`. El número definitivo se asigna cuando la
-solicitud se publica, fuera de este alcance.
+respuesta devuelve `Id` (versión), `SolicitudId` (raíz) y `VersionId` (alias).
+El número definitivo se asigna cuando la solicitud se publica, fuera de este
+alcance.
 
 ### Normalización de `NumeroNecesidad`
 
@@ -162,9 +174,11 @@ Secuencia:
 
 Si falla el maestro, responde `502` sin datos. Si falla la versión, intenta
 eliminar lógicamente el maestro y responde `502` si la compensación funciona;
-si la compensación falla o hay timeout, responde `206` con el `Id` del maestro.
-Si falla el historial de estado, responde `206` con `Id` y `VersionId`. Los
-avisos viajan en `MetaData.Errors` con `path`, `service`, `message` y `kind`.
+si la compensación falla o hay timeout, responde `206` con `Data.Id = 0`,
+`Data.SolicitudId` (raíz) y `Data.VersionId = null`.
+Si falla el historial de estado, responde `206` con `Id` (versión),
+`SolicitudId` (raíz) y `VersionId` (alias). Los avisos viajan en
+`MetaData.Errors` con `path`, `service`, `message` y `kind`.
 
 ### Configuración y arranque
 
@@ -195,8 +209,9 @@ Envelope estándar:
   "Status": "201",
   "Message": "Solicitud de cotización registrada en Borrador",
   "Data": {
-    "Id": 1,
-    "VersionId": 1,
+    "Id": 20,
+    "SolicitudId": 10,
+    "VersionId": 20,
     "EstadoId": 8194,
     "Estado": "BORRADOR",
     "Solicitud": {}
@@ -204,11 +219,16 @@ Envelope estándar:
 }
 ```
 
-`Data.Id` es el maestro, `Data.VersionId` la versión vigente y
-`Data.Solicitud` el registro del CRUD. `206` usa `MetaData.Errors`.
+`Data.Id` es la versión (`hist_mst_solicitud_cotizacion.id`), `Data.SolicitudId`
+la raíz (`mst_solicitud_cotizacion.id`), `Data.VersionId` un alias de `Data.Id`
+y `Data.Solicitud` el registro del CRUD. `206` usa `MetaData.Errors`.
 
 ## Risks / Trade-offs
 
+- **Cambio de identificador público:** `GET`/`PUT` reciben la versión y `POST`
+  devuelve `Id` de versión con `SolicitudId` de raíz. El MF debe guardar
+  `Data.Id` y usar `SolicitudId` cuando necesite la raíz. No hay integración
+  previa, así que se hace corte limpio.
 - **Sin transacción distribuida:** un fallo intermedio deja registros parciales;
   se mitiga con compensación y `206`.
 - **Datos de SICAPITAL en vivo:** `Sede`, `CDP`, rubros, `ControlPresupuestal`,
@@ -232,8 +252,9 @@ Envelope estándar:
 
 ## Open Questions
 
-No hay preguntas abiertas para los pasos 1 y 2. Quedan pendientes para
-alcances posteriores:
+No hay preguntas abiertas para los pasos 1 y 2. La decisión O3 quedó resuelta:
+`Id` es la versión y `SolicitudId` la raíz. Quedan pendientes para alcances
+posteriores:
 
 - Snapshot `JSONB` de SICAPITAL cuando se pueda modificar `cotizaciones_crud`.
 - Fuente estructurada del plan de acción (código, eje, aprobación).
