@@ -11,12 +11,12 @@ su URL base desde `conf/app.conf` y delega la ejecución HTTP en
 `github.com/udistrital/utils_oas/v2/request`, reutilizando las utilidades
 compartidas de `services/http_utils.go`.
 
-| Service | Clave de configuración | Operaciones |
-| --- | --- | --- |
-| `cotizaciones` | `CotizacionesCrudHost` | GetAll, GetOne, Post, Put |
+| Service               | Clave de configuración       | Operaciones               |
+| --------------------- | ---------------------------- | ------------------------- |
+| `cotizaciones`        | `CotizacionesCrudHost`       | GetAll, GetOne, Post, Put |
 | `gestion_proveedores` | `GestionProveedoresCrudHost` | GetAll, GetOne, Post, Put |
-| `parametros` | `ParametrosHost` | GetAll, GetOne |
-| `terceros` | `TercerosCrudHost` | GetAll, GetOne |
+| `parametros`          | `ParametrosHost`             | GetAll, GetOne            |
+| `terceros`            | `TercerosCrudHost`           | GetAll, GetOne            |
 
 ## Contratos
 
