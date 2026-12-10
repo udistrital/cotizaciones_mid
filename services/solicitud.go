@@ -127,7 +127,6 @@ type histSolicitud struct {
 	FechaProcesamiento       *string     `json:"FechaProcesamiento"`
 	EstadoId                 int         `json:"EstadoId"`
 	UnidadEjecutoraId        *int        `json:"UnidadEjecutoraId"`
-	TipoNecesidadId          *int        `json:"TipoNecesidadId"`
 	Titulo                   *string     `json:"Titulo"`
 	FechaApertura            *string     `json:"FechaApertura"`
 	FechaCierre              *string     `json:"FechaCierre"`
@@ -633,7 +632,6 @@ func construirPayloadVersion(
 	agregarEntero(payload, "MedioPagoId", entrada.MedioPagoId)
 	agregarEntero(payload, "MetodoSeleccionId", entrada.MetodoSeleccionId)
 	agregarEntero(payload, "TipoContratoId", entrada.TipoContratoId)
-	agregarEntero(payload, "TipoNecesidadId", entrada.TipoNecesidadId)
 	return payload
 }
 
@@ -681,7 +679,6 @@ func validarCamposOpcionales(entrada models.SolicitudCreacion) error {
 		"MedioPagoId":              entrada.MedioPagoId,
 		"MetodoSeleccionId":        entrada.MetodoSeleccionId,
 		"TipoContratoId":           entrada.TipoContratoId,
-		"TipoNecesidadId":          entrada.TipoNecesidadId,
 	}
 	for nombre, valor := range enteros {
 		if valor != nil && *valor <= 0 {
@@ -738,7 +735,6 @@ func validarIDsOpcionales(hist histSolicitud) error {
 		{"MedioPagoId", hist.MedioPagoId},
 		{"MetodoSeleccionId", hist.MetodoSeleccionId},
 		{"TipoContratoId", hist.TipoContratoId},
-		{"TipoNecesidadId", hist.TipoNecesidadId},
 	}
 	for _, campo := range campos {
 		if campo.valor != nil && *campo.valor <= 0 {

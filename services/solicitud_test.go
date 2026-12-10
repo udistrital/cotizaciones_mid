@@ -649,7 +649,6 @@ func TestActualizarSolicitudIDsOpcionalesInvalidos(t *testing.T) {
 		{"MedioPagoId", 0},
 		{"MetodoSeleccionId", -2},
 		{"TipoContratoId", -1},
-		{"TipoNecesidadId", -1},
 	}
 	for _, c := range casos {
 		t.Run(c.campo, func(t *testing.T) {
@@ -808,6 +807,40 @@ func TestActualizarSolicitudCampoDesconocido(t *testing.T) {
 		"La petición no es un JSON válido o contiene campos no permitidos")
 	if crud.llamadasPut != 0 {
 		t.Fatalf("no se esperaba PUT, se hicieron %d", crud.llamadasPut)
+	}
+}
+
+// La clasificación de la solicitud vive en el CRUD y la gestiona el MID al
+// administrar ítems (#90/#93). No es un campo de entrada de los pasos 1 y 2.
+func TestActualizarSolicitudRechazaClasificacionBienServicio(t *testing.T) {
+	for _, campo := range []string{"TipoBienServicioId", "TipoNecesidadId"} {
+		t.Run(campo, func(t *testing.T) {
+			crud := &crudFalso{
+				statusMaestro: http.StatusOK,
+				cuerpoMaestro: maestroActivo(),
+				statusHist:    http.StatusOK,
+				cuerpoHist:    versionJSON(20, estadoBorradorPrueba),
+			}
+			nuevoCRUDFalso(t, crud)
+
+			cuerpo := fmt.Sprintf(`{
+				"UsuarioModificacionId": 200,
+				"DependenciaSolicitanteId": 11,
+				"DependenciaDestinoId": 12,
+				"FechaApertura": "2026-03-02",
+				"FechaCierre": "2026-03-23",
+				"CriterioSeleccion": "<p>criterio suficiente</p>",
+				"PlanAccion": "<p>plan de acción suficiente</p>",
+				"OrdenadorGastoId": 292829,
+				"%s": 8213
+			}`, campo)
+			_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, []byte(cuerpo))
+			esperarErrorSolicitud(t, err, http.StatusBadRequest,
+				"La petición no es un JSON válido o contiene campos no permitidos")
+			if crud.llamadasPut != 0 {
+				t.Fatalf("no se esperaba PUT, se hicieron %d", crud.llamadasPut)
+			}
+		})
 	}
 }
 

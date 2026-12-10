@@ -144,8 +144,12 @@ actuales.
   en el `PUT`: si se omiten se conservan, si llegan iguales se aceptan y si
   llegan distintos, vacíos o `null` responden `400`.
 - Los IDs opcionales de pasos posteriores (`ResponsableTerceroId`,
-  `MedioPagoId`, `MetodoSeleccionId`, `TipoContratoId`, `TipoNecesidadId`) se
-  validan `> 0` cuando llegan.
+  `MedioPagoId`, `MetodoSeleccionId`, `TipoContratoId`) se validan `> 0`
+  cuando llegan.
+- `TipoBienServicioId` es la clasificación de la solicitud (#90/#93) y no
+  forma parte de los pasos 1 y 2. No se acepta en `POST` ni en `PUT`; si llega,
+  responde `400` como campo no permitido. El MID la calculará al gestionar
+  ítems.
 - La regla de 3 días hábiles y las longitudes mínimas de criterio/plan se
   validan en el MF, no en el MID.
 

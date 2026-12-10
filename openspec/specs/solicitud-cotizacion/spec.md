@@ -145,7 +145,13 @@ ampliación futura cuando se pueda modificar `cotizaciones_crud`.
 | `UnidadEjecutoraId` | Obligatorio | Inmutable |
 | `Titulo` | Obligatorio | Inmutable |
 | `DependenciaSolicitanteId`, `DependenciaDestinoId`, fechas, criterio y plan | Opcional | Obligatorio |
-| `ResponsableTerceroId`, `MedioPagoId`, `MetodoSeleccionId`, `TipoContratoId`, `TipoNecesidadId` | Opcional, `> 0` | Opcional, `> 0` |
+| `ResponsableTerceroId`, `MedioPagoId`, `MetodoSeleccionId`, `TipoContratoId` | Opcional, `> 0` | Opcional, `> 0` |
+
+`TipoBienServicioId` (columna `hist_mst_solicitud_cotizacion.tipo_bien_servicio_id`)
+es la clasificación de la solicitud y pertenece a la gestión de ítems
+(#90/#93). No forma parte del contrato de los pasos 1 y 2: no se acepta en
+`POST` ni en `PUT` y, si llega, responde `400` como campo no permitido. El MID
+la calculará al gestionar los ítems.
 
 La regla de 3 días hábiles y las longitudes mínimas de criterio/plan se validan
 en el MF, no en el MID.
@@ -245,8 +251,7 @@ positivos cuando lleguen.
 #### Scenario: ID opcional inválido
 
 - **WHEN** el `PUT` envía `ResponsableTerceroId`, `MedioPagoId`,
-  `MetodoSeleccionId`, `TipoContratoId` o `TipoNecesidadId` con valor `0` o
-  negativo
+  `MetodoSeleccionId` o `TipoContratoId` con valor `0` o negativo
 - **THEN** el MID responde `400` sin escribir en el CRUD
 
 ### Requirement: Actualización de la solicitud existente

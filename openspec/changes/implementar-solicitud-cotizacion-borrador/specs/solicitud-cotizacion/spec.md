@@ -131,9 +131,12 @@ positivos cuando lleguen.
 #### Scenario: ID opcional inválido
 
 - **WHEN** el `PUT` envía `ResponsableTerceroId`, `MedioPagoId`,
-  `MetodoSeleccionId`, `TipoContratoId` o `TipoNecesidadId` con valor `0` o
-  negativo
+  `MetodoSeleccionId` o `TipoContratoId` con valor `0` o negativo
 - **THEN** el MID responde `400` sin escribir en el CRUD
+
+`TipoBienServicioId` es la clasificación de la solicitud (#90/#93) y no forma
+parte de los pasos 1 y 2. No se acepta en `POST` ni en `PUT`; si llega,
+responde `400` como campo no permitido.
 
 ### Requirement: Actualización de la solicitud existente
 

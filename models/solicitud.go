@@ -27,7 +27,6 @@ type SolicitudCreacion struct {
 	TipoContratoId           *int    `json:"TipoContratoId"`
 	CriterioSeleccion        *string `json:"CriterioSeleccion"`
 	PlazoEjecucion           *string `json:"PlazoEjecucion"`
-	TipoNecesidadId          *int    `json:"TipoNecesidadId"`
 }
 
 // SolicitudActualizacion es el cuerpo de PUT /v1/solicitud/{id}. Solo incluye
@@ -56,7 +55,6 @@ type SolicitudActualizacion struct {
 	TipoContratoId           *int    `json:"TipoContratoId"`
 	CriterioSeleccion        *string `json:"CriterioSeleccion"`
 	PlazoEjecucion           *string `json:"PlazoEjecucion"`
-	TipoNecesidadId          *int    `json:"TipoNecesidadId"`
 }
 
 // SolicitudData es el contenido de Data en las respuestas del MID.
