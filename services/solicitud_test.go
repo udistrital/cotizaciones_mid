@@ -555,36 +555,37 @@ func TestActualizarSolicitudConservaOrdenador(t *testing.T) {
 	}
 }
 
-func TestActualizarSolicitudCamposInmutables(t *testing.T) {
+func TestActualizarSolicitudEditaPaso1(t *testing.T) {
 	casos := []struct {
-		nombre  string
-		cuerpo  string
-		mensaje string
+		nombre string
+		cuerpo string
+		campo  string
+		valor  any
 	}{
 		{
 			"Vigencia",
 			`{"UsuarioModificacionId":200,"Vigencia":2027}`,
-			"Vigencia no se puede modificar después del registro",
-		},
-		{
-			"Vigencia nula",
-			`{"UsuarioModificacionId":200,"Vigencia":null}`,
-			"Vigencia no se puede modificar después del registro",
+			"Vigencia", float64(2027),
 		},
 		{
 			"UnidadEjecutoraId",
-			`{"UsuarioModificacionId":200,"UnidadEjecutoraId":2}`,
-			"UnidadEjecutoraId no se puede modificar después del registro",
+			`{"UsuarioModificacionId":200,"UnidadEjecutoraId":8455}`,
+			"UnidadEjecutoraId", float64(8455),
 		},
 		{
 			"NumeroNecesidad",
 			`{"UsuarioModificacionId":200,"NumeroNecesidad":"NEC-2026-99999"}`,
-			"NumeroNecesidad no se puede modificar después del registro",
+			"NumeroNecesidad", float64(99999),
 		},
 		{
 			"Titulo",
 			`{"UsuarioModificacionId":200,"Titulo":"Otro título"}`,
-			"Titulo no se puede modificar después del registro",
+			"Titulo", "Otro título",
+		},
+		{
+			"Objetivo",
+			`{"UsuarioModificacionId":200,"Objetivo":"Nuevo objetivo"}`,
+			"Objetivo", "Nuevo objetivo",
 		},
 	}
 	for _, c := range casos {
@@ -597,16 +598,59 @@ func TestActualizarSolicitudCamposInmutables(t *testing.T) {
 			}
 			nuevoCRUDFalso(t, crud)
 
-			_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, []byte(c.cuerpo))
-			esperarErrorSolicitud(t, err, http.StatusBadRequest, c.mensaje)
-			if crud.llamadasPut != 0 {
-				t.Fatalf("no se esperaba PUT, se hicieron %d", crud.llamadasPut)
+			if _, err := nuevoServicioPrueba().Actualizar(
+				context.Background(), 20, []byte(c.cuerpo)); err != nil {
+				t.Fatalf("Actualizar devolvió error: %v", err)
+			}
+			if crud.llamadasPut != 1 {
+				t.Fatalf("se esperaba un PUT, se hicieron %d", crud.llamadasPut)
+			}
+			if crud.putHist[c.campo] != c.valor {
+				t.Fatalf("%s = %v, se esperaba %v", c.campo, crud.putHist[c.campo], c.valor)
 			}
 		})
 	}
 }
 
-func TestActualizarSolicitudInmutablesIguales(t *testing.T) {
+func TestActualizarSolicitudVigenciaNula(t *testing.T) {
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: maestroActivo(),
+		statusHist:    http.StatusOK,
+		cuerpoHist:    versionJSON(20, estadoBorradorPrueba),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	cuerpo := []byte(`{"UsuarioModificacionId":200,"Vigencia":null}`)
+	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpo)
+	esperarErrorSolicitud(t, err, http.StatusBadRequest, msgVigenciaInvalida)
+	if crud.llamadasPut != 0 {
+		t.Fatalf("no se esperaba PUT, se hicieron %d", crud.llamadasPut)
+	}
+}
+
+func TestActualizarSolicitudPaso1ParcialSinPaso2(t *testing.T) {
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: maestroActivo(),
+		statusHist:    http.StatusOK,
+		cuerpoHist:    versionJSON(20, estadoBorradorPrueba),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	cuerpo := []byte(`{"UsuarioModificacionId":200,"Titulo":"Titulo parcial"}`)
+	if _, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpo); err != nil {
+		t.Fatalf("Actualizar devolvió error: %v", err)
+	}
+	if crud.llamadasPut != 1 {
+		t.Fatalf("se esperaba un PUT, se hicieron %d", crud.llamadasPut)
+	}
+	if crud.putHist["Titulo"] != "Titulo parcial" {
+		t.Fatalf("Titulo = %v", crud.putHist["Titulo"])
+	}
+}
+
+func TestActualizarSolicitudPaso2ActualizaPaso1(t *testing.T) {
 	crud := &crudFalso{
 		statusMaestro: http.StatusOK,
 		cuerpoMaestro: maestroActivo(),
@@ -623,20 +667,46 @@ func TestActualizarSolicitudInmutablesIguales(t *testing.T) {
 		"FechaCierre": "2026-03-23",
 		"CriterioSeleccion": "<p>criterio suficiente</p>",
 		"PlanAccion": "<p>plan de acción suficiente</p>",
-		"OrdenadorGastoId": 292829,
-		"Vigencia": 2026,
-		"UnidadEjecutoraId": 1,
-		"NumeroNecesidad": "NEC-2026-00412",
-		"Titulo": "Titulo"
+		"OrdenadorGastoId": 292830,
+		"Vigencia": 2027,
+		"UnidadEjecutoraId": 8455,
+		"NumeroNecesidad": "NEC-2026-99999",
+		"Titulo": "Titulo corregido"
 	}`)
 	if _, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpo); err != nil {
 		t.Fatalf("Actualizar devolvió error: %v", err)
 	}
-	if crud.putHist["Vigencia"] != float64(2026) ||
-		crud.putHist["UnidadEjecutoraId"] != float64(1) ||
-		crud.putHist["NumeroNecesidad"] != float64(412) ||
-		crud.putHist["Titulo"] != "Titulo" {
-		t.Fatalf("campos inmutables no conservados: %v", crud.putHist)
+	if crud.putHist["Vigencia"] != float64(2027) ||
+		crud.putHist["UnidadEjecutoraId"] != float64(8455) ||
+		crud.putHist["NumeroNecesidad"] != float64(99999) ||
+		crud.putHist["Titulo"] != "Titulo corregido" {
+		t.Fatalf("paso 1 no actualizado: %v", crud.putHist)
+	}
+}
+
+func TestActualizarSolicitudSinPlanAccion(t *testing.T) {
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: maestroActivo(),
+		statusHist:    http.StatusOK,
+		cuerpoHist:    versionJSON(20, estadoBorradorPrueba),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	cuerpo := []byte(`{
+		"UsuarioModificacionId": 200,
+		"DependenciaSolicitanteId": 11,
+		"DependenciaDestinoId": 12,
+		"FechaApertura": "2026-03-02",
+		"FechaCierre": "2026-03-23",
+		"CriterioSeleccion": "<p>criterio suficiente</p>",
+		"OrdenadorGastoId": 292829
+	}`)
+	if _, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpo); err != nil {
+		t.Fatalf("Actualizar devolvió error sin plan de acción: %v", err)
+	}
+	if crud.llamadasPut != 1 {
+		t.Fatalf("se esperaba un PUT, se hicieron %d", crud.llamadasPut)
 	}
 }
 
@@ -853,7 +923,9 @@ func TestActualizarSolicitudPaso2Incompleto(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	cuerpo := []byte(`{"UsuarioModificacionId": 200}`)
+	// Con un campo del paso 2 en el cuerpo, el paso completo debe estar
+	// disponible en la versión fusionada.
+	cuerpo := []byte(`{"UsuarioModificacionId": 200, "DependenciaSolicitanteId": 11}`)
 	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpo)
 	esperarErrorSolicitud(t, err, http.StatusBadRequest, msgPaso2Incompleto)
 }

@@ -35,9 +35,11 @@ un contrato que distinga un registro exitoso, un fallo y una operación parcial.
 - La actualización mezcla el cuerpo sobre la versión vigente: los campos
   omitidos se conservan y los enviados como `null` se limpian.
 - El `POST` exige `NumeroNecesidad` y el `PUT` exige `OrdenadorGastoId` cuando
-  aún no está almacenado.
-- `Vigencia`, `UnidadEjecutoraId`, `NumeroNecesidad` y `Titulo` son inmutables
-  en el `PUT`.
+  incluye el paso 2 y aún no está almacenado.
+- `Vigencia`, `UnidadEjecutoraId`, `NumeroNecesidad`, `Titulo` y los textos del
+  paso 1 se pueden corregir sobre la misma versión; el `PUT` parcial del paso 1
+  no exige el paso 2 completo.
+- El plan de acción del paso 2 es opcional.
 - La operación parcial se reporta con `206` e `MetaData.Errors`, conservando los
   identificadores ya materializados.
 - `main.go` carga `.env` automáticamente al iniciar con `bee run` y recarga

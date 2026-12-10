@@ -50,7 +50,7 @@ const (
 	msgOrdenadorObligatorio       = "OrdenadorGastoId es obligatorio"
 	msgFechaInvalida              = "Las fechas deben tener formato YYYY-MM-DD"
 	msgCierreMenor                = "FechaCierre debe ser posterior a FechaApertura"
-	msgPaso2Incompleto            = "El paso 2 requiere dependencias, fechas, criterio de selección y plan de acción"
+	msgPaso2Incompleto            = "El paso 2 requiere dependencias, fechas y criterio de selección"
 	msgVersionNoCreada            = "No se pudo crear la versión vigente de la solicitud"
 	msgEstadoNoCreado             = "No se pudo registrar el historial de estado de la solicitud"
 )
@@ -95,13 +95,6 @@ func (e *SolicitudError) Unwrap() error { return e.Cause }
 
 func errorSolicitud(status int, mensaje string, causa error) *SolicitudError {
 	return &SolicitudError{StatusCode: status, Message: mensaje, Cause: causa}
-}
-
-// errorCampoInmutable informa que un campo del paso 1 no se puede cambiar en
-// el PUT del paso 2.
-func errorCampoInmutable(campo string) error {
-	return errorSolicitud(http.StatusBadRequest,
-		fmt.Sprintf("%s no se puede modificar después del registro", campo), nil)
 }
 
 // SolicitudResultado contiene la respuesta del MID y, cuando aplica, los
@@ -241,9 +234,11 @@ func (s *SolicitudService) Crear(ctx context.Context, entrada models.SolicitudCr
 	}, nil
 }
 
-// Actualizar aplica el cuerpo del paso 2 sobre la versión vigente en Borrador.
+// Actualizar aplica un cuerpo parcial sobre la versión vigente en Borrador.
 // El {id} de la ruta es hist_mst_solicitud_cotizacion.id. El cuerpo se mezcla:
 // los campos omitidos conservan su valor y los enviados como null se limpian.
+// El paso 1 se puede corregir sobre la misma versión; el MF controla que el
+// paso 2 esté completo antes de avanzar al paso 3.
 func (s *SolicitudService) Actualizar(ctx context.Context, id int, cuerpo []byte) (SolicitudResultado, error) {
 	if id <= 0 {
 		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest, msgIDInvalido, nil)
@@ -281,10 +276,6 @@ func (s *SolicitudService) Actualizar(ctx context.Context, id int, cuerpo []byte
 		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest,
 			"La petición no es un JSON válido o contiene campos no permitidos", err)
 	}
-	if err := validarInmutables(entrada, campos, hist); err != nil {
-		return SolicitudResultado{}, err
-	}
-
 	for clave, valor := range campos {
 		actualRaw[clave] = valor
 	}
@@ -308,25 +299,10 @@ func (s *SolicitudService) Actualizar(ctx context.Context, id int, cuerpo []byte
 			return SolicitudResultado{}, err
 		}
 		if numero == nil {
-			actualRaw["NumeroNecesidad"] = json.RawMessage("null")
-		} else {
-			actualRaw["NumeroNecesidad"] = json.RawMessage(strconv.FormatFloat(*numero, 'f', -1, 64))
+			return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest,
+				msgNumeroNecesidadObligatorio, nil)
 		}
-	}
-
-	// Los campos del paso 1 se conservan exactamente como se registraron.
-	if hist.Vigencia != nil {
-		actualRaw["Vigencia"] = rawInt(int(*hist.Vigencia))
-	}
-	if hist.UnidadEjecutoraId != nil {
-		actualRaw["UnidadEjecutoraId"] = rawInt(*hist.UnidadEjecutoraId)
-	}
-	if hist.NumeroNecesidad != nil {
-		actualRaw["NumeroNecesidad"] = json.RawMessage(
-			strconv.FormatFloat(*hist.NumeroNecesidad, 'f', -1, 64))
-	}
-	if hist.Titulo != nil {
-		actualRaw["Titulo"] = rawString(*hist.Titulo)
+		actualRaw["NumeroNecesidad"] = json.RawMessage(strconv.FormatFloat(*numero, 'f', -1, 64))
 	}
 
 	fusionadoBytes, err := json.Marshal(actualRaw)
@@ -339,10 +315,7 @@ func (s *SolicitudService) Actualizar(ctx context.Context, id int, cuerpo []byte
 		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest,
 			"La petición no es un JSON válido o contiene campos no permitidos", err)
 	}
-	if err := validarFechas(fusionado.FechaApertura, fusionado.FechaCierre); err != nil {
-		return SolicitudResultado{}, err
-	}
-	if err := validarPaso2(fusionado); err != nil {
+	if err := validarActualizacion(entrada, campos, fusionado); err != nil {
 		return SolicitudResultado{}, err
 	}
 
@@ -688,41 +661,63 @@ func validarCamposOpcionales(entrada models.SolicitudCreacion) error {
 	return nil
 }
 
-// validarInmutables comprueba que el PUT no cambie los campos del paso 1 que
-// identifican la necesidad y el título registrados.
-func validarInmutables(
+// clavesPaso2 identifica los campos propios del paso 2. Un PUT que incluya
+// alguno de ellos se valida como una actualización del paso 2 completo; un PUT
+// que solo traiga campos del paso 1 se aplica de forma parcial.
+var clavesPaso2 = []string{
+	"DependenciaSolicitanteId",
+	"DependenciaDestinoId",
+	"FechaApertura",
+	"FechaCierre",
+	"CriterioSeleccion",
+	"PlanAccion",
+}
+
+// validarActualizacion valida los campos enviados y, cuando el cuerpo incluye
+// el paso 2, exige los datos mínimos de ese paso. El paso 1 se puede corregir
+// sobre la misma versión: sus campos dejan de ser inmutables.
+func validarActualizacion(
 	entrada models.SolicitudActualizacion,
 	campos map[string]json.RawMessage,
 	hist histSolicitud,
 ) error {
 	if _, presente := campos["Vigencia"]; presente {
-		if entrada.Vigencia == nil || hist.Vigencia == nil ||
-			*entrada.Vigencia != *hist.Vigencia {
-			return errorCampoInmutable("Vigencia")
+		if entrada.Vigencia == nil || *entrada.Vigencia <= 0 {
+			return errorSolicitud(http.StatusBadRequest, msgVigenciaInvalida, nil)
 		}
 	}
 	if _, presente := campos["UnidadEjecutoraId"]; presente {
-		if entrada.UnidadEjecutoraId == nil || hist.UnidadEjecutoraId == nil ||
-			*entrada.UnidadEjecutoraId != *hist.UnidadEjecutoraId {
-			return errorCampoInmutable("UnidadEjecutoraId")
-		}
-	}
-	if _, presente := campos["NumeroNecesidad"]; presente {
-		numero, err := normalizarNumeroNecesidad(entrada.NumeroNecesidad)
-		if err != nil {
-			return err
-		}
-		if numero == nil || hist.NumeroNecesidad == nil || *numero != *hist.NumeroNecesidad {
-			return errorCampoInmutable("NumeroNecesidad")
+		if entrada.UnidadEjecutoraId == nil || *entrada.UnidadEjecutoraId <= 0 {
+			return errorSolicitud(http.StatusBadRequest, msgUnidadInvalida, nil)
 		}
 	}
 	if _, presente := campos["Titulo"]; presente {
-		if entrada.Titulo == nil || hist.Titulo == nil ||
-			strings.TrimSpace(*entrada.Titulo) != strings.TrimSpace(*hist.Titulo) {
-			return errorCampoInmutable("Titulo")
+		if entrada.Titulo == nil || strings.TrimSpace(*entrada.Titulo) == "" {
+			return errorSolicitud(http.StatusBadRequest, msgTituloObligatorio, nil)
+		}
+	}
+	if err := validarFechas(hist.FechaApertura, hist.FechaCierre); err != nil {
+		return err
+	}
+	if err := validarIDsOpcionales(hist); err != nil {
+		return err
+	}
+	if incluyeClavesPaso2(campos) {
+		if err := validarPaso2(hist); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// incluyeClavesPaso2 indica si el cuerpo trae algún campo del paso 2.
+func incluyeClavesPaso2(campos map[string]json.RawMessage) bool {
+	for _, clave := range clavesPaso2 {
+		if _, presente := campos[clave]; presente {
+			return true
+		}
+	}
+	return false
 }
 
 // validarIDsOpcionales valida los IDs de pasos posteriores cuando llegan.
@@ -735,6 +730,9 @@ func validarIDsOpcionales(hist histSolicitud) error {
 		{"MedioPagoId", hist.MedioPagoId},
 		{"MetodoSeleccionId", hist.MetodoSeleccionId},
 		{"TipoContratoId", hist.TipoContratoId},
+		{"OrdenadorGastoId", hist.OrdenadorGastoId},
+		{"DependenciaSolicitanteId", hist.DependenciaSolicitanteId},
+		{"DependenciaDestinoId", hist.DependenciaDestinoId},
 	}
 	for _, campo := range campos {
 		if campo.valor != nil && *campo.valor <= 0 {
@@ -746,20 +744,17 @@ func validarIDsOpcionales(hist histSolicitud) error {
 }
 
 // validarPaso2 exige los datos mínimos del paso 2 en la versión fusionada.
+// El plan de acción es opcional.
 func validarPaso2(hist histSolicitud) error {
 	if hist.DependenciaSolicitanteId == nil || *hist.DependenciaSolicitanteId <= 0 ||
 		hist.DependenciaDestinoId == nil || *hist.DependenciaDestinoId <= 0 ||
 		hist.FechaApertura == nil || strings.TrimSpace(*hist.FechaApertura) == "" ||
 		hist.FechaCierre == nil || strings.TrimSpace(*hist.FechaCierre) == "" ||
-		hist.CriterioSeleccion == nil || strings.TrimSpace(*hist.CriterioSeleccion) == "" ||
-		hist.PlanAccion == nil || strings.TrimSpace(*hist.PlanAccion) == "" {
+		hist.CriterioSeleccion == nil || strings.TrimSpace(*hist.CriterioSeleccion) == "" {
 		return errorSolicitud(http.StatusBadRequest, msgPaso2Incompleto, nil)
 	}
 	if hist.OrdenadorGastoId == nil || *hist.OrdenadorGastoId <= 0 {
 		return errorSolicitud(http.StatusBadRequest, msgOrdenadorObligatorio, nil)
-	}
-	if err := validarIDsOpcionales(hist); err != nil {
-		return err
 	}
 	if hist.Vigencia != nil && *hist.Vigencia <= 0 {
 		return errorSolicitud(http.StatusBadRequest, msgVigenciaInvalida, nil)

@@ -60,11 +60,11 @@
 - [x] 7.6 Crear el catálogo `UND_EJEC_COT` (`RECTORIA`/`IDEXUD`) y sus scripts SQL en `agora_documentacion/docs/unidad-ejecutora-cotizacion/`.
 - [x] 7.7 Documentar que los datos de SICAPITAL sin columna se reconsultan en vivo y que el snapshot `JSONB` queda como ampliación futura.
 
-## 8. Obligatoriedad e inmutabilidad
+## 8. Obligatoriedad y edición del paso 1
 
 - [x] 8.1 Exigir `NumeroNecesidad` en el `POST`.
-- [x] 8.2 Exigir `OrdenadorGastoId` en el `PUT` del paso 2 cuando no esté almacenado.
-- [x] 8.3 Hacer inmutables `Vigencia`, `UnidadEjecutoraId`, `NumeroNecesidad` y `Titulo` en el `PUT`.
+- [x] 8.2 Exigir `OrdenadorGastoId` en el `PUT` que incluye el paso 2 cuando no esté almacenado.
+- [x] 8.3 Permitir corregir `Vigencia`, `UnidadEjecutoraId`, `NumeroNecesidad`, `Titulo` y los textos del paso 1 sobre la misma versión.
 - [x] 8.4 Validar `> 0` los IDs opcionales de pasos posteriores en el `PUT`.
 - [x] 8.5 Actualizar pruebas, OpenSpec y README.
 

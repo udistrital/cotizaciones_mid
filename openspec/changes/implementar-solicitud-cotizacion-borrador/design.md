@@ -135,14 +135,19 @@ actuales.
   el `PUT` que completa el paso 2. Si SICAPITAL falla, el MF lo busca por
   nombre en Terceros con debounce; el MID solo recibe el Id.
 
-### Campos obligatorios e inmutables
+### Campos obligatorios y editables
 
 - `NumeroNecesidad` es obligatorio en el `POST`.
-- `OrdenadorGastoId` es obligatorio en el `PUT` que completa el paso 2. Si ya
+- `OrdenadorGastoId` es obligatorio cuando el `PUT` incluye el paso 2. Si ya
   está almacenado, se conserva cuando el `PUT` lo omite.
-- `Vigencia`, `UnidadEjecutoraId`, `NumeroNecesidad` y `Titulo` son inmutables
-  en el `PUT`: si se omiten se conservan, si llegan iguales se aceptan y si
-  llegan distintos, vacíos o `null` responden `400`.
+- `Vigencia`, `UnidadEjecutoraId`, `NumeroNecesidad`, `Titulo`, `Objetivo`,
+  `Requisitos`, `Observaciones` y `PlazoEjecucion` se pueden corregir sobre la
+  misma versión. Si se omiten se conservan; si llegan `null` o vacíos cuando
+  son obligatorios, responden `400`.
+- Un `PUT` que solo incluye campos del paso 1 se aplica de forma parcial, sin
+  exigir el paso 2. Si el cuerpo incluye algún campo del paso 2, se validan
+  dependencias, fechas, criterio y `OrdenadorGastoId`.
+- El plan de acción es opcional.
 - Los IDs opcionales de pasos posteriores (`ResponsableTerceroId`,
   `MedioPagoId`, `MetodoSeleccionId`, `TipoContratoId`) se validan `> 0`
   cuando llegan.
@@ -150,8 +155,8 @@ actuales.
   forma parte de los pasos 1 y 2. No se acepta en `POST` ni en `PUT`; si llega,
   responde `400` como campo no permitido. El MID la calculará al gestionar
   ítems.
-- La regla de 3 días hábiles y las longitudes mínimas de criterio/plan se
-  validan en el MF, no en el MID.
+- La regla de 3 días hábiles y la longitud mínima del criterio de selección se
+  validan en el MF, no en el MID. El plan de acción es opcional.
 
 ### Catálogo de unidades ejecutoras
 

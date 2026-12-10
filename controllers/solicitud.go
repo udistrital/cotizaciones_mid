@@ -73,11 +73,12 @@ func (c *SolicitudController) Post() {
 		"Solicitud de cotización registrada en Borrador")
 }
 
-// Put actualiza la solicitud existente con los datos complementarios del paso 2.
+// Put actualiza parcialmente la versión vigente: corrige el paso 1 o completa
+// el paso 2 sobre la misma solicitud.
 // @Title Put
-// @Description Actualiza la versión vigente de la solicitud de cotización (paso 2)
+// @Description Actualiza parcialmente la versión vigente de la solicitud de cotización
 // @Param id path int true "Id de la versión de la solicitud de cotización"
-// @Param body body models.SolicitudActualizacion true "datos complementarios del paso 2"
+// @Param body body models.SolicitudActualizacion true "campos editables del paso 1 y del paso 2"
 // @Success 200 {object} models.SolicitudData
 // @Success 206 {object} models.SolicitudData
 // @Failure 400 petición inválida

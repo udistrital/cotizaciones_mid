@@ -29,10 +29,11 @@ type SolicitudCreacion struct {
 	PlazoEjecucion           *string `json:"PlazoEjecucion"`
 }
 
-// SolicitudActualizacion es el cuerpo de PUT /v1/solicitud/{id}. Solo incluye
-// campos editables; los de solo lectura (Id, MstSolicitudCotizacionId,
-// EstadoId, RegistroActual, Activo, FechaCreacion y UsuarioCreacionId) se
-// conservan desde el registro almacenado o desde la ruta.
+// SolicitudActualizacion es el cuerpo de PUT /v1/solicitud/{id}. Incluye los
+// campos editables del paso 1 y del paso 2; los de solo lectura (Id,
+// MstSolicitudCotizacionId, EstadoId, RegistroActual, Activo, FechaCreacion y
+// UsuarioCreacionId) se conservan desde el registro almacenado o desde la ruta.
+// El PUT es parcial: los campos omitidos conservan su valor.
 type SolicitudActualizacion struct {
 	UsuarioModificacionId    *int    `json:"UsuarioModificacionId"`
 	ResponsableTerceroId     *int    `json:"ResponsableTerceroId"`

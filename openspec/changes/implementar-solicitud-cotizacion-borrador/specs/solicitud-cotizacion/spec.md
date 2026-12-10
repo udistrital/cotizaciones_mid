@@ -105,23 +105,27 @@ cuerpo lo omita.
 - **WHEN** la versión vigente ya tiene `OrdenadorGastoId` y el `PUT` lo omite
 - **THEN** el MID conserva el valor almacenado y responde `200`
 
-### Requirement: Campos del paso 1 inmutables
+### Requirement: Paso 1 editable sobre la misma versión
 
-El `PUT /v1/solicitud/{id}` SHALL impedir cambios en `Vigencia`,
-`UnidadEjecutoraId`, `NumeroNecesidad` y `Titulo`. Si el campo se omite, SHALL
-conservar el valor almacenado; si llega igual, SHALL aceptarlo; si llega
-distinto, vacío o `null`, SHALL responder `400`.
+El `PUT /v1/solicitud/{id}` SHALL permitir corregir `Vigencia`,
+`UnidadEjecutoraId`, `NumeroNecesidad`, `Titulo`, `Objetivo`, `Requisitos`,
+`Observaciones`, `PlazoEjecucion` y `OrdenadorGastoId` sobre la misma versión.
+Si el campo se omite, SHALL
+conservar el valor almacenado. Si el campo llega `null` o vacío cuando es
+obligatorio, SHALL responder `400`.
 
-#### Scenario: Intento de cambiar la necesidad
+#### Scenario: Corrección de la necesidad
 
 - **WHEN** el `PUT` envía una `Vigencia`, `UnidadEjecutoraId`,
-  `NumeroNecesidad` o `Titulo` distinto al almacenado
+  `NumeroNecesidad` o `Titulo` nuevo
+- **THEN** el MID actualiza la misma versión identificada por `{id}`
+- **AND** no crea otra solicitud ni otra versión
+- **AND** responde `200`
+
+#### Scenario: Vigencia nula
+
+- **WHEN** el `PUT` envía `Vigencia` como `null`
 - **THEN** el MID responde `400` sin escribir en el CRUD
-
-#### Scenario: Campos inmutables iguales
-
-- **WHEN** el `PUT` envía los mismos valores del paso 1
-- **THEN** el MID los acepta y conserva exactamente los valores almacenados
 
 ### Requirement: IDs opcionales positivos
 
@@ -150,11 +154,17 @@ SHALL actualizar en sitio la misma fila de
 #### Scenario: Actualización del paso 2
 
 - **WHEN** llega un `PUT /v1/solicitud/{id}` con dependencias, fechas, criterio
-  de selección, plan de acción y `UsuarioModificacionId`
+  de selección, plan de acción opcional y `UsuarioModificacionId`
 - **THEN** el MID actualiza la versión identificada por `{id}`
 - **AND** conserva `MstSolicitudCotizacionId`, `UsuarioCreacionId` y
   `FechaCreacion`
 - **AND** responde `200` con `Data.Id` (versión) y `Data.SolicitudId` (raíz)
+
+#### Scenario: Actualización parcial del paso 1
+
+- **WHEN** llega un `PUT /v1/solicitud/{id}` que solo incluye campos del paso 1
+- **THEN** el MID los aplica sobre la misma versión
+- **AND** no exige que el paso 2 esté completo
 
 #### Scenario: Estado distinto de Borrador
 

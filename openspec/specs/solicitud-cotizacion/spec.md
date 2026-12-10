@@ -22,7 +22,8 @@ El `{id}` de `PUT` y `GET` es `hist_mst_solicitud_cotizacion.id` (la versión).
 | Incluido | Detalle |
 |---|---|
 | Registro base | Crea `mst_solicitud_cotizacion`, la versión vigente y el estado `BORRADOR`. |
-| Actualización del paso 2 | Actualiza la misma versión vigente con dependencias, fechas, criterio y plan. |
+| Actualización del paso 2 | Actualiza la misma versión vigente con dependencias, fechas, criterio y plan opcional. |
+| Corrección del paso 1 | Permite editar la necesidad, vigencia, unidad y textos sobre la misma versión. |
 | Recarga | Devuelve la versión vigente para hidratar el formulario. |
 | Estado Borrador | Se resuelve por `EST_SOL_COT` + `BORRADOR` en Parámetros. |
 | Unidad ejecutora | Catálogo `UND_EJEC_COT` con `RECTORIA` e `IDEXUD`; el MF envía el Id. |
@@ -135,16 +136,17 @@ necesidad, responsable y acuerdo marco) se reconsultan en SICAPITAL con la
 identificación de la necesidad. El `snapshot_sicapital JSONB` queda como
 ampliación futura cuando se pueda modificar `cotizaciones_crud`.
 
-## Campos obligatorios e inmutables
+## Campos obligatorios y editables
 
 | Campo | `POST` | `PUT` |
 |---|---|---|
-| `NumeroNecesidad` | Obligatorio | Inmutable |
-| `OrdenadorGastoId` | Opcional, `> 0` | Obligatorio si no está almacenado |
-| `Vigencia` | Obligatorio | Inmutable |
-| `UnidadEjecutoraId` | Obligatorio | Inmutable |
-| `Titulo` | Obligatorio | Inmutable |
-| `DependenciaSolicitanteId`, `DependenciaDestinoId`, fechas, criterio y plan | Opcional | Obligatorio |
+| `NumeroNecesidad` | Obligatorio | Editable; si llega, obligatorio |
+| `OrdenadorGastoId` | Opcional, `> 0` | Obligatorio si el `PUT` incluye el paso 2 |
+| `Vigencia` | Obligatorio | Editable; si llega, obligatorio y `> 0` |
+| `UnidadEjecutoraId` | Obligatorio | Editable; si llega, obligatorio y `> 0` |
+| `Titulo` | Obligatorio | Editable; si llega, obligatorio |
+| `DependenciaSolicitanteId`, `DependenciaDestinoId`, fechas y criterio | Opcional | Obligatorio cuando el `PUT` incluye el paso 2 |
+| `PlanAccion` | Opcional | Opcional |
 | `ResponsableTerceroId`, `MedioPagoId`, `MetodoSeleccionId`, `TipoContratoId` | Opcional, `> 0` | Opcional, `> 0` |
 
 `TipoBienServicioId` (columna `hist_mst_solicitud_cotizacion.tipo_bien_servicio_id`)
@@ -153,8 +155,8 @@ es la clasificación de la solicitud y pertenece a la gestión de ítems
 `POST` ni en `PUT` y, si llega, responde `400` como campo no permitido. El MID
 la calculará al gestionar los ítems.
 
-La regla de 3 días hábiles y las longitudes mínimas de criterio/plan se validan
-en el MF, no en el MID.
+La regla de 3 días hábiles y la longitud mínima del criterio de selección se
+validan en el MF, no en el MID. El plan de acción es opcional.
 
 ## Requirements
 
@@ -225,23 +227,27 @@ cuerpo lo omita.
 - **WHEN** la versión vigente ya tiene `OrdenadorGastoId` y el `PUT` lo omite
 - **THEN** el MID conserva el valor almacenado y responde `200`
 
-### Requirement: Campos del paso 1 inmutables
+### Requirement: Paso 1 editable sobre la misma versión
 
-El `PUT /v1/solicitud/{id}` SHALL impedir cambios en `Vigencia`,
-`UnidadEjecutoraId`, `NumeroNecesidad` y `Titulo`. Si el campo se omite, SHALL
-conservar el valor almacenado; si llega igual, SHALL aceptarlo; si llega
-distinto, vacío o `null`, SHALL responder `400`.
+El `PUT /v1/solicitud/{id}` SHALL permitir corregir `Vigencia`,
+`UnidadEjecutoraId`, `NumeroNecesidad`, `Titulo`, `Objetivo`, `Requisitos`,
+`Observaciones`, `PlazoEjecucion` y `OrdenadorGastoId` sobre la misma versión.
+Si el campo se omite, SHALL
+conservar el valor almacenado. Si el campo llega `null` o vacío cuando es
+obligatorio, SHALL responder `400`.
 
-#### Scenario: Intento de cambiar la necesidad
+#### Scenario: Corrección de la necesidad
 
 - **WHEN** el `PUT` envía una `Vigencia`, `UnidadEjecutoraId`,
-  `NumeroNecesidad` o `Titulo` distinto al almacenado
+  `NumeroNecesidad` o `Titulo` nuevo
+- **THEN** el MID actualiza la misma versión identificada por `{id}`
+- **AND** no crea otra solicitud ni otra versión
+- **AND** responde `200`
+
+#### Scenario: Vigencia nula
+
+- **WHEN** el `PUT` envía `Vigencia` como `null`
 - **THEN** el MID responde `400` sin escribir en el CRUD
-
-#### Scenario: Campos inmutables iguales
-
-- **WHEN** el `PUT` envía los mismos valores del paso 1
-- **THEN** el MID los acepta y conserva exactamente los valores almacenados
 
 ### Requirement: IDs opcionales positivos
 
@@ -263,11 +269,17 @@ vigente en estado `BORRADOR`, sin crear otro maestro ni otra versión.
 #### Scenario: Actualización del paso 2
 
 - **WHEN** llega un `PUT /v1/solicitud/{id}` con dependencias, fechas, criterio,
-  plan y `UsuarioModificacionId`
+  plan de acción opcional y `UsuarioModificacionId`
 - **THEN** el MID actualiza la versión identificada por `{id}`
 - **AND** conserva `MstSolicitudCotizacionId`, `UsuarioCreacionId` y
   `FechaCreacion`
 - **AND** responde `200` con `Data.Id` (versión) y `Data.SolicitudId` (raíz)
+
+#### Scenario: Actualización parcial del paso 1
+
+- **WHEN** llega un `PUT /v1/solicitud/{id}` que solo incluye campos del paso 1
+- **THEN** el MID los aplica sobre la misma versión
+- **AND** no exige que el paso 2 esté completo
 
 #### Scenario: Estado distinto de Borrador
 
