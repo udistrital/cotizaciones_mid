@@ -38,14 +38,14 @@ type DocumentoRequeridoController struct {
 // GetAll lista los documentos requeridos activos de la solicitud de la ruta.
 // @Title GetAll
 // @Description Lista los documentos requeridos activos de una solicitud de cotización
-// @Param	id	path	int	true	"Id de la solicitud de cotización"
+// @Param	idSolicitud	path	int	true	"Id de la solicitud de cotización (mst_solicitud_cotizacion.id, no el de la versión)"
 // @Success 200 {object} []models.DocumentoRequerido
 // @Failure 400 identificador inválido
 // @Failure 404 la solicitud no existe o está inactiva
 // @Failure 502 el CRUD de cotizaciones no respondió correctamente
-// @router /solicitud/:id/documento_requerido [get]
+// @router /documento/solicitud/:idSolicitud [get]
 func (c *DocumentoRequeridoController) GetAll() {
-	solicitudID, ok := leerIDRuta(&c.Controller, ":id",
+	solicitudID, ok := leerIDRuta(&c.Controller, ":idSolicitud",
 		"El identificador de la solicitud debe ser un entero positivo")
 	if !ok {
 		return
@@ -67,7 +67,7 @@ func (c *DocumentoRequeridoController) GetAll() {
 // Post registra un documento requerido en la solicitud de la ruta.
 // @Title Post
 // @Description Registra un documento requerido de una solicitud de cotización
-// @Param	id		path	int									true	"Id de la solicitud de cotización"
+// @Param	idSolicitud	path	int									true	"Id de la solicitud de cotización (mst_solicitud_cotizacion.id, no el de la versión)"
 // @Param	body	body	models.DocumentoRequeridoEntrada	true	"TipoDocumentoId, Descripcion y Obligatorio"
 // @Success 201 {object} models.DocumentoRequerido
 // @Failure 400 datos inválidos
@@ -76,9 +76,9 @@ func (c *DocumentoRequeridoController) GetAll() {
 // @Failure 404 la solicitud no existe o está inactiva
 // @Failure 409 la solicitud no está en estado Borrador o no tiene una versión vigente
 // @Failure 502 el CRUD de cotizaciones o Parámetros no respondió correctamente
-// @router /solicitud/:id/documento_requerido [post]
+// @router /documento/solicitud/:idSolicitud [post]
 func (c *DocumentoRequeridoController) Post() {
-	solicitudID, ok := leerIDRuta(&c.Controller, ":id",
+	solicitudID, ok := leerIDRuta(&c.Controller, ":idSolicitud",
 		"El identificador de la solicitud debe ser un entero positivo")
 	if !ok {
 		return
@@ -105,8 +105,8 @@ func (c *DocumentoRequeridoController) Post() {
 // enviar los tres campos editables.
 // @Title Put
 // @Description Actualiza un documento requerido de una solicitud de cotización
-// @Param	id			path	int									true	"Id de la solicitud de cotización"
-// @Param	documentoId	path	int									true	"Id del documento requerido"
+// @Param	idSolicitud	path	int									true	"Id de la solicitud de cotización (mst_solicitud_cotizacion.id, no el de la versión)"
+// @Param	idDocumento	path	int									true	"Id del documento requerido"
 // @Param	body		body	models.DocumentoRequeridoEntrada	true	"TipoDocumentoId, Descripcion y Obligatorio"
 // @Success 200 {object} models.DocumentoRequerido
 // @Failure 400 datos inválidos
@@ -115,14 +115,14 @@ func (c *DocumentoRequeridoController) Post() {
 // @Failure 404 la solicitud o el documento no existen
 // @Failure 409 la solicitud no está en estado Borrador o no tiene una versión vigente
 // @Failure 502 el CRUD de cotizaciones o Parámetros no respondió correctamente
-// @router /solicitud/:id/documento_requerido/:documentoId [put]
+// @router /documento/solicitud/:idSolicitud/:idDocumento [put]
 func (c *DocumentoRequeridoController) Put() {
-	solicitudID, ok := leerIDRuta(&c.Controller, ":id",
+	solicitudID, ok := leerIDRuta(&c.Controller, ":idSolicitud",
 		"El identificador de la solicitud debe ser un entero positivo")
 	if !ok {
 		return
 	}
-	documentoID, ok := leerIDRuta(&c.Controller, ":documentoId",
+	documentoID, ok := leerIDRuta(&c.Controller, ":idDocumento",
 		"El identificador del documento requerido debe ser un entero positivo")
 	if !ok {
 		return
@@ -150,8 +150,8 @@ func (c *DocumentoRequeridoController) Put() {
 // de la ruta. No recibe cuerpo. Responde el documento eliminado (Activo=false).
 // @Title Delete
 // @Description Elimina lógicamente un documento requerido de una solicitud de cotización
-// @Param	id			path	int	true	"Id de la solicitud de cotización"
-// @Param	documentoId	path	int	true	"Id del documento requerido"
+// @Param	idSolicitud	path	int	true	"Id de la solicitud de cotización (mst_solicitud_cotizacion.id, no el de la versión)"
+// @Param	idDocumento	path	int	true	"Id del documento requerido"
 // @Success 200 {object} models.DocumentoRequerido
 // @Failure 400 identificadores inválidos
 // @Failure 401 Parámetros rechazó el token (falta o venció el Authorization)
@@ -159,14 +159,14 @@ func (c *DocumentoRequeridoController) Put() {
 // @Failure 404 la solicitud o el documento no existen
 // @Failure 409 la solicitud no está en estado Borrador o no tiene una versión vigente
 // @Failure 502 el CRUD de cotizaciones o Parámetros no respondió correctamente
-// @router /solicitud/:id/documento_requerido/:documentoId [delete]
+// @router /documento/solicitud/:idSolicitud/:idDocumento [delete]
 func (c *DocumentoRequeridoController) Delete() {
-	solicitudID, ok := leerIDRuta(&c.Controller, ":id",
+	solicitudID, ok := leerIDRuta(&c.Controller, ":idSolicitud",
 		"El identificador de la solicitud debe ser un entero positivo")
 	if !ok {
 		return
 	}
-	documentoID, ok := leerIDRuta(&c.Controller, ":documentoId",
+	documentoID, ok := leerIDRuta(&c.Controller, ":idDocumento",
 		"El identificador del documento requerido debe ser un entero positivo")
 	if !ok {
 		return

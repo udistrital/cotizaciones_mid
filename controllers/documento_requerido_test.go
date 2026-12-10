@@ -122,16 +122,16 @@ func ejecutar(
 	return rec
 }
 
-// ejecutarPost ejecuta Post con la solicitud :id dada.
+// ejecutarPost ejecuta Post con la solicitud :idSolicitud dada.
 func ejecutarPost(t *testing.T, servicio DocumentoRequeridoServicio, id, cuerpo, contentType string) *httptest.ResponseRecorder {
 	t.Helper()
-	return ejecutar(t, servicio, "Post", map[string]string{":id": id}, cuerpo, contentType)
+	return ejecutar(t, servicio, "Post", map[string]string{":idSolicitud": id}, cuerpo, contentType)
 }
 
-// ejecutarPut ejecuta Put con la solicitud :id y el documento :documentoId dados.
+// ejecutarPut ejecuta Put con la solicitud :idSolicitud y el documento :idDocumento dados.
 func ejecutarPut(t *testing.T, servicio DocumentoRequeridoServicio, id, documentoID, cuerpo, contentType string) *httptest.ResponseRecorder {
 	t.Helper()
-	return ejecutar(t, servicio, "Put", map[string]string{":id": id, ":documentoId": documentoID}, cuerpo, contentType)
+	return ejecutar(t, servicio, "Put", map[string]string{":idSolicitud": id, ":idDocumento": documentoID}, cuerpo, contentType)
 }
 
 func leerRespuesta(t *testing.T, rec *httptest.ResponseRecorder) utils.APIResponse {
@@ -324,10 +324,10 @@ func TestPutDocumentoRequeridoTraduceErroresDelService(t *testing.T) {
 	}
 }
 
-// ejecutarDelete ejecuta Delete con la solicitud :id y el documento :documentoId dados.
+// ejecutarDelete ejecuta Delete con la solicitud :idSolicitud y el documento :idDocumento dados.
 func ejecutarDelete(t *testing.T, servicio DocumentoRequeridoServicio, id, documentoID string) *httptest.ResponseRecorder {
 	t.Helper()
-	return ejecutar(t, servicio, "Delete", map[string]string{":id": id, ":documentoId": documentoID}, "", "")
+	return ejecutar(t, servicio, "Delete", map[string]string{":idSolicitud": id, ":idDocumento": documentoID}, "", "")
 }
 
 func TestDeleteDocumentoRequeridoExitoso(t *testing.T) {
@@ -402,10 +402,10 @@ func TestDeleteDocumentoRequeridoTraduceErroresDelService(t *testing.T) {
 	}
 }
 
-// ejecutarGetAll ejecuta GetAll con la solicitud :id dada.
+// ejecutarGetAll ejecuta GetAll con la solicitud :idSolicitud dada.
 func ejecutarGetAll(t *testing.T, servicio DocumentoRequeridoServicio, id string) *httptest.ResponseRecorder {
 	t.Helper()
-	return ejecutar(t, servicio, "GetAll", map[string]string{":id": id}, "", "")
+	return ejecutar(t, servicio, "GetAll", map[string]string{":idSolicitud": id}, "", "")
 }
 
 func TestGetAllDocumentosRequeridosExitoso(t *testing.T) {
