@@ -14,20 +14,20 @@ Cada grupo sigue el mismo orden: escribir primero las pruebas del comportamiento
 
 ## 3. Resolución de la versión y del ítem en el servicio de ítems
 
-- [ ] 3.1 Escribir pruebas con CRUD simulado: `{id}` inexistente responde `404`; una versión inactiva responde `404`; un maestro inactivo responde `404`; una versión activa con `RegistroActual=false` se acepta para lectura; una versión activa con `RegistroActual=false` en Borrador se acepta para escritura; una versión activa fuera de Borrador responde `409` en escritura; un `{detalleId}` sin relación activa desde `{id}` responde `404`; un identificador no positivo responde `400`; un CRUD que no responde responde `502`. Verificar: fallan antes de implementar.
-- [ ] 3.2 Implementar `resolverVersion` y `buscarRelActivo` en `services/detalle_solicitud.go`. Reutilizar `resolverBorrador` y `verificarMaestroActivo` de #92 sin modificarlos, y no llamar a `cargarVersionPorID`. Verificar: las pruebas de 3.1 pasan y `go test ./services/...` pasa.
+- [x] 3.1 Escribir pruebas con CRUD simulado: `{id}` inexistente responde `404`; una versión inactiva responde `404`; un maestro inactivo responde `404`; una versión activa con `RegistroActual=false` se acepta para lectura; una versión activa con `RegistroActual=false` en Borrador se acepta para escritura; una versión activa fuera de Borrador responde `409` en escritura; un `{detalleId}` sin relación activa desde `{id}` responde `404`; un identificador no positivo responde `400`; un CRUD que no responde responde `502`. Verificar: fallan antes de implementar.
+- [x] 3.2 Implementar `resolverVersion` y `buscarRelActivo` en `services/detalle_solicitud.go`. Reutilizar `resolverBorrador` y `verificarMaestroActivo` de #92 sin modificarlos, y no llamar a `cargarVersionPorID`. Verificar: las pruebas de 3.1 pasan y `go test ./services/...` pasa.
 
 ## 4. Cancelación de llamadas al CRUD
 
-- [ ] 4.1 Escribir pruebas con CRUD simulado: si el cliente cancela la petición mientras la llamada está en curso, el MID no escribe después de la cancelación y no responde al cliente cancelado. Verificar: fallan antes de implementar.
-- [ ] 4.2 Implementar la propagación del contexto de la petición a todas las llamadas de los services nuevos. Verificar: las pruebas de 4.1 pasan.
+- [x] 4.1 Escribir pruebas con CRUD simulado: si el cliente cancela la petición mientras la llamada está en curso, el MID no escribe después de la cancelación y no responde al cliente cancelado. Verificar: fallan antes de implementar.
+- [x] 4.2 Implementar la propagación del contexto de la petición a todas las llamadas de los services nuevos. Verificar: las pruebas de 4.1 pasan.
 
 ## 5. Clasificación de la versión
 
-- [ ] 5.1 Escribir pruebas de la regla de clasificación: sin ítems, NULL; solo bien, Id de `BIEN`; solo servicio, Id de `SERVICIO`; mezcla, Id de `BIENES_SERVICIOS`. Verificar: fallan antes de implementar.
-- [ ] 5.2 Implementar la regla como función pura sobre la lista de ítems activos, con los Ids resueltos en 1.2. Documentarla según la skill `inline-documentation`. Verificar: las pruebas de 5.1 pasan.
-- [ ] 5.3 Escribir pruebas del recálculo con CRUD simulado: lee los ítems activos, lee la versión, escribe `TipoBienServicioId` con el objeto completo; un fallo del `PUT` responde `502`; un cambio de `FechaModificacion` entre lectura y escritura repite la lectura una vez y, si vuelve a cambiar, responde `409` sin escribir. Verificar: fallan antes de implementar.
-- [ ] 5.4 Implementar `services/clasificacion.go` con el recálculo y el control de concurrencia de `design.md`, decisión 5. Documentarlo. Verificar: las pruebas de 5.3 pasan.
+- [x] 5.1 Escribir pruebas de la regla de clasificación: sin ítems, NULL; solo bien, Id de `BIEN`; solo servicio, Id de `SERVICIO`; mezcla, Id de `BIENES_SERVICIOS`. Verificar: fallan antes de implementar.
+- [x] 5.2 Implementar la regla como función pura sobre la lista de ítems activos, con los Ids resueltos en 1.2. Documentarla según la skill `inline-documentation`. Verificar: las pruebas de 5.1 pasan.
+- [x] 5.3 Escribir pruebas del recálculo con CRUD simulado: lee los ítems activos, lee la versión, escribe `TipoBienServicioId` con el objeto completo; un fallo del `PUT` responde `502`; un cambio de `FechaModificacion` entre lectura y escritura repite la lectura una vez y, si vuelve a cambiar, responde `409` sin escribir. Verificar: fallan antes de implementar.
+- [x] 5.4 Implementar `services/clasificacion.go` con el recálculo y el control de concurrencia de `design.md`, decisión 5. Documentarlo. Verificar: las pruebas de 5.3 pasan.
 
 ## 6. Validación del cuerpo de los ítems
 
