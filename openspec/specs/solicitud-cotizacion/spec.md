@@ -24,7 +24,7 @@ El `{id}` de `PUT` y `GET` es `hist_mst_solicitud_cotizacion.id` (la versión).
 | Registro base | Crea `mst_solicitud_cotizacion`, la versión vigente y el estado `BORRADOR`. |
 | Actualización del paso 2 | Actualiza la misma versión vigente con dependencias, fechas, criterio y plan opcional. |
 | Corrección del paso 1 | Permite editar la necesidad, vigencia, unidad y textos sobre la misma versión. |
-| Recarga | Devuelve la versión vigente para hidratar el formulario. |
+| Recarga | Devuelve la versión activa identificada por `{id}` para hidratar el formulario. |
 | Estado Borrador | Se resuelve por `EST_SOL_COT` + `BORRADOR` en Parámetros. |
 | Unidad ejecutora | Catálogo `UND_EJEC_COT` con `RECTORIA` e `IDEXUD`; el MF envía el Id. |
 | Datos de SICAPITAL | CDP, rubros, sede, justificación, responsable y acuerdo se reconsultan en vivo. |
@@ -293,8 +293,13 @@ vigente en estado `BORRADOR`, sin crear otro maestro ni otra versión.
 
 #### Scenario: Versión no vigente
 
-- **WHEN** la versión existe pero tiene `RegistroActual=false` o `Activo=false`
-- **THEN** el MID responde `409`
+- **WHEN** la versión existe, está activa pero tiene `RegistroActual=false`
+- **THEN** el MID responde `409` sin escribir en el CRUD
+
+#### Scenario: Versión inactiva
+
+- **WHEN** la versión existe pero tiene `Activo=false`
+- **THEN** el MID responde `404`
 
 #### Scenario: Raíz inactiva
 
@@ -324,11 +329,12 @@ rechazar los campos desconocidos.
 ### Requirement: Recarga de la solicitud
 
 El sistema SHALL exponer `GET /v1/solicitud/{id}`, donde `{id}` es
-`hist_mst_solicitud_cotizacion.id`, y SHALL devolver la versión vigente única.
+`hist_mst_solicitud_cotizacion.id`, y SHALL devolver la versión activa
+identificada por `{id}`, sea vigente o histórica.
 
 #### Scenario: Recarga exitosa
 
-- **WHEN** existe una versión vigente y su maestro está activo
+- **WHEN** existe una versión activa y su maestro está activo
 - **THEN** el MID responde `200` con `Data.Id` (versión), `Data.SolicitudId`
   (raíz) y `Data.Solicitud`
 
@@ -339,8 +345,13 @@ El sistema SHALL exponer `GET /v1/solicitud/{id}`, donde `{id}` es
 
 #### Scenario: Versión no vigente
 
-- **WHEN** la versión existe pero tiene `RegistroActual=false` o `Activo=false`
-- **THEN** el MID responde `409`
+- **WHEN** la versión existe, está activa pero tiene `RegistroActual=false`
+- **THEN** el MID responde `200` con los datos de esa versión histórica
+
+#### Scenario: Versión inactiva
+
+- **WHEN** la versión existe pero tiene `Activo=false`
+- **THEN** el MID responde `404`
 
 #### Scenario: Raíz inactiva
 

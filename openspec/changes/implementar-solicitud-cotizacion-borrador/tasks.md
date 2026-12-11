@@ -27,7 +27,7 @@
 - [x] 4.2 Implementar `Crear`: maestro, versión vigente e historial de estado.
 - [x] 4.3 Implementar la compensación y los avisos de operación parcial.
 - [x] 4.4 Implementar `Actualizar`: estado `BORRADOR`, versión vigente única, mezcla y preservación de auditoría.
-- [x] 4.5 Implementar `Obtener`: maestro activo y versión vigente única.
+- [x] 4.5 Implementar `Obtener`: maestro activo y versión activa (vigente o histórica).
 - [x] 4.6 Normalizar `NumeroNecesidad` y validar fechas.
 - [x] 4.7 Traducir los errores del CRUD y de Parámetros a `400/401/403/404/409/500/502`.
 - [x] 4.8 Crear `services/solicitud_test.go` con CRUD simulado para éxito, parcial, merge, `null`, creador inmutable y errores.

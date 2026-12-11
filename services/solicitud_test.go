@@ -788,6 +788,19 @@ func TestActualizarSolicitudVersionNoVigente(t *testing.T) {
 	esperarErrorSolicitud(t, err, http.StatusConflict, msgVersionNoVigente)
 }
 
+func TestActualizarSolicitudInactiva(t *testing.T) {
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: maestroActivo(),
+		statusHist:    http.StatusOK,
+		cuerpoHist:    versionJSONConFlags(20, estadoBorradorPrueba, true, false),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpoPaso2())
+	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
+}
+
 func TestActualizarSolicitudNoAceptaRaiz(t *testing.T) {
 	crud := &crudFalso{
 		statusMaestro: http.StatusOK,
@@ -1016,7 +1029,29 @@ func TestObtenerSolicitudVersionNoExiste(t *testing.T) {
 	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
 }
 
-func TestObtenerSolicitudVersionNoVigente(t *testing.T) {
+func TestObtenerSolicitudNoVigente(t *testing.T) {
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: maestroActivo(),
+		statusHist:    http.StatusOK,
+		cuerpoHist:    versionJSONConFlags(20, estadoBorradorPrueba, false, true),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	if err != nil {
+		t.Fatalf("Obtener devolvió error: %v", err)
+	}
+	if resultado.Data.Id != 20 || resultado.Data.SolicitudId != 10 ||
+		resultado.Data.VersionId == nil || *resultado.Data.VersionId != 20 {
+		t.Fatalf("Data = %+v, se esperaban Id=20, SolicitudId=10 y VersionId=20", resultado.Data)
+	}
+	if resultado.Data.EstadoId != estadoBorradorPrueba || resultado.Data.Estado != "BORRADOR" {
+		t.Fatalf("estado = (%d, %q)", resultado.Data.EstadoId, resultado.Data.Estado)
+	}
+}
+
+func TestObtenerSolicitudInactiva(t *testing.T) {
 	crud := &crudFalso{
 		statusMaestro: http.StatusOK,
 		cuerpoMaestro: maestroActivo(),
@@ -1026,7 +1061,7 @@ func TestObtenerSolicitudVersionNoVigente(t *testing.T) {
 	nuevoCRUDFalso(t, crud)
 
 	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
-	esperarErrorSolicitud(t, err, http.StatusConflict, msgVersionNoVigente)
+	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
 }
 
 func TestObtenerSolicitudNoAceptaRaiz(t *testing.T) {

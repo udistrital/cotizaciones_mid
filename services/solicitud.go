@@ -263,6 +263,9 @@ func (s *SolicitudService) Actualizar(ctx context.Context, id int, cuerpo []byte
 	if err != nil {
 		return SolicitudResultado{}, err
 	}
+	if !hist.RegistroActual {
+		return SolicitudResultado{}, errorSolicitud(http.StatusConflict, msgVersionNoVigente, nil)
+	}
 	estadoID, estadoCodigo, err := s.resolverBorrador(ctx)
 	if err != nil {
 		return SolicitudResultado{}, err
@@ -345,8 +348,8 @@ func (s *SolicitudService) Actualizar(ctx context.Context, id int, cuerpo []byte
 	}, nil
 }
 
-// Obtener devuelve una versión vigente de la solicitud. El {id} de la ruta es
-// hist_mst_solicitud_cotizacion.id.
+// Obtener devuelve una versión activa de la solicitud. El {id} de la ruta es
+// hist_mst_solicitud_cotizacion.id; puede ser la vigente o una histórica.
 func (s *SolicitudService) Obtener(ctx context.Context, id int) (SolicitudResultado, error) {
 	if id <= 0 {
 		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest, msgIDInvalido, nil)
@@ -408,8 +411,10 @@ func (s *SolicitudService) resolverBorrador(ctx context.Context) (int, string, e
 	return 0, "", errorSolicitud(http.StatusInternalServerError, msgServicioNoConfigurado, err)
 }
 
-// cargarVersionPorID recupera una versión por su Id, valida que sea la vigente
-// y que su solicitud raíz esté activa. Devuelve también el Id de la raíz.
+// cargarVersionPorID recupera una versión activa por su Id y valida que su
+// solicitud raíz esté activa. La vigencia (RegistroActual) la decide cada
+// operación: GET puede leer versiones históricas; PUT exige la vigente.
+// Devuelve también el Id de la raíz.
 func (s *SolicitudService) cargarVersionPorID(
 	ctx context.Context,
 	versionID int,
@@ -454,9 +459,9 @@ func (s *SolicitudService) cargarVersionPorID(
 			errorSolicitud(http.StatusBadGateway, msgConsultarSolicitud,
 				fmt.Errorf("el CRUD devolvió la versión %d al pedir la %d", hist.Id, versionID))
 	}
-	if !hist.RegistroActual || !hist.Activo {
+	if !hist.Activo {
 		return histSolicitud{}, nil, 0,
-			errorSolicitud(http.StatusConflict, msgVersionNoVigente, nil)
+			errorSolicitud(http.StatusNotFound, msgVersionNoExiste, nil)
 	}
 	if hist.MstSolicitudCotizacionId == nil || hist.MstSolicitudCotizacionId.Id <= 0 {
 		return histSolicitud{}, nil, 0,

@@ -84,7 +84,7 @@ func (c *SolicitudController) Post() {
 // @Failure 400 petición inválida
 // @Failure 401 Parámetros rechazó el token
 // @Failure 403 sin permiso para consultar Parámetros
-// @Failure 404 la versión de la solicitud no existe
+// @Failure 404 la versión de la solicitud no existe o está inactiva
 // @Failure 409 la versión no está en Borrador o no es la vigente
 // @Failure 500 configuración incompleta
 // @Failure 502 cotizaciones_crud no disponible
@@ -114,16 +114,15 @@ func (c *SolicitudController) Put() {
 		"Solicitud de cotización actualizada")
 }
 
-// GetOne devuelve la versión vigente de la solicitud.
+// GetOne devuelve una versión activa de la solicitud.
 // @Title Get One
-// @Description Consulta una versión vigente de una solicitud de cotización
+// @Description Consulta una versión activa de una solicitud de cotización
 // @Param id path int true "Id de la versión de la solicitud de cotización"
 // @Success 200 {object} models.SolicitudData
 // @Failure 400 identificador inválido
 // @Failure 401 Parámetros rechazó el token
 // @Failure 403 sin permiso para consultar Parámetros
-// @Failure 404 la versión de la solicitud no existe
-// @Failure 409 la versión no es la vigente
+// @Failure 404 la versión de la solicitud no existe o está inactiva
 // @Failure 500 configuración incompleta
 // @Failure 502 cotizaciones_crud no disponible
 // @router /solicitud/:id [get]
