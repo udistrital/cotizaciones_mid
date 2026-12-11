@@ -4,13 +4,13 @@ Cada grupo sigue el mismo orden: escribir primero las pruebas del comportamiento
 
 ## 1. Catálogo de clasificación por código
 
-- [ ] 1.1 Escribir pruebas de resolución por código dentro de `TIP_NEC_COT`, con el mismo patrón de `BORRADOR`: `BIEN`, `SERVICIO` y `BIENES_SERVICIOS` devuelven su Id; un código inexistente responde `500` sin escribir en el CRUD; Parámetros no disponible responde `502` sin escribir. Verificar: fallan antes de implementar.
-- [ ] 1.2 Implementar la resolución de los tres códigos con `ParametroResolver.ResolverPorCodigo`, sin Ids fijos en el código. Verificar: las pruebas de 1.1 pasan y `go test ./services/...` pasa.
+- [x] 1.1 Escribir pruebas de resolución por código dentro de `TIP_NEC_COT`, con el mismo patrón de `BORRADOR`: `BIEN`, `SERVICIO` y `BIENES_SERVICIOS` devuelven su Id; un código inexistente responde `500` sin escribir en el CRUD; Parámetros no disponible responde `502` sin escribir. Verificar: fallan antes de implementar. (Verificado: 4 pruebas fallaron por aserción antes de implementar.)
+- [x] 1.2 Implementar la resolución de los tres códigos con `ParametroResolver.ResolverPorCodigo`, sin Ids fijos en el código. Verificar: las pruebas de 1.1 pasan y `go test ./services/...` pasa. (Verificado: `go test ./services/... -count=1` en verde.)
 
 ## 2. Valor provisional de `tipo_registro`
 
-- [ ] 2.1 Escribir pruebas de configuración: sin variables, `RegistroManual` es 1 y `RegistroCargueMasivo` es 2; una variable con valor cero o negativo impide el arranque. Verificar: fallan antes de implementar.
-- [ ] 2.2 Implementar la carga de los dos valores provisionales: variables en `.env.example` marcadas como `PROVISIONAL`, claves en `conf/app.conf` con `${VAR}`, valores por defecto en código y validación de arranque. Verificar: las pruebas de 2.1 pasan y `go test ./config/...` pasa.
+- [x] 2.1 Escribir pruebas de configuración: sin variables, `RegistroManual` es 1 y `RegistroCargueMasivo` es 2; una variable con valor cero o negativo impide el arranque. Verificar: fallan antes de implementar. (Verificado: 3 pruebas fallaron por aserción antes de implementar.)
+- [x] 2.2 Implementar la carga de los dos valores provisionales: variables en `.env.example` marcadas como `PROVISIONAL`, claves en `conf/app.conf` con `${VAR}`, valores por defecto en código y validación de arranque. Verificar: las pruebas de 2.1 pasan y `go test ./config/...` pasa. (Verificado: arranque con `COTIZACIONES_REGISTRO_MANUAL=0` termina con código 1 y mensaje de configuración; sin variables el servidor sigue en ejecución.)
 
 ## 3. Resolución de la versión y del ítem en el servicio de ítems
 

@@ -34,6 +34,12 @@ func main() {
 		log.Printf("config: no se pudo recargar conf/app.conf: %v", err)
 	}
 
+	// Un valor de registro no positivo impide el arranque: un tipo_registro
+	// inválido no debe llegar a la base.
+	if _, _, err := config.ValoresRegistro(); err != nil {
+		log.Fatalf("config: %v", err)
+	}
+
 	controllers.ConfigurarSolicitudService(services.NewSolicitudService(
 		services.SolicitudConfig{
 			TipoParametroEstadoSolicitud: textoEnvODefecto(
