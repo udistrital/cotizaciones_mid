@@ -62,11 +62,14 @@ type SolicitudActualizacion struct {
 // Id es el identificador de la versión (hist_mst_solicitud_cotizacion.id) y
 // SolicitudId el de la raíz (mst_solicitud_cotizacion.id). VersionId se
 // conserva como alias de Id para no romper consumidores anteriores.
+// MaxDetSolicitudCotizacionId solo aparece en la recarga de una versión: es el
+// mayor DetSolicitudCotizacionId de los ítems de la solicitud, y 0 si no tiene.
 type SolicitudData struct {
-	Id          int            `json:"Id"`
-	SolicitudId int            `json:"SolicitudId"`
-	VersionId   *int           `json:"VersionId"`
-	EstadoId    int            `json:"EstadoId"`
-	Estado      string         `json:"Estado"`
-	Solicitud   map[string]any `json:"Solicitud,omitempty"`
+	Id                          int            `json:"Id"`
+	SolicitudId                 int            `json:"SolicitudId"`
+	VersionId                   *int           `json:"VersionId"`
+	EstadoId                    int            `json:"EstadoId"`
+	Estado                      string         `json:"Estado"`
+	Solicitud                   map[string]any `json:"Solicitud,omitempty"`
+	MaxDetSolicitudCotizacionId *int           `json:"MaxDetSolicitudCotizacionId,omitempty"`
 }

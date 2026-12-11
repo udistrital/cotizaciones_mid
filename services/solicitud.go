@@ -37,7 +37,7 @@ const (
 	msgSolicitudNoExiste          = "La solicitud de cotización no existe"
 	msgSolicitudNoBorrador        = "La solicitud de cotización no está en estado Borrador"
 	msgVersionNoExiste            = "La versión de la solicitud de cotización no existe"
-	msgVersionNoVigente           = "La versión de la solicitud de cotización no es la vigente"
+	msgVersionConflicto           = "La versión de la solicitud cambió durante la actualización. Intente de nuevo"
 	msgCrearSolicitud             = "No fue posible registrar la solicitud de cotización"
 	msgActualizarSolicitud        = "No fue posible actualizar la solicitud de cotización"
 	msgConsultarSolicitud         = "No fue posible consultar la solicitud de cotización"
@@ -56,6 +56,11 @@ const (
 )
 
 var patronNumeroNecesidad = regexp.MustCompile(`^NEC-\d{4}-(\d+)$`)
+
+// intentosEscrituraVersion es el número de veces que Actualizar lee y escribe la
+// versión. Un cambio de FechaModificacion en el primer intento repite la escritura
+// una vez; un segundo cambio responde 409.
+const intentosEscrituraVersion = 2
 
 // SolicitudConfig reúne los códigos de catálogo que dependen del ambiente.
 type SolicitudConfig struct {
@@ -234,11 +239,16 @@ func (s *SolicitudService) Crear(ctx context.Context, entrada models.SolicitudCr
 	}, nil
 }
 
-// Actualizar aplica un cuerpo parcial sobre la versión vigente en Borrador.
-// El {id} de la ruta es hist_mst_solicitud_cotizacion.id. El cuerpo se mezcla:
-// los campos omitidos conservan su valor y los enviados como null se limpian.
-// El paso 1 se puede corregir sobre la misma versión; el MF controla que el
-// paso 2 esté completo antes de avanzar al paso 3.
+// Actualizar aplica un cuerpo parcial sobre la versión en estado Borrador, sea o
+// no la vigente. El {id} de la ruta es hist_mst_solicitud_cotizacion.id. El cuerpo
+// se mezcla: los campos omitidos conservan su valor y los enviados como null se
+// limpian. RegistroActual conserva el valor almacenado. El paso 1 se puede
+// corregir sobre la misma versión; el MF controla que el paso 2 esté completo
+// antes de avanzar al paso 3.
+//
+// Antes de escribir, compara FechaModificacion con una lectura hecha justo antes
+// del PUT. Si cambió, repite la lectura y la mezcla una vez; si vuelve a cambiar,
+// responde 409 sin escribir.
 func (s *SolicitudService) Actualizar(ctx context.Context, id int, cuerpo []byte) (SolicitudResultado, error) {
 	if id <= 0 {
 		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest, msgIDInvalido, nil)
@@ -259,34 +269,52 @@ func (s *SolicitudService) Actualizar(ctx context.Context, id int, cuerpo []byte
 		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest, msgUsuarioModificacion, nil)
 	}
 
+	for intento := 1; intento <= intentosEscrituraVersion; intento++ {
+		resultado, repetir, err := s.intentarActualizacion(ctx, id, cuerpo, entrada)
+		if err != nil {
+			return SolicitudResultado{}, err
+		}
+		if !repetir {
+			return resultado, nil
+		}
+	}
+	return SolicitudResultado{}, errorSolicitud(http.StatusConflict, msgVersionConflicto, nil)
+}
+
+// intentarActualizacion hace un intento de Actualizar. Devuelve repetir=true, sin
+// escribir, si FechaModificacion cambió entre la lectura de la versión y la lectura
+// previa al PUT; el llamador repite el intento.
+func (s *SolicitudService) intentarActualizacion(
+	ctx context.Context,
+	id int,
+	cuerpo []byte,
+	entrada models.SolicitudActualizacion,
+) (SolicitudResultado, bool, error) {
 	hist, actualRaw, mstID, err := s.cargarVersionPorID(ctx, id)
 	if err != nil {
-		return SolicitudResultado{}, err
-	}
-	if !hist.RegistroActual {
-		return SolicitudResultado{}, errorSolicitud(http.StatusConflict, msgVersionNoVigente, nil)
+		return SolicitudResultado{}, false, err
 	}
 	estadoID, estadoCodigo, err := s.resolverBorrador(ctx)
 	if err != nil {
-		return SolicitudResultado{}, err
+		return SolicitudResultado{}, false, err
 	}
 	if hist.EstadoId != estadoID {
-		return SolicitudResultado{}, errorSolicitud(http.StatusConflict, msgSolicitudNoBorrador, nil)
+		return SolicitudResultado{}, false, errorSolicitud(http.StatusConflict, msgSolicitudNoBorrador, nil)
 	}
 
 	var campos map[string]json.RawMessage
 	if err := json.Unmarshal(cuerpo, &campos); err != nil {
-		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest,
+		return SolicitudResultado{}, false, errorSolicitud(http.StatusBadRequest,
 			"La petición no es un JSON válido o contiene campos no permitidos", err)
 	}
 	for clave, valor := range campos {
 		actualRaw[clave] = valor
 	}
 	// Campos de solo lectura: se fuerzan desde la ruta o desde el registro.
+	// RegistroActual no se fuerza: conserva el valor almacenado.
 	actualRaw["Id"] = rawInt(hist.Id)
 	actualRaw["MstSolicitudCotizacionId"] = rawObjectId(mstID)
 	actualRaw["EstadoId"] = rawInt(estadoID)
-	actualRaw["RegistroActual"] = json.RawMessage("true")
 	actualRaw["Activo"] = json.RawMessage("true")
 	if hist.UsuarioCreacionId != nil {
 		actualRaw["UsuarioCreacionId"] = rawInt(*hist.UsuarioCreacionId)
@@ -299,10 +327,10 @@ func (s *SolicitudService) Actualizar(ctx context.Context, id int, cuerpo []byte
 	if _, presente := campos["NumeroNecesidad"]; presente {
 		numero, err := normalizarNumeroNecesidad(entrada.NumeroNecesidad)
 		if err != nil {
-			return SolicitudResultado{}, err
+			return SolicitudResultado{}, false, err
 		}
 		if numero == nil {
-			return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest,
+			return SolicitudResultado{}, false, errorSolicitud(http.StatusBadRequest,
 				msgNumeroNecesidadObligatorio, nil)
 		}
 		actualRaw["NumeroNecesidad"] = json.RawMessage(strconv.FormatFloat(*numero, 'f', -1, 64))
@@ -310,29 +338,37 @@ func (s *SolicitudService) Actualizar(ctx context.Context, id int, cuerpo []byte
 
 	fusionadoBytes, err := json.Marshal(actualRaw)
 	if err != nil {
-		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest,
+		return SolicitudResultado{}, false, errorSolicitud(http.StatusBadRequest,
 			"La petición no es un JSON válido o contiene campos no permitidos", err)
 	}
 	var fusionado histSolicitud
 	if err := json.Unmarshal(fusionadoBytes, &fusionado); err != nil {
-		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest,
+		return SolicitudResultado{}, false, errorSolicitud(http.StatusBadRequest,
 			"La petición no es un JSON válido o contiene campos no permitidos", err)
 	}
 	if err := validarActualizacion(entrada, campos, fusionado); err != nil {
-		return SolicitudResultado{}, err
+		return SolicitudResultado{}, false, err
+	}
+
+	releido, _, err := leerVersionRaw(ctx, id)
+	if err != nil {
+		return SolicitudResultado{}, false, err
+	}
+	if fechaModificacion(actualRaw) != fechaModificacion(releido) {
+		return SolicitudResultado{}, true, nil
 	}
 
 	var respuesta respuestaConData
 	ok, status, err := PutCotizaciones(ctx, endpointHistorial(hist.Id), actualRaw, &respuesta)
 	if !ok {
 		if status == http.StatusNotFound {
-			return SolicitudResultado{}, errorSolicitud(http.StatusNotFound, msgVersionNoExiste, err)
+			return SolicitudResultado{}, false, errorSolicitud(http.StatusNotFound, msgVersionNoExiste, err)
 		}
-		return SolicitudResultado{}, errorSolicitud(http.StatusBadGateway, msgActualizarSolicitud, err)
+		return SolicitudResultado{}, false, errorSolicitud(http.StatusBadGateway, msgActualizarSolicitud, err)
 	}
 	histMap, err := mapaDesdeRaw(respuesta.Data)
 	if err != nil {
-		return SolicitudResultado{}, errorSolicitud(http.StatusBadGateway, msgActualizarSolicitud, err)
+		return SolicitudResultado{}, false, errorSolicitud(http.StatusBadGateway, msgActualizarSolicitud, err)
 	}
 	histMap = normalizarSolicitudMap(histMap, mstID)
 
@@ -345,11 +381,12 @@ func (s *SolicitudService) Actualizar(ctx context.Context, id int, cuerpo []byte
 			Estado:      estadoCodigo,
 			Solicitud:   histMap,
 		},
-	}, nil
+	}, false, nil
 }
 
-// Obtener devuelve una versión activa de la solicitud. El {id} de la ruta es
-// hist_mst_solicitud_cotizacion.id; puede ser la vigente o una histórica.
+// Obtener devuelve una versión de la solicitud. El {id} de la ruta es
+// hist_mst_solicitud_cotizacion.id. Incluye MaxDetSolicitudCotizacionId, el mayor
+// DetSolicitudCotizacionId de los ítems de la solicitud raíz, o 0 si no tiene ítems.
 func (s *SolicitudService) Obtener(ctx context.Context, id int) (SolicitudResultado, error) {
 	if id <= 0 {
 		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest, msgIDInvalido, nil)
@@ -366,6 +403,10 @@ func (s *SolicitudService) Obtener(ctx context.Context, id int) (SolicitudResult
 	if hist.EstadoId == estadoID {
 		estado = estadoCodigo
 	}
+	maximo, err := maximoDetSolicitudCotizacionId(ctx, mstID)
+	if err != nil {
+		return SolicitudResultado{}, err
+	}
 	histMap, err := mapaDesdeRawMapa(actualRaw)
 	if err != nil {
 		return SolicitudResultado{}, errorSolicitud(http.StatusBadGateway, msgConsultarSolicitud, err)
@@ -373,12 +414,13 @@ func (s *SolicitudService) Obtener(ctx context.Context, id int) (SolicitudResult
 	histMap = normalizarSolicitudMap(histMap, mstID)
 	return SolicitudResultado{
 		Data: models.SolicitudData{
-			Id:          hist.Id,
-			SolicitudId: mstID,
-			VersionId:   &hist.Id,
-			EstadoId:    hist.EstadoId,
-			Estado:      estado,
-			Solicitud:   histMap,
+			Id:                          hist.Id,
+			SolicitudId:                 mstID,
+			VersionId:                   &hist.Id,
+			EstadoId:                    hist.EstadoId,
+			Estado:                      estado,
+			Solicitud:                   histMap,
+			MaxDetSolicitudCotizacionId: &maximo,
 		},
 	}, nil
 }
@@ -411,10 +453,9 @@ func (s *SolicitudService) resolverBorrador(ctx context.Context) (int, string, e
 	return 0, "", errorSolicitud(http.StatusInternalServerError, msgServicioNoConfigurado, err)
 }
 
-// cargarVersionPorID recupera una versión activa por su Id y valida que su
-// solicitud raíz esté activa. La vigencia (RegistroActual) la decide cada
-// operación: GET puede leer versiones históricas; PUT exige la vigente.
-// Devuelve también el Id de la raíz.
+// cargarVersionPorID recupera una versión por su Id y valida que esté activa y
+// que su solicitud raíz también lo esté. No exige que sea la vigente. Devuelve
+// también el Id de la raíz.
 func (s *SolicitudService) cargarVersionPorID(
 	ctx context.Context,
 	versionID int,
