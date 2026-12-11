@@ -25,6 +25,24 @@ func init() {
 			Filters:          nil,
 			Params:           nil})
 
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DetalleSolicitudController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DetalleSolicitudController"],
+		beego.ControllerComments{
+			Method:           "Put",
+			Router:           `/solicitud/:id/detalle/:detalleId`,
+			AllowHTTPMethods: []string{"put"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DetalleSolicitudController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DetalleSolicitudController"],
+		beego.ControllerComments{
+			Method:           "Delete",
+			Router:           `/solicitud/:id/detalle/:detalleId`,
+			AllowHTTPMethods: []string{"delete"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
 	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudController"],
 		beego.ControllerComments{
 			Method:           "Post",

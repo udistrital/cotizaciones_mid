@@ -32,6 +32,7 @@ const (
 // devuelve el CRUD.
 type relacionDetalle struct {
 	Id        int         `json:"Id"`
+	MaestroId *referencia `json:"MaestroId"`
 	DetalleId *referencia `json:"DetalleId"`
 	Activo    bool        `json:"Activo"`
 }
@@ -194,23 +195,34 @@ func listarRelacionesActivas(ctx context.Context, filtros url.Values) ([]relacio
 	return relaciones, nil
 }
 
-// leerDetalle lee un ítem por su Id. Un ítem que el CRUD no encuentra indica una
+// leerDetalleRaw lee un ítem por su Id y devuelve el objeto completo del CRUD
+// junto con su forma tipada. Un ítem que el CRUD no encuentra indica una
 // relación sin ítem, por eso responde 502.
-func leerDetalle(ctx context.Context, detalleID int) (models.DetalleSolicitud, error) {
+func leerDetalleRaw(ctx context.Context, detalleID int) (map[string]json.RawMessage, models.DetalleSolicitud, error) {
 	var respuesta respuestaConData
 	ok, _, err := GetOneCotizaciones(ctx, fmt.Sprintf("%s/%d", endpointDetalle, detalleID), &respuesta)
 	if !ok {
-		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgConsultarItems, err)
+		return nil, models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgConsultarItems, err)
 	}
 	var item models.DetalleSolicitud
 	if err := json.Unmarshal(respuesta.Data, &item); err != nil {
-		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgConsultarItems, err)
+		return nil, models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgConsultarItems, err)
 	}
 	if item.Id != detalleID {
-		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgConsultarItems,
+		return nil, models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgConsultarItems,
 			fmt.Errorf("el CRUD devolvió el ítem %d al pedir el %d", item.Id, detalleID))
 	}
-	return item, nil
+	var campos map[string]json.RawMessage
+	if err := json.Unmarshal(respuesta.Data, &campos); err != nil {
+		return nil, models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgConsultarItems, err)
+	}
+	return campos, item, nil
+}
+
+// leerDetalle lee un ítem por su Id. Ver leerDetalleRaw.
+func leerDetalle(ctx context.Context, detalleID int) (models.DetalleSolicitud, error) {
+	_, item, err := leerDetalleRaw(ctx, detalleID)
+	return item, err
 }
 
 // itemVersion es una relación activa de la versión junto con el ítem que
@@ -590,4 +602,182 @@ func textoOVacio(valor *string) string {
 		return ""
 	}
 	return *valor
+}
+
+// Mensajes públicos de la edición de ítems.
+const (
+	msgItemOtraVersion = "El ítem tiene una relación activa con otra versión de la solicitud; para registrar un ítem nuevo use POST"
+	msgActualizarItem  = "No fue posible actualizar el ítem de la solicitud de cotización"
+)
+
+// relacionesDelItem devuelve las relaciones activas de un ítem con cualquier
+// versión. Sirve para saber si el ítem pertenece a la versión y si lo usa otra.
+func relacionesDelItem(ctx context.Context, detalleID int) ([]relacionDetalle, error) {
+	filtros := url.Values{
+		"query": {fmt.Sprintf("DetalleId.Id:%d,Activo:true", detalleID)},
+		"limit": {strconv.Itoa(limiteItemsClasificacion)},
+	}
+	return listarRelacionesActivas(ctx, filtros)
+}
+
+// relacionDeVersion devuelve la relación activa del ítem con la versión. El
+// segundo valor es false si no existe.
+func relacionDeVersion(relaciones []relacionDetalle, versionID int) (relacionDetalle, bool) {
+	for _, rel := range relaciones {
+		if rel.Activo && rel.MaestroId != nil && rel.MaestroId.Id == versionID {
+			return rel, true
+		}
+	}
+	return relacionDetalle{}, false
+}
+
+// tieneOtraVersionActiva indica si el ítem tiene una relación activa con una
+// versión distinta de la indicada.
+func tieneOtraVersionActiva(relaciones []relacionDetalle, versionID int) bool {
+	for _, rel := range relaciones {
+		if rel.Activo && rel.MaestroId != nil && rel.MaestroId.Id != versionID {
+			return true
+		}
+	}
+	return false
+}
+
+// Actualizar edita un ítem de la versión en su lugar. No crea ítems ni
+// relaciones y no cambia tipo_registro. Después recalcula la clasificación.
+//
+// Secuencia: valida los identificadores y el cuerpo; exige Borrador; exige que
+// el ítem esté activo y relacionado con la versión, y que no lo use otra versión;
+// envía el objeto completo con los campos editados; recalcula la clasificación.
+//
+// Devuelve 400 si un identificador o el cuerpo no cumplen, 404 si el ítem no
+// está relacionado con la versión o está inactivo, 409 si la versión no está en
+// Borrador o si otra versión activa usa el ítem, y 502 si el CRUD falla.
+func (s *DetalleSolicitudService) Actualizar(ctx context.Context, versionID, detalleID int, cuerpo []byte) (models.DetalleSolicitud, error) {
+	if versionID <= 0 {
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadRequest, msgIDInvalido, nil)
+	}
+	if detalleID <= 0 {
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadRequest, msgDetalleIDInvalido, nil)
+	}
+	entrada, err := s.validarEdicion(ctx, cuerpo)
+	if err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	if _, err := s.resolverVersionEscribible(ctx, versionID); err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	relaciones, err := relacionesDelItem(ctx, detalleID)
+	if err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	if _, ok := relacionDeVersion(relaciones, versionID); !ok {
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusNotFound, msgItemNoExiste, nil)
+	}
+	if tieneOtraVersionActiva(relaciones, versionID) {
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusConflict, msgItemOtraVersion, nil)
+	}
+	campos, leido, err := leerDetalleRaw(ctx, detalleID)
+	if err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	if !leido.Activo {
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusNotFound, msgItemNoExiste, nil)
+	}
+	actualizado, err := actualizarItemCRUD(ctx, detalleID, campos, entrada)
+	if err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	// validarEdicion ya comprobó que el resolvedor de clasificación existe.
+	ids, err := s.clasificacion.Resolver(ctx)
+	if err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	if err := s.recalcularClasificacion(ctx, versionID, ids); err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	return actualizado, nil
+}
+
+// actualizarItemCRUD envía el objeto completo del ítem con los campos editados.
+// Los demás campos conservan el valor leído, incluido tipo_registro, y por eso
+// editar no lo cambia.
+func actualizarItemCRUD(ctx context.Context, detalleID int, campos map[string]json.RawMessage, entrada models.DetalleSolicitudEdicion) (models.DetalleSolicitud, error) {
+	campos["Nombre"] = rawString(*entrada.Nombre)
+	campos["Descripcion"] = rawString(*entrada.Descripcion)
+	campos["TipoBienServicioId"] = rawInt(*entrada.TipoBienServicioId)
+	campos["UnidadMedidaId"] = rawInt(*entrada.UnidadMedidaId)
+	campos["Cantidad"] = entrada.Cantidad
+
+	var respuesta respuestaConData
+	ok, _, err := PutCotizaciones(ctx, fmt.Sprintf("%s/%d", endpointDetalle, detalleID), campos, &respuesta)
+	if !ok {
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgActualizarItem, err)
+	}
+	var item models.DetalleSolicitud
+	if err := json.Unmarshal(respuesta.Data, &item); err != nil {
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgActualizarItem, err)
+	}
+	return item, nil
+}
+
+// Mensaje público del borrado de ítems.
+const msgEliminarItem = "No fue posible eliminar el ítem de la solicitud de cotización"
+
+// Eliminar retira un ítem de la versión en Borrador. Inactiva la relación con la
+// versión y, solo si ninguna otra versión activa usa el ítem, lo inactiva
+// también. Después recalcula la clasificación. Ambas bajas son el borrado lógico
+// del CRUD.
+//
+// Si la baja del ítem o el recálculo falla, lo ya aplicado no se revierte. Un
+// reintento responde 404, porque la relación ya no está activa.
+//
+// Devuelve 400 si un identificador no es positivo, 404 si el ítem no está
+// relacionado con la versión, 409 si la versión no está en Borrador, y 502 si el
+// CRUD falla.
+func (s *DetalleSolicitudService) Eliminar(ctx context.Context, versionID, detalleID int) error {
+	if versionID <= 0 {
+		return errorSolicitud(http.StatusBadRequest, msgIDInvalido, nil)
+	}
+	if detalleID <= 0 {
+		return errorSolicitud(http.StatusBadRequest, msgDetalleIDInvalido, nil)
+	}
+	if s.clasificacion == nil {
+		return errorSolicitud(http.StatusInternalServerError, msgClasificacionNoConfigurada,
+			fmt.Errorf("resolvedor de clasificación no configurado"))
+	}
+	if _, err := s.resolverVersionEscribible(ctx, versionID); err != nil {
+		return err
+	}
+	relaciones, err := relacionesDelItem(ctx, detalleID)
+	if err != nil {
+		return err
+	}
+	relacion, ok := relacionDeVersion(relaciones, versionID)
+	if !ok {
+		return errorSolicitud(http.StatusNotFound, msgItemNoExiste, nil)
+	}
+	if err := borrarLogico(ctx, endpointRelacionDetalle, relacion.Id); err != nil {
+		return err
+	}
+	if !tieneOtraVersionActiva(relaciones, versionID) {
+		if err := borrarLogico(ctx, endpointDetalle, detalleID); err != nil {
+			return err
+		}
+	}
+	ids, err := s.clasificacion.Resolver(ctx)
+	if err != nil {
+		return err
+	}
+	return s.recalcularClasificacion(ctx, versionID, ids)
+}
+
+// borrarLogico inactiva un registro del CRUD con su DELETE. Devuelve 502 si el
+// CRUD falla.
+func borrarLogico(ctx context.Context, endpoint string, id int) error {
+	var respuesta respuestaConData
+	ok, _, err := DeleteCotizaciones(ctx, fmt.Sprintf("%s/%d", endpoint, id), &respuesta)
+	if !ok {
+		return errorSolicitud(http.StatusBadGateway, msgEliminarItem, err)
+	}
+	return nil
 }
