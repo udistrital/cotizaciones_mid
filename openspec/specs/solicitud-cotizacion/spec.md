@@ -162,14 +162,23 @@ validan en el MF, no en el MID. El plan de acción es opcional.
 
 ### Requirement: Registro base en estado Borrador
 
-El sistema SHALL exponer `POST /v1/solicitud` y SHALL crear el maestro, la
-versión vigente y el historial de estado inicial.
+El sistema SHALL exponer `POST /v1/solicitud`. El controlador SHALL leer y
+validar el cuerpo, propagar el `context.Context` al servicio y construir la
+respuesta estándar. El servicio SHALL crear el maestro
+`mst_solicitud_cotizacion`, la versión vigente
+`hist_mst_solicitud_cotizacion` con `EstadoId` del estado `BORRADOR` y
+`RegistroActual=true`, y el registro inicial en
+`hist_mst_solicitud_cotizacion_estado_hist`.
+
+La respuesta SHALL incluir `Data.Id` (versión), `Data.SolicitudId` (maestro),
+`Data.VersionId` (alias de `Data.Id`), `Data.EstadoId`, `Data.Estado` y
+`Data.Solicitud` con el registro persistido.
 
 #### Scenario: Registro exitoso
 
-- **WHEN** llega un `POST /v1/solicitud` con los campos obligatorios
-- **THEN** el MID crea `mst_solicitud_cotizacion`, `hist_mst_solicitud_cotizacion` e
-  `hist_mst_solicitud_cotizacion_estado_hist`
+- **WHEN** llega un `POST /v1/solicitud` con `UsuarioCreacionId`, `Vigencia`,
+  `UnidadEjecutoraId` y `Titulo`
+- **THEN** el MID crea el maestro, la versión vigente y el historial de estado
 - **AND** la versión queda con `EstadoId` de `BORRADOR`, `RegistroActual=true` y
   `Activo=true`
 - **AND** responde `201` con `Data.Id` (versión), `Data.SolicitudId` (raíz) y
@@ -180,10 +189,20 @@ versión vigente y el historial de estado inicial.
 - **WHEN** falta `UsuarioCreacionId`, `Vigencia`, `UnidadEjecutoraId` o `Titulo`
 - **THEN** el MID responde `400` sin escribir en el CRUD
 
-#### Scenario: Número de necesidad
+#### Scenario: Responsable por defecto
 
-- **WHEN** `NumeroNecesidad` llega como `NEC-2026-00412` o `412`
+- **WHEN** no llega `ResponsableTerceroId`
+- **THEN** el MID usa `UsuarioCreacionId` como responsable del estado inicial
+
+#### Scenario: Número de necesidad compuesto
+
+- **WHEN** `NumeroNecesidad` llega como `NEC-2026-00412`
 - **THEN** el MID guarda el consecutivo numérico `412`
+
+#### Scenario: Número de necesidad entero
+
+- **WHEN** `NumeroNecesidad` llega como `412`
+- **THEN** el MID guarda `412`
 
 #### Scenario: Número de necesidad inválido
 
@@ -260,19 +279,19 @@ positivos cuando lleguen.
   `MetodoSeleccionId` o `TipoContratoId` con valor `0` o negativo
 - **THEN** el MID responde `400` sin escribir en el CRUD
 
+`TipoBienServicioId` es la clasificación de la solicitud (#90/#93) y no forma
+parte de los pasos 1 y 2. No se acepta en `POST` ni en `PUT`; si llega,
+responde `400` como campo no permitido.
+
 ### Requirement: Actualización de la solicitud existente
 
-El sistema SHALL exponer `PUT /v1/solicitud/{id}`, donde `{id}` es
-`hist_mst_solicitud_cotizacion.id`, y SHALL actualizar en sitio la versión
-vigente en estado `BORRADOR`, sin crear otro maestro ni otra versión.
+El sistema SHALL exponer `PUT /v1/solicitud/{id}`, donde `{id}` es `hist_mst_solicitud_cotizacion.id`, y SHALL actualizar en sitio la versión en estado `BORRADOR`, sea o no la vigente, sin crear otro maestro ni otra versión. El `PUT` SHALL conservar el valor almacenado de `RegistroActual` y SHALL NOT forzarlo a `true`.
 
 #### Scenario: Actualización del paso 2
 
-- **WHEN** llega un `PUT /v1/solicitud/{id}` con dependencias, fechas, criterio,
-  plan de acción opcional y `UsuarioModificacionId`
+- **WHEN** llega un `PUT /v1/solicitud/{id}` con dependencias, fechas, criterio, plan de acción opcional y `UsuarioModificacionId`
 - **THEN** el MID actualiza la versión identificada por `{id}`
-- **AND** conserva `MstSolicitudCotizacionId`, `UsuarioCreacionId` y
-  `FechaCreacion`
+- **AND** conserva `MstSolicitudCotizacionId`, `UsuarioCreacionId` y `FechaCreacion`
 - **AND** responde `200` con `Data.Id` (versión) y `Data.SolicitudId` (raíz)
 
 #### Scenario: Actualización parcial del paso 1
@@ -293,18 +312,32 @@ vigente en estado `BORRADOR`, sin crear otro maestro ni otra versión.
 
 #### Scenario: Versión no vigente
 
-- **WHEN** la versión existe pero tiene `RegistroActual=false` o `Activo=false`
-- **THEN** el MID responde `409`
+- **WHEN** la versión identificada por `{id}` tiene `RegistroActual=false` y no está en estado `BORRADOR`
+- **THEN** el MID responde `409` sin escribir en el CRUD
+
+#### Scenario: Versión en Borrador que no es la vigente
+
+- **WHEN** la versión está en `BORRADOR`, activa, con `RegistroActual=false` (una modificación propuesta)
+- **THEN** el MID la actualiza en sitio
+- **AND** envía al CRUD `RegistroActual=false`
+- **AND** responde `200`
+
+#### Scenario: Versión inactiva
+
+- **WHEN** la versión identificada por `{id}` tiene `Activo=false`
+- **THEN** el MID responde `404` sin escribir en el CRUD
 
 #### Scenario: Raíz inactiva
 
-- **WHEN** la versión es vigente pero su `mst_solicitud_cotizacion` está inactiva
+- **WHEN** la versión está activa, pero su `mst_solicitud_cotizacion` está inactiva
 - **THEN** el MID responde `404`
 
 ### Requirement: Mezcla del cuerpo de actualización
 
-El `PUT` SHALL conservar los campos omitidos, limpiar los enviados como `null` y
-rechazar los campos desconocidos.
+El `PUT` SHALL aceptar el objeto completo de actualización. Los campos omitidos
+SHALL conservar su valor almacenado. Los campos enviados como `null` SHALL
+limpiar el valor. Los campos de solo lectura SHALL conservarse desde el registro
+almacenado o desde la ruta. Un campo desconocido SHALL responder `400`.
 
 #### Scenario: Campo omitido
 
@@ -321,16 +354,19 @@ rechazar los campos desconocidos.
 - **WHEN** el cuerpo incluye un campo fuera del contrato
 - **THEN** el MID responde `400` sin escribir en el CRUD
 
+#### Scenario: Intento de cambiar el creador
+
+- **WHEN** el cuerpo incluye `UsuarioCreacionId`
+- **THEN** el MID responde `400` porque es un campo de solo lectura
+
 ### Requirement: Recarga de la solicitud
 
-El sistema SHALL exponer `GET /v1/solicitud/{id}`, donde `{id}` es
-`hist_mst_solicitud_cotizacion.id`, y SHALL devolver la versión vigente única.
+El sistema SHALL exponer `GET /v1/solicitud/{id}`, donde `{id}` es `hist_mst_solicitud_cotizacion.id`, y SHALL devolver la versión identificada por `{id}`, sea o no la vigente, siempre que esté activa. La respuesta SHALL incluir `Data.MaxDetSolicitudCotizacionId`: el máximo de `det_solicitud_cotizacion_id` de todos los `hist_det_solicitud_cotizacion` cuyo `mst_solicitud_cotizacion_id` coincide con el del maestro de la versión, sin filtrar por relaciones activas, por estado del ítem ni por versión. Si la solicitud no tiene ítems, el valor es `0`.
 
 #### Scenario: Recarga exitosa
 
-- **WHEN** existe una versión vigente y su maestro está activo
-- **THEN** el MID responde `200` con `Data.Id` (versión), `Data.SolicitudId`
-  (raíz) y `Data.Solicitud`
+- **WHEN** existe una versión activa y su maestro está activo
+- **THEN** el MID responde `200` con `Data.Id` (versión), `Data.SolicitudId` (raíz) y `Data.Solicitud`
 
 #### Scenario: Recarga inexistente
 
@@ -339,22 +375,48 @@ El sistema SHALL exponer `GET /v1/solicitud/{id}`, donde `{id}` es
 
 #### Scenario: Versión no vigente
 
-- **WHEN** la versión existe pero tiene `RegistroActual=false` o `Activo=false`
-- **THEN** el MID responde `409`
+- **WHEN** la versión está activa, pero tiene `RegistroActual=false`
+- **THEN** el MID responde `200` con esa versión
+
+#### Scenario: Versión inactiva
+
+- **WHEN** la versión identificada por `{id}` tiene `Activo=false`
+- **THEN** el MID responde `404`
 
 #### Scenario: Raíz inactiva
 
-- **WHEN** la versión es vigente pero su `mst_solicitud_cotizacion` está inactiva
+- **WHEN** la versión está activa, pero su `mst_solicitud_cotizacion` está inactiva
 - **THEN** el MID responde `404`
+
+#### Scenario: Máximo con ítems activos e inactivos
+
+- **WHEN** la solicitud tiene `hist_det` con `det_solicitud_cotizacion_id` 3, 7 y 5, y algunas de sus relaciones con esta versión están inactivas
+- **THEN** el MID responde `200` con `Data.MaxDetSolicitudCotizacionId` igual a 7
+
+#### Scenario: Máximo incluye ítems de otras versiones
+
+- **WHEN** otra versión de la misma solicitud tiene un `hist_det` con `det_solicitud_cotizacion_id` 9 que no está relacionado con la versión consultada
+- **THEN** el MID responde `200` con `Data.MaxDetSolicitudCotizacionId` igual a 9
+
+#### Scenario: Solicitud sin ítems
+
+- **WHEN** la solicitud no tiene ningún `hist_det`
+- **THEN** el MID responde `200` con `Data.MaxDetSolicitudCotizacionId` igual a 0
+
+#### Scenario: Ítems de otra solicitud no cuentan
+
+- **WHEN** otra solicitud tiene un `hist_det` con `det_solicitud_cotizacion_id` 20
+- **THEN** ese valor no afecta `Data.MaxDetSolicitudCotizacionId` de esta solicitud
 
 ### Requirement: Estado Borrador por catálogo
 
-El sistema SHALL resolver `BORRADOR` por `CodigoAbreviacion` en Parámetros.
+El sistema SHALL resolver el Id de `BORRADOR` consultando Parámetros por
+`CodigoAbreviacion` con el tipo `EST_SOL_COT`. No SHALL depender de un Id fijo.
 
 #### Scenario: Resolución exitosa
 
 - **WHEN** Parámetros devuelve el parámetro `BORRADOR` del tipo `EST_SOL_COT`
-- **THEN** el MID usa ese Id en la versión y el historial de estado
+- **THEN** el MID usa ese Id en la versión y en el historial de estado
 
 #### Scenario: Parámetros no disponible
 
@@ -364,12 +426,12 @@ El sistema SHALL resolver `BORRADOR` por `CodigoAbreviacion` en Parámetros.
 #### Scenario: Token rechazado
 
 - **WHEN** Parámetros responde `401` o `403`
-- **THEN** el MID responde `401` o `403`
+- **THEN** el MID responde `401` o `403` para que el MF renueve el token
 
 #### Scenario: Estado inexistente
 
 - **WHEN** Parámetros no contiene `BORRADOR` en `EST_SOL_COT`
-- **THEN** el MID responde `500`
+- **THEN** el MID responde `500` por configuración incompleta
 
 ### Requirement: Unidad ejecutora desde catálogo
 
@@ -394,9 +456,10 @@ seleccionado. El MID no SHALL exponer ni hardcodear los Ids del catálogo.
 
 ### Requirement: Datos de SICAPITAL no persistidos
 
-El MID SHALL persistir la identificación de la necesidad y los textos técnicos
-con columna. Los datos de SICAPITAL sin columna SHALL reconsultarse en SICAPITAL
-por el MF.
+El MID SHALL persistir la identificación de la necesidad (`NumeroNecesidad`,
+`Vigencia`, `UnidadEjecutoraId`) y los textos técnicos que tienen columna. Los
+datos de SICAPITAL sin columna (CDP, rubros, sede, justificación, responsable y
+acuerdo marco) SHALL reconsultarse en SICAPITAL por el MF.
 
 #### Scenario: Recarga de la solicitud
 
@@ -414,42 +477,46 @@ por el MF.
 
 ### Requirement: Operación parcial
 
-La creación SHALL reportar `206` cuando falle una escritura posterior al
-maestro, conservando los IDs materializados y publicando avisos.
+La creación SHALL reportar `206` cuando alguna de las escrituras posteriores al
+maestro falle, conservando los identificadores ya materializados y publicando
+los avisos en `MetaData.Errors`.
 
 #### Scenario: Falla la versión vigente
 
-- **WHEN** se crea el maestro pero falla la versión
+- **WHEN** se crea el maestro pero falla `hist_mst_solicitud_cotizacion`
 - **THEN** el MID intenta eliminar lógicamente el maestro
 - **AND** responde `502` si la compensación funciona; si falla, `206` con
   `Data.Id = 0`, `Data.SolicitudId` (raíz) y `Data.VersionId = null`
 
 #### Scenario: Falla el historial de estado
 
-- **WHEN** se crean el maestro y la versión pero falla el historial de estado
-- **THEN** el MID responde `206` con `Data.Id` (versión) y `Data.SolicitudId`
-  (raíz)
+- **WHEN** se crean el maestro y la versión pero falla
+  `hist_mst_solicitud_cotizacion_estado_hist`
+- **THEN** el MID responde `206` con `Data.Id` (versión) y
+  `Data.SolicitudId` (raíz)
 - **AND** publica el aviso en `MetaData.Errors`
 
 ### Requirement: Validación de fechas
 
-El sistema SHALL validar el formato `YYYY-MM-DD` y que el cierre sea posterior a
-la apertura.
+El sistema SHALL validar que `FechaApertura` y `FechaCierre` tengan formato
+`YYYY-MM-DD` y que el cierre sea posterior a la apertura cuando ambos estén
+presentes.
 
 #### Scenario: Fecha inválida
 
 - **WHEN** una fecha no tiene formato `YYYY-MM-DD`
-- **THEN** el MID responde `400`
+- **THEN** el MID responde `400` sin escribir en el CRUD
 
 #### Scenario: Cierre anterior a la apertura
 
 - **WHEN** `FechaCierre` es anterior o igual a `FechaApertura`
-- **THEN** el MID responde `400`
+- **THEN** el MID responde `400` sin escribir en el CRUD
 
 ### Requirement: Contrato de respuesta y errores
 
-El sistema SHALL responder con el envelope `Success`, `Status` string,
-`Message`, `Data` y `MetaData` opcional.
+El sistema SHALL responder con el envelope estándar `Success`, `Status` string,
+`Message`, `Data` y `MetaData` opcional. Los errores SHALL usar los códigos
+`400`, `401`, `403`, `404`, `409`, `500`, `502` y `206`.
 
 #### Scenario: Error de validación
 
@@ -463,12 +530,32 @@ El sistema SHALL responder con el envelope `Success`, `Status` string,
 
 ### Requirement: Sin PATCH
 
-El sistema SHALL actualizar solicitudes únicamente con `PUT`.
+El sistema SHALL actualizar solicitudes únicamente con `PUT`. No SHALL exponer
+ni aceptar `PATCH`.
 
 #### Scenario: Actualización
 
 - **WHEN** el MF actualiza una solicitud
 - **THEN** usa `PUT /v1/solicitud/{id}`
+
+### Requirement: Control de concurrencia en escrituras de la versión
+
+El sistema SHALL comparar `FechaModificacion` de la versión antes de escribirla en el CRUD, en toda escritura de `hist_mst_solicitud_cotizacion`, incluida la de la clasificación. Si la fecha cambió desde la lectura inicial, SHALL releer la versión y repetir la escritura una vez.
+
+#### Scenario: Sin cambio concurrente
+
+- **WHEN** `FechaModificacion` no cambió entre la lectura y la escritura
+- **THEN** el MID escribe la versión sin releerla
+
+#### Scenario: Cambio concurrente resuelto en el reintento
+
+- **WHEN** `FechaModificacion` cambió y en la nueva lectura no vuelve a cambiar
+- **THEN** el MID escribe la versión con los datos de la nueva lectura
+
+#### Scenario: Cambio concurrente repetido
+
+- **WHEN** `FechaModificacion` vuelve a cambiar durante el reintento
+- **THEN** el MID responde `409` sin escribir la versión
 
 ## Fuera de alcance
 
