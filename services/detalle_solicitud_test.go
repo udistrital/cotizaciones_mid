@@ -15,7 +15,7 @@ func servicioItemsPrueba() *DetalleSolicitudService {
 		SolicitudConfig{TipoParametroEstadoSolicitud: "EST_SOL_COT", CodigoEstadoBorrador: "BORRADOR"},
 		&resolvedorFalso{id: estadoBorradorPrueba},
 	)
-	return NewDetalleSolicitudService(solicitud, nil)
+	return NewDetalleSolicitudService(solicitud, nil, valorManualPrueba)
 }
 
 // comprobarStatus verifica que err sea un SolicitudError con el status dado.

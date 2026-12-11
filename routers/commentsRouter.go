@@ -7,6 +7,24 @@ import (
 
 func init() {
 
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DetalleSolicitudController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DetalleSolicitudController"],
+		beego.ControllerComments{
+			Method:           "Post",
+			Router:           `/solicitud/:id/detalle`,
+			AllowHTTPMethods: []string{"post"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DetalleSolicitudController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DetalleSolicitudController"],
+		beego.ControllerComments{
+			Method:           "GetAll",
+			Router:           `/solicitud/:id/detalle`,
+			AllowHTTPMethods: []string{"get"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
 	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudController"],
 		beego.ControllerComments{
 			Method:           "Post",

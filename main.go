@@ -36,18 +36,26 @@ func main() {
 
 	// Un valor de registro no positivo impide el arranque: un tipo_registro
 	// inválido no debe llegar a la base.
-	if _, _, err := config.ValoresRegistro(); err != nil {
+	registroManual, _, err := config.ValoresRegistro()
+	if err != nil {
 		log.Fatalf("config: %v", err)
 	}
 
-	controllers.ConfigurarSolicitudService(services.NewSolicitudService(
+	parametros := services.NewParametroResolver()
+	solicitud := services.NewSolicitudService(
 		services.SolicitudConfig{
 			TipoParametroEstadoSolicitud: textoEnvODefecto(
 				"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
 			CodigoEstadoBorrador: textoEnvODefecto(
 				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR"),
 		},
-		services.NewParametroResolver(),
+		parametros,
+	)
+	controllers.ConfigurarSolicitudService(solicitud)
+	controllers.ConfigurarDetalleSolicitudService(services.NewDetalleSolicitudService(
+		solicitud,
+		services.NewResolvedorClasificacion(parametros),
+		registroManual,
 	))
 
 	if beego.BConfig.RunMode == "dev" {

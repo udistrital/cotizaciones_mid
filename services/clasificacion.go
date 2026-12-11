@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 )
@@ -176,30 +175,15 @@ func (s *DetalleSolicitudService) recalcularClasificacion(ctx context.Context, v
 }
 
 // tiposItemsActivos devuelve el tipo de cada ítem activo relacionado con la
-// versión. Lee la relación activa y luego el ítem; un ítem inactivo se omite.
+// versión. Usa itemsActivos, que omite los ítems inactivos.
 func (s *DetalleSolicitudService) tiposItemsActivos(ctx context.Context, versionID int) ([]int, error) {
-	filtros := url.Values{
-		"query": {fmt.Sprintf("MaestroId.Id:%d,Activo:true", versionID)},
-		"limit": {strconv.Itoa(limiteItemsClasificacion)},
-	}
-	relaciones, err := listarRelacionesActivas(ctx, filtros)
+	items, err := s.itemsActivos(ctx, versionID)
 	if err != nil {
 		return nil, err
 	}
-	tipos := make([]int, 0, len(relaciones))
-	for _, rel := range relaciones {
-		if rel.DetalleId == nil || rel.DetalleId.Id <= 0 {
-			return nil, errorSolicitud(http.StatusBadGateway, msgConsultarItems,
-				fmt.Errorf("la relación %d no tiene DetalleId", rel.Id))
-		}
-		item, err := leerDetalle(ctx, rel.DetalleId.Id)
-		if err != nil {
-			return nil, err
-		}
-		if !item.Activo {
-			continue
-		}
-		tipos = append(tipos, item.TipoBienServicioId)
+	tipos := make([]int, 0, len(items))
+	for _, activo := range items {
+		tipos = append(tipos, activo.item.TipoBienServicioId)
 	}
 	return tipos, nil
 }

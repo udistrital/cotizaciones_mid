@@ -134,7 +134,12 @@ El sistema SHALL inactivar la relación entre la versión `{id}` y el ítem `{de
 
 ### Requirement: Validación del cuerpo de un ítem
 
-El sistema SHALL validar el cuerpo de `POST` y `PUT` antes de consultar el CRUD. Un campo desconocido SHALL responder `400`.
+El sistema SHALL validar el cuerpo de `POST` y `PUT` antes de consultar el CRUD. Un campo desconocido SHALL responder `400`. `Nombre` y `Descripcion` son obligatorios: ausentes, nulos, vacíos o con solo espacios SHALL responder `400`, porque el CRUD los rechaza como columnas NOT NULL no vacías.
+
+#### Scenario: Nombre o Descripcion ausente o vacío
+
+- **WHEN** el cuerpo de `POST` o `PUT` no incluye `Nombre` o `Descripcion`, o lo envía vacío o solo con espacios
+- **THEN** el MID responde `400` sin consultar el CRUD
 
 #### Scenario: Tipo de bien o servicio fuera de los valores de un ítem
 

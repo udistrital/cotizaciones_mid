@@ -1,11 +1,17 @@
 package services
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/udistrital/cotizaciones_mid/models"
 )
 
 // Endpoints del CRUD de ítems de la solicitud.
@@ -18,6 +24,7 @@ const (
 const (
 	msgDetalleIDInvalido = "El identificador del ítem debe ser un entero positivo"
 	msgItemNoExiste      = "El ítem no existe en la versión de la solicitud de cotización"
+	msgItemDuplicado     = "La versión tiene dos ítems activos con el mismo identificador"
 	msgConsultarItems    = "No fue posible consultar los ítems de la solicitud de cotización"
 )
 
@@ -43,11 +50,18 @@ type versionDetalle struct {
 type DetalleSolicitudService struct {
 	solicitud     *SolicitudService
 	clasificacion *ResolvedorClasificacion
+	// tipoRegistroManual es el tipo_registro de los ítems creados a mano.
+	tipoRegistroManual int
 }
 
-// NewDetalleSolicitudService crea el servicio de ítems.
-func NewDetalleSolicitudService(solicitud *SolicitudService, clasificacion *ResolvedorClasificacion) *DetalleSolicitudService {
-	return &DetalleSolicitudService{solicitud: solicitud, clasificacion: clasificacion}
+// NewDetalleSolicitudService crea el servicio de ítems. tipoRegistroManual es
+// el valor de tipo_registro que recibe cada ítem creado a mano.
+func NewDetalleSolicitudService(solicitud *SolicitudService, clasificacion *ResolvedorClasificacion, tipoRegistroManual int) *DetalleSolicitudService {
+	return &DetalleSolicitudService{
+		solicitud:          solicitud,
+		clasificacion:      clasificacion,
+		tipoRegistroManual: tipoRegistroManual,
+	}
 }
 
 // resolverVersion carga la versión y valida que esté activa y que su maestro
@@ -153,13 +167,6 @@ func leerVersionRaw(ctx context.Context, versionID int) (map[string]json.RawMess
 	return campos, hist, nil
 }
 
-// detalleItem es la parte de un ítem que usa la clasificación.
-type detalleItem struct {
-	Id                 int  `json:"Id"`
-	TipoBienServicioId int  `json:"TipoBienServicioId"`
-	Activo             bool `json:"Activo"`
-}
-
 // listarRelacionesActivas devuelve las relaciones que cumplen el filtro. Si el
 // CRUD indica más registros de los que devuelve, responde 502 para no clasificar
 // con datos incompletos.
@@ -189,19 +196,398 @@ func listarRelacionesActivas(ctx context.Context, filtros url.Values) ([]relacio
 
 // leerDetalle lee un ítem por su Id. Un ítem que el CRUD no encuentra indica una
 // relación sin ítem, por eso responde 502.
-func leerDetalle(ctx context.Context, detalleID int) (detalleItem, error) {
+func leerDetalle(ctx context.Context, detalleID int) (models.DetalleSolicitud, error) {
 	var respuesta respuestaConData
 	ok, _, err := GetOneCotizaciones(ctx, fmt.Sprintf("%s/%d", endpointDetalle, detalleID), &respuesta)
 	if !ok {
-		return detalleItem{}, errorSolicitud(http.StatusBadGateway, msgConsultarItems, err)
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgConsultarItems, err)
 	}
-	var item detalleItem
+	var item models.DetalleSolicitud
 	if err := json.Unmarshal(respuesta.Data, &item); err != nil {
-		return detalleItem{}, errorSolicitud(http.StatusBadGateway, msgConsultarItems, err)
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgConsultarItems, err)
 	}
 	if item.Id != detalleID {
-		return detalleItem{}, errorSolicitud(http.StatusBadGateway, msgConsultarItems,
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgConsultarItems,
 			fmt.Errorf("el CRUD devolvió el ítem %d al pedir el %d", item.Id, detalleID))
 	}
 	return item, nil
+}
+
+// itemVersion es una relación activa de la versión junto con el ítem que
+// relaciona. La relación se necesita para inactivarla al reemplazar el ítem.
+type itemVersion struct {
+	relacion relacionDetalle
+	item     models.DetalleSolicitud
+}
+
+// itemsActivos devuelve los ítems activos relacionados con la versión, cada uno
+// con su relación. Recorre las relaciones activas, lee cada ítem y omite los
+// inactivos. Devuelve 502 si el CRUD falla o si una relación no tiene ítem.
+func (s *DetalleSolicitudService) itemsActivos(ctx context.Context, versionID int) ([]itemVersion, error) {
+	filtros := url.Values{
+		"query": {fmt.Sprintf("MaestroId.Id:%d,Activo:true", versionID)},
+		"limit": {strconv.Itoa(limiteItemsClasificacion)},
+	}
+	relaciones, err := listarRelacionesActivas(ctx, filtros)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]itemVersion, 0, len(relaciones))
+	for _, rel := range relaciones {
+		if !rel.Activo {
+			continue
+		}
+		if rel.DetalleId == nil || rel.DetalleId.Id <= 0 {
+			return nil, errorSolicitud(http.StatusBadGateway, msgConsultarItems,
+				fmt.Errorf("la relación %d no tiene DetalleId", rel.Id))
+		}
+		item, err := leerDetalle(ctx, rel.DetalleId.Id)
+		if err != nil {
+			return nil, err
+		}
+		if !item.Activo {
+			continue
+		}
+		items = append(items, itemVersion{relacion: rel, item: item})
+	}
+	return items, nil
+}
+
+// Listar devuelve los ítems activos de la versión, sea o no la vigente y sin
+// exigir Borrador. Devuelve una lista vacía, no nil, si la versión no tiene
+// ítems.
+//
+// Devuelve 400 si versionID no es positivo, 404 si la versión o su maestro no
+// existen o están inactivos, 409 si dos ítems activos comparten
+// DetSolicitudCotizacionId, y 502 si el CRUD falla.
+func (s *DetalleSolicitudService) Listar(ctx context.Context, versionID int) ([]models.DetalleSolicitud, error) {
+	if _, err := s.resolverVersion(ctx, versionID); err != nil {
+		return nil, err
+	}
+	activos, err := s.itemsActivos(ctx, versionID)
+	if err != nil {
+		return nil, err
+	}
+	if err := verificarItemsUnicos(activos); err != nil {
+		return nil, err
+	}
+	items := make([]models.DetalleSolicitud, 0, len(activos))
+	for _, activo := range activos {
+		items = append(items, activo.item)
+	}
+	return items, nil
+}
+
+// verificarItemsUnicos devuelve 409 si dos ítems activos de la versión tienen el
+// mismo DetSolicitudCotizacionId. La versión no debe tener dos ítems con el mismo
+// identificador de negocio.
+func verificarItemsUnicos(activos []itemVersion) error {
+	vistos := make(map[int]int, len(activos))
+	for _, activo := range activos {
+		id := activo.item.DetSolicitudCotizacionId
+		if otro, existe := vistos[id]; existe {
+			return errorSolicitud(http.StatusConflict, msgItemDuplicado,
+				fmt.Errorf("los ítems %d y %d tienen el DetSolicitudCotizacionId %d",
+					otro, activo.item.Id, id))
+		}
+		vistos[id] = activo.item.Id
+	}
+	return nil
+}
+
+// Mensajes públicos de la validación de ítems. No revelan host, puerto ni URL.
+const (
+	msgCuerpoItemInvalido     = "La petición no es un JSON válido o contiene campos no permitidos"
+	msgNombreObligatorio      = "Nombre es obligatorio"
+	msgDescripcionObligatoria = "Descripcion es obligatoria"
+	msgDetSolicitudInvalido   = "DetSolicitudCotizacionId debe ser un entero positivo"
+	msgTipoItemInvalido       = "TipoBienServicioId debe ser el Id del tipo de bien o del tipo de servicio"
+	msgCantidadInvalida       = "Cantidad debe ser mayor que cero, con hasta 12 dígitos enteros y 2 decimales"
+	msgUnidadMedidaInvalida   = "UnidadMedidaId debe ser una unidad de medida activa"
+	msgConsultarUnidad        = "No fue posible consultar la unidad de medida en Parámetros"
+)
+
+// patronCantidad acepta solo números decimales en notación normal, sin signo,
+// sin notación exponencial y sin comillas.
+var patronCantidad = regexp.MustCompile(`^\d+(\.\d+)?$`)
+
+// Límites de Cantidad: dígitos enteros y decimales que acepta el CRUD.
+const (
+	maxDigitosEnterosCantidad = 12
+	maxDecimalesCantidad      = 2
+)
+
+// parametroUnidad es la parte de una unidad de medida de Parámetros que
+// usa la validación.
+type parametroUnidad struct {
+	Id     int  `json:"Id"`
+	Activo bool `json:"Activo"`
+}
+
+// decodificarItem lee el cuerpo JSON de un ítem en destino. Rechaza campos
+// desconocidos y más de un objeto. Devuelve 400 si el cuerpo no cumple.
+func decodificarItem(cuerpo []byte, destino any) error {
+	dec := json.NewDecoder(bytes.NewReader(cuerpo))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(destino); err != nil {
+		return errorSolicitud(http.StatusBadRequest, msgCuerpoItemInvalido, err)
+	}
+	if err := asegurarFinJSON(dec); err != nil {
+		return errorSolicitud(http.StatusBadRequest, msgCuerpoItemInvalido, err)
+	}
+	return nil
+}
+
+// validarRegistro valida el cuerpo de POST de un ítem y devuelve sus campos.
+// DetSolicitudCotizacionId es obligatorio; el resto se valida con
+// validarCamposItem.
+//
+// No escribe en el CRUD. Devuelve 400 si un campo no cumple, y 502 si
+// Parámetros no responde al validar la unidad de medida.
+func (s *DetalleSolicitudService) validarRegistro(ctx context.Context, cuerpo []byte) (models.DetalleSolicitudRegistro, error) {
+	var entrada models.DetalleSolicitudRegistro
+	if err := decodificarItem(cuerpo, &entrada); err != nil {
+		return models.DetalleSolicitudRegistro{}, err
+	}
+	if entrada.DetSolicitudCotizacionId == nil || *entrada.DetSolicitudCotizacionId <= 0 {
+		return models.DetalleSolicitudRegistro{}, errorSolicitud(http.StatusBadRequest, msgDetSolicitudInvalido, nil)
+	}
+	if err := s.validarCamposItem(ctx, entrada.CamposDetalleSolicitud); err != nil {
+		return models.DetalleSolicitudRegistro{}, err
+	}
+	return entrada, nil
+}
+
+// validarEdicion valida el cuerpo de PUT de un ítem y devuelve sus campos.
+// El cuerpo no admite DetSolicitudCotizacionId: el ítem se identifica por la ruta.
+//
+// No escribe en el CRUD. Devuelve 400 si un campo no cumple, y 502 si
+// Parámetros no responde al validar la unidad de medida.
+func (s *DetalleSolicitudService) validarEdicion(ctx context.Context, cuerpo []byte) (models.DetalleSolicitudEdicion, error) {
+	var entrada models.DetalleSolicitudEdicion
+	if err := decodificarItem(cuerpo, &entrada); err != nil {
+		return models.DetalleSolicitudEdicion{}, err
+	}
+	if err := s.validarCamposItem(ctx, entrada.CamposDetalleSolicitud); err != nil {
+		return models.DetalleSolicitudEdicion{}, err
+	}
+	return entrada, nil
+}
+
+// validarCamposItem aplica las reglas de los campos comunes de un ítem. Las
+// comprobaciones locales van primero, así que una cantidad o un identificador
+// inválidos no consultan Parámetros.
+//
+// El tipo debe ser el Id de bien o el de servicio: el de mixta solo existe
+// para la clasificación de la versión y no para un ítem.
+func (s *DetalleSolicitudService) validarCamposItem(ctx context.Context, campos models.CamposDetalleSolicitud) error {
+	if campos.Nombre == nil || strings.TrimSpace(*campos.Nombre) == "" {
+		return errorSolicitud(http.StatusBadRequest, msgNombreObligatorio, nil)
+	}
+	if campos.Descripcion == nil || strings.TrimSpace(*campos.Descripcion) == "" {
+		return errorSolicitud(http.StatusBadRequest, msgDescripcionObligatoria, nil)
+	}
+	if campos.TipoBienServicioId == nil || *campos.TipoBienServicioId <= 0 {
+		return errorSolicitud(http.StatusBadRequest, msgTipoItemInvalido, nil)
+	}
+	if campos.UnidadMedidaId == nil || *campos.UnidadMedidaId <= 0 {
+		return errorSolicitud(http.StatusBadRequest, msgUnidadMedidaInvalida, nil)
+	}
+	if err := validarCantidad(campos.Cantidad); err != nil {
+		return err
+	}
+	if s.clasificacion == nil {
+		return errorSolicitud(http.StatusInternalServerError, msgClasificacionNoConfigurada,
+			fmt.Errorf("resolvedor de clasificación no configurado"))
+	}
+	ids, err := s.clasificacion.Resolver(ctx)
+	if err != nil {
+		return err
+	}
+	if *campos.TipoBienServicioId != ids.Bien && *campos.TipoBienServicioId != ids.Servicio {
+		return errorSolicitud(http.StatusBadRequest, msgTipoItemInvalido, nil)
+	}
+	return verificarUnidadMedida(ctx, *campos.UnidadMedidaId)
+}
+
+// validarCantidad exige un número mayor que cero, con hasta 12 dígitos enteros
+// y 2 decimales. Recibe el JSON crudo para rechazar cadenas y notación
+// exponencial, que cambiarían el valor que llega al CRUD.
+func validarCantidad(cantidad json.RawMessage) error {
+	texto := string(cantidad)
+	if !patronCantidad.MatchString(texto) {
+		return errorSolicitud(http.StatusBadRequest, msgCantidadInvalida, nil)
+	}
+	partes := strings.SplitN(texto, ".", 2)
+	if len(strings.TrimLeft(partes[0], "0")) > maxDigitosEnterosCantidad {
+		return errorSolicitud(http.StatusBadRequest, msgCantidadInvalida, nil)
+	}
+	if len(partes) == 2 && len(partes[1]) > maxDecimalesCantidad {
+		return errorSolicitud(http.StatusBadRequest, msgCantidadInvalida, nil)
+	}
+	valor, err := strconv.ParseFloat(texto, 64)
+	if err != nil || valor <= 0 {
+		return errorSolicitud(http.StatusBadRequest, msgCantidadInvalida, err)
+	}
+	return nil
+}
+
+// verificarUnidadMedida comprueba en Parámetros que la unidad exista y esté
+// activa. Devuelve 400 si no existe o está inactiva, y 502 si Parámetros falla.
+func verificarUnidadMedida(ctx context.Context, unidadID int) error {
+	var respuesta respuestaConData
+	ok, status, err := GetOneParametros(ctx, fmt.Sprintf("parametro/%d", unidadID), &respuesta)
+	if !ok {
+		if status == http.StatusNotFound {
+			return errorSolicitud(http.StatusBadRequest, msgUnidadMedidaInvalida, err)
+		}
+		return errorSolicitud(http.StatusBadGateway, msgConsultarUnidad, err)
+	}
+	if len(respuesta.Data) == 0 || string(respuesta.Data) == "null" {
+		return errorSolicitud(http.StatusBadRequest, msgUnidadMedidaInvalida, nil)
+	}
+	var unidad parametroUnidad
+	if err := json.Unmarshal(respuesta.Data, &unidad); err != nil {
+		return errorSolicitud(http.StatusBadGateway, msgConsultarUnidad, err)
+	}
+	if unidad.Id != unidadID {
+		return errorSolicitud(http.StatusBadGateway, msgConsultarUnidad,
+			fmt.Errorf("Parámetros devolvió la unidad %d al pedir la %d", unidad.Id, unidadID))
+	}
+	if !unidad.Activo {
+		return errorSolicitud(http.StatusBadRequest, msgUnidadMedidaInvalida, nil)
+	}
+	return nil
+}
+
+// Mensajes públicos del registro de ítems.
+const (
+	msgCrearItem      = "No fue posible registrar el ítem de la solicitud de cotización"
+	msgRelacionarItem = "No fue posible relacionar el ítem con la versión de la solicitud de cotización"
+	msgReemplazarItem = "No fue posible reemplazar el ítem anterior de la versión de la solicitud de cotización"
+)
+
+// Crear registra un ítem nuevo en la versión en Borrador y lo relaciona con ella.
+// Si ya hay un ítem activo con el mismo DetSolicitudCotizacionId, se inactiva
+// solo su relación con la versión; el ítem anterior no se modifica.
+//
+// Secuencia: valida el identificador y el cuerpo; exige Borrador; inactiva la
+// relación anterior; crea el ítem con tipo_registro manual; crea su relación y
+// recalcula la clasificación. Las escrituras no se revierten si una falla: un
+// reintento con el mismo DetSolicitudCotizacionId deja una sola relación activa.
+//
+// Devuelve 400 si el identificador o el cuerpo no cumplen, 409 si la versión no
+// está en Borrador o si la versión ya tiene ítems duplicados, y 502 si el CRUD
+// falla en una escritura o en el recálculo.
+func (s *DetalleSolicitudService) Crear(ctx context.Context, versionID int, cuerpo []byte) (models.DetalleSolicitud, error) {
+	if versionID <= 0 {
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadRequest, msgIDInvalido, nil)
+	}
+	entrada, err := s.validarRegistro(ctx, cuerpo)
+	if err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	version, err := s.resolverVersionEscribible(ctx, versionID)
+	if err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	activos, err := s.itemsActivos(ctx, versionID)
+	if err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	if err := verificarItemsUnicos(activos); err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	if err := s.inactivarRelacionAnterior(ctx, activos, *entrada.DetSolicitudCotizacionId); err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	item, err := s.crearItem(ctx, version.mstID, entrada)
+	if err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	if err := crearRelacionItem(ctx, versionID, item.Id); err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	// validarRegistro ya comprobó que el resolvedor de clasificación existe.
+	ids, err := s.clasificacion.Resolver(ctx)
+	if err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	if err := s.recalcularClasificacion(ctx, versionID, ids); err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	return item, nil
+}
+
+// inactivarRelacionAnterior inactiva con el borrado lógico del CRUD la relación
+// activa de un ítem con el mismo DetSolicitudCotizacionId. Recibe los ítems
+// activos ya verificados, así que hay como máximo una coincidencia.
+func (s *DetalleSolicitudService) inactivarRelacionAnterior(ctx context.Context, activos []itemVersion, detSolicitudID int) error {
+	for _, activo := range activos {
+		if activo.item.DetSolicitudCotizacionId != detSolicitudID {
+			continue
+		}
+		var respuesta respuestaConData
+		ok, _, err := DeleteCotizaciones(ctx,
+			fmt.Sprintf("%s/%d", endpointRelacionDetalle, activo.relacion.Id), &respuesta)
+		if !ok {
+			return errorSolicitud(http.StatusBadGateway, msgReemplazarItem, err)
+		}
+		return nil
+	}
+	return nil
+}
+
+// crearItem crea el ítem en el CRUD con registro_actual=true y el tipo_registro
+// manual. tipo_registro se envía como texto porque así lo declara el CRUD.
+func (s *DetalleSolicitudService) crearItem(ctx context.Context, mstID int, entrada models.DetalleSolicitudRegistro) (models.DetalleSolicitud, error) {
+	// tipo_registro se envía como texto porque el CRUD declara TipoRegistro como
+	// string. Un cambio de tipo en el CRUD exige ajustar este envío.
+	cuerpo := map[string]any{
+		"DetSolicitudCotizacionId": *entrada.DetSolicitudCotizacionId,
+		// mst_solicitud_cotizacion_id es NOT NULL en hist_det y el CRUD lo recibe como objeto {"Id"}.
+		"MstSolicitudCotizacionId": map[string]any{"Id": mstID},
+		"Nombre":                   *entrada.Nombre,
+		"Descripcion":              *entrada.Descripcion,
+		"TipoBienServicioId":       *entrada.TipoBienServicioId,
+		"UnidadMedidaId":           *entrada.UnidadMedidaId,
+		"Cantidad":                 entrada.Cantidad,
+		"RegistroActual":           true,
+		"TipoRegistro":             strconv.Itoa(s.tipoRegistroManual),
+		"Activo":                   true,
+	}
+	var respuesta respuestaConData
+	ok, _, err := PostCotizaciones(ctx, endpointDetalle, cuerpo, &respuesta)
+	if !ok {
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgCrearItem, err)
+	}
+	var item models.DetalleSolicitud
+	if err := json.Unmarshal(respuesta.Data, &item); err != nil || item.Id <= 0 {
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgCrearItem,
+			fmt.Errorf("el CRUD no devolvió el ítem creado: %v", err))
+	}
+	return item, nil
+}
+
+// crearRelacionItem crea la relación activa entre la versión y el ítem. El CRUD
+// asigna Activo y FechaCreacion al crear la relación.
+func crearRelacionItem(ctx context.Context, versionID, itemID int) error {
+	cuerpo := map[string]any{
+		"MaestroId": map[string]any{"Id": versionID},
+		"DetalleId": map[string]any{"Id": itemID},
+	}
+	var respuesta respuestaConData
+	ok, _, err := PostCotizaciones(ctx, endpointRelacionDetalle, cuerpo, &respuesta)
+	if !ok {
+		return errorSolicitud(http.StatusBadGateway, msgRelacionarItem, err)
+	}
+	return nil
+}
+
+// textoOVacio devuelve el texto apuntado o cadena vacía si el puntero es nil.
+func textoOVacio(valor *string) string {
+	if valor == nil {
+		return ""
+	}
+	return *valor
 }
