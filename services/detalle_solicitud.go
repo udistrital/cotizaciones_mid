@@ -51,17 +51,14 @@ type versionDetalle struct {
 type DetalleSolicitudService struct {
 	solicitud     *SolicitudService
 	clasificacion *ResolvedorClasificacion
-	// tipoRegistroManual es el tipo_registro de los ítems creados a mano.
-	tipoRegistroManual int
 }
 
-// NewDetalleSolicitudService crea el servicio de ítems. tipoRegistroManual es
+// NewDetalleSolicitudService crea el servicio de ítems.
 // el valor de tipo_registro que recibe cada ítem creado a mano.
-func NewDetalleSolicitudService(solicitud *SolicitudService, clasificacion *ResolvedorClasificacion, tipoRegistroManual int) *DetalleSolicitudService {
+func NewDetalleSolicitudService(solicitud *SolicitudService, clasificacion *ResolvedorClasificacion) *DetalleSolicitudService {
 	return &DetalleSolicitudService{
-		solicitud:          solicitud,
-		clasificacion:      clasificacion,
-		tipoRegistroManual: tipoRegistroManual,
+		solicitud:     solicitud,
+		clasificacion: clasificacion,
 	}
 }
 
@@ -565,7 +562,7 @@ func (s *DetalleSolicitudService) crearItem(ctx context.Context, mstID int, entr
 		"UnidadMedidaId":           *entrada.UnidadMedidaId,
 		"Cantidad":                 entrada.Cantidad,
 		"RegistroActual":           true,
-		"TipoRegistro":             strconv.Itoa(s.tipoRegistroManual),
+		"TipoRegistro":             models.TipoRegistroManual,
 		"Activo":                   true,
 	}
 	var respuesta respuestaConData

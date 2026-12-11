@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// valorManualPrueba es el tipo_registro de registro manual que usan las pruebas
-// de registro.
-const valorManualPrueba = 1
-
 // prepararRegistro arma el CRUD de una versión 5 con el estado indicado, con un
 // ítem nuevo (Id 201) que el CRUD crea sin errores. La lista de relaciones
 // responde primero sin ítems y, después de crear, con el ítem nuevo.
@@ -60,8 +56,8 @@ func TestCrearRegistraItemConRelacionYRecalculaClasificacion(t *testing.T) {
 	if cuerpoItem["RegistroActual"] != true || cuerpoItem["Activo"] != true {
 		t.Fatalf("el ítem nuevo no quedó activo y vigente: %v", cuerpoItem)
 	}
-	if cuerpoItem["TipoRegistro"] != "1" {
-		t.Fatalf("TipoRegistro = %v, se esperaba el texto \"1\" (la columna es texto)", cuerpoItem["TipoRegistro"])
+	if cuerpoItem["TipoRegistro"] != "REGISTRO_MANUAL" {
+		t.Fatalf("TipoRegistro = %v, se esperaba el texto \"REGISTRO_MANUAL\"", cuerpoItem["TipoRegistro"])
 	}
 	// El CRUD exige mst_solicitud_cotizacion_id (NOT NULL) en hist_det, como objeto {"Id"}: el maestro de la versión.
 	if mst, _ := cuerpoItem["MstSolicitudCotizacionId"].(map[string]any); mst["Id"] != float64(10) {
@@ -159,14 +155,14 @@ func TestCrearCuerpoInvalidoNoEscribe(t *testing.T) {
 	}
 }
 
-func TestCrearTipoRegistroUsaElValorDeRegistroManual(t *testing.T) {
+func TestCrearTipoRegistroEsREGISTRO_MANUAL(t *testing.T) {
 	crud, _ := prepararRegistro(t, estadoBorradorPrueba)
-	servicio := servicioItemsConRegistro(3)
+	servicio := servicioItemsCodigos()
 
 	if _, err := servicio.Crear(context.Background(), 5, registroValidoJSON(nil)); err != nil {
 		t.Fatalf("Crear devolvió error: %v", err)
 	}
-	if tipo := crud.Cuerpo("POST /v1/hist_det_solicitud_cotizacion")["TipoRegistro"]; tipo != "3" {
-		t.Fatalf("TipoRegistro = %v, se esperaba \"3\", el valor de RegistroManual", tipo)
+	if tipo := crud.Cuerpo("POST /v1/hist_det_solicitud_cotizacion")["TipoRegistro"]; tipo != "REGISTRO_MANUAL" {
+		t.Fatalf("TipoRegistro = %v, se esperaba \"REGISTRO_MANUAL\"", tipo)
 	}
 }

@@ -33,13 +33,9 @@ func (r *resolvedorCodigosItems) ResolverPorCodigo(_ context.Context, _, codigo 
 
 // servicioItemsCodigos crea el servicio de ítems con BORRADOR y la clasificación
 // resueltos por código.
+// servicioItemsCodigos crea el servicio de ítems con BORRADOR y la clasificación
+// resueltos por código.
 func servicioItemsCodigos() *DetalleSolicitudService {
-	return servicioItemsConRegistro(valorManualPrueba)
-}
-
-// servicioItemsConRegistro crea el servicio de ítems con el tipo_registro manual
-// indicado.
-func servicioItemsConRegistro(registroManual int) *DetalleSolicitudService {
 	resolvedor := &resolvedorCodigosItems{ids: map[string]int{
 		"BORRADOR":         estadoBorradorPrueba,
 		"BIEN":             idBienPrueba,
@@ -50,7 +46,7 @@ func servicioItemsConRegistro(registroManual int) *DetalleSolicitudService {
 		SolicitudConfig{TipoParametroEstadoSolicitud: "EST_SOL_COT", CodigoEstadoBorrador: "BORRADOR"},
 		resolvedor,
 	)
-	return NewDetalleSolicitudService(solicitud, NewResolvedorClasificacion(resolvedor), registroManual)
+	return NewDetalleSolicitudService(solicitud, NewResolvedorClasificacion(resolvedor))
 }
 
 // apuntarParametrosPrueba levanta el simulado como ParametrosHost, para las
