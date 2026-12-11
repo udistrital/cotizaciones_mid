@@ -1,0 +1,91 @@
+# Tasks
+
+Cada grupo sigue el mismo orden: escribir primero las pruebas del comportamiento del grupo, confirmar que fallan por la razón esperada, implementar lo mínimo para que pasen, y ejecutar la suite completa. Las pruebas de intercambio HTTP usan un CRUD simulado con `httptest`, según `specs/`. Verificar cada grupo antes de avanzar.
+
+## 1. Catálogo de clasificación por código
+
+- [ ] 1.1 Escribir pruebas de resolución por código dentro de `TIP_NEC_COT`, con el mismo patrón de `BORRADOR`: `BIEN`, `SERVICIO` y `BIENES_SERVICIOS` devuelven su Id; un código inexistente responde `500` sin escribir en el CRUD; Parámetros no disponible responde `502` sin escribir. Verificar: fallan antes de implementar.
+- [ ] 1.2 Implementar la resolución de los tres códigos con `ParametroResolver.ResolverPorCodigo`, sin Ids fijos en el código. Verificar: las pruebas de 1.1 pasan y `go test ./services/...` pasa.
+
+## 2. Valor provisional de `tipo_registro`
+
+- [ ] 2.1 Escribir pruebas de configuración: sin variables, `RegistroManual` es 1 y `RegistroCargueMasivo` es 2; una variable con valor cero o negativo impide el arranque. Verificar: fallan antes de implementar.
+- [ ] 2.2 Implementar la carga de los dos valores provisionales: variables en `.env.example` marcadas como `PROVISIONAL`, claves en `conf/app.conf` con `${VAR}`, valores por defecto en código y validación de arranque. Verificar: las pruebas de 2.1 pasan y `go test ./config/...` pasa.
+
+## 3. Resolución de la versión y del ítem en el servicio de ítems
+
+- [ ] 3.1 Escribir pruebas con CRUD simulado: `{id}` inexistente responde `404`; una versión inactiva responde `404`; un maestro inactivo responde `404`; una versión activa con `RegistroActual=false` se acepta para lectura; una versión activa con `RegistroActual=false` en Borrador se acepta para escritura; una versión activa fuera de Borrador responde `409` en escritura; un `{detalleId}` sin relación activa desde `{id}` responde `404`; un identificador no positivo responde `400`; un CRUD que no responde responde `502`. Verificar: fallan antes de implementar.
+- [ ] 3.2 Implementar `resolverVersion` y `buscarRelActivo` en `services/detalle_solicitud.go`. Reutilizar `resolverBorrador` y `verificarMaestroActivo` de #92 sin modificarlos, y no llamar a `cargarVersionPorID`. Verificar: las pruebas de 3.1 pasan y `go test ./services/...` pasa.
+
+## 4. Cancelación de llamadas al CRUD
+
+- [ ] 4.1 Escribir pruebas con CRUD simulado: si el cliente cancela la petición mientras la llamada está en curso, el MID no escribe después de la cancelación y no responde al cliente cancelado. Verificar: fallan antes de implementar.
+- [ ] 4.2 Implementar la propagación del contexto de la petición a todas las llamadas de los services nuevos. Verificar: las pruebas de 4.1 pasan.
+
+## 5. Clasificación de la versión
+
+- [ ] 5.1 Escribir pruebas de la regla de clasificación: sin ítems, NULL; solo bien, Id de `BIEN`; solo servicio, Id de `SERVICIO`; mezcla, Id de `BIENES_SERVICIOS`. Verificar: fallan antes de implementar.
+- [ ] 5.2 Implementar la regla como función pura sobre la lista de ítems activos, con los Ids resueltos en 1.2. Documentarla según la skill `inline-documentation`. Verificar: las pruebas de 5.1 pasan.
+- [ ] 5.3 Escribir pruebas del recálculo con CRUD simulado: lee los ítems activos, lee la versión, escribe `TipoBienServicioId` con el objeto completo; un fallo del `PUT` responde `502`; un cambio de `FechaModificacion` entre lectura y escritura repite la lectura una vez y, si vuelve a cambiar, responde `409` sin escribir. Verificar: fallan antes de implementar.
+- [ ] 5.4 Implementar `services/clasificacion.go` con el recálculo y el control de concurrencia de `design.md`, decisión 5. Documentarlo. Verificar: las pruebas de 5.3 pasan.
+
+## 6. Validación del cuerpo de los ítems
+
+- [ ] 6.1 Escribir pruebas de validación del `POST` y del `PUT`: `TipoBienServicioId` distinto del Id de `BIEN` o de `SERVICIO` responde `400` sin consultar el CRUD; `Cantidad` cero, negativa o con más de 12 dígitos enteros o 2 decimales responde `400`; `UnidadMedidaId` inexistente en Parámetros responde `400`; `DetSolicitudCotizacionId` ausente o no positivo responde `400` en el `POST`; un campo desconocido responde `400`. Verificar: fallan antes de implementar.
+- [ ] 6.2 Implementar `models/detalle_solicitud.go` y la validación en `services/detalle_solicitud.go`. Documentarlos. Verificar: las pruebas de 6.1 pasan.
+
+## 7. Consulta de ítems (GET)
+
+- [ ] 7.1 Escribir pruebas de la consulta con CRUD simulado: una versión con dos ítems activos responde `200` con los dos; sin ítems responde lista vacía; un ítem con relación inactiva no aparece; una versión activa no vigente y no Borrador responde `200`; dos relaciones activas con el mismo identificador responden `409`; una versión inexistente responde `404`. Verificar: fallan antes de implementar.
+- [ ] 7.2 Implementar `Listar`, `DetalleSolicitudController.GetAll` con `@router /solicitud/:id/detalle [get]`, y el registro en `routers/router.go` con `NSInclude`. Documentar con anotaciones Swagger los códigos 200, 400, 404, 409 y 502. Verificar: las pruebas de 7.1 pasan y `go vet ./...` pasa.
+
+## 8. Registro de un ítem (POST)
+
+- [ ] 8.1 Escribir pruebas del `POST` con CRUD simulado: el registro crea el ítem con `registro_actual=true`, `tipo_registro` igual al valor provisional de `RegistroManual`, y la relación con la versión; un identificador ya activo en la versión inactiva solo la relación anterior y no modifica el ítem anterior; el mismo identificador en otra solicitud se acepta; una versión fuera de Borrador responde `409` sin escribir; un fallo al crear la relación responde `502`; después de la escritura se recalcula la clasificación. Verificar: fallan antes de implementar.
+- [ ] 8.2 Implementar `Crear` y `DetalleSolicitudController.Post` con `@router /solicitud/:id/detalle [post]`, con la secuencia de la decisión 8 de `design.md`. Documentar y anotar los códigos Swagger. Verificar: las pruebas de 8.1 pasan.
+
+## 9. Edición de un ítem (PUT)
+
+- [ ] 9.1 Escribir pruebas del `PUT` con CRUD simulado: actualiza el ítem en su lugar, sin crear ítems ni relaciones; no cambia `tipo_registro`; un ítem con relación activa con otra versión responde `409` sin escribir; sin relación con la versión responde `404`; una versión fuera de Borrador responde `409`; la clasificación se recalcula. Verificar: fallan antes de implementar.
+- [ ] 9.2 Implementar `Actualizar` y `DetalleSolicitudController.Put` con `@router /solicitud/:id/detalle/:detalleId [put]`. Documentar y anotar los códigos Swagger. Verificar: las pruebas de 9.1 pasan.
+
+## 10. Eliminación de un ítem (DELETE)
+
+- [ ] 10.1 Escribir pruebas del `DELETE` con CRUD simulado: inactiva la relación; inactiva el ítem solo si ninguna otra versión activa lo usa; un ítem compartido queda activo; un `DELETE` sin relación activa responde `404` sin escribir; una versión fuera de Borrador responde `409`; la clasificación se recalcula. Verificar: fallan antes de implementar.
+- [ ] 10.2 Implementar `Eliminar` y `DetalleSolicitudController.Delete` con `@router /solicitud/:id/detalle/:detalleId [delete]`. Documentar y anotar los códigos Swagger. Verificar: las pruebas de 10.1 pasan.
+
+## 11. Reintentos tras resultado desconocido
+
+- [ ] 11.1 Escribir pruebas con CRUD simulado que no responde en la escritura: un `POST` que falló después de crear el ítem y se repite con el mismo identificador deja una sola relación activa; un `DELETE` repetido responde `404`. Verificar: fallan antes de implementar.
+- [ ] 11.2 Implementar lo que haga falta para que las pruebas de 11.1 pasan, sin reintentos automáticos dentro del MID. Verificar: las pruebas pasan.
+
+## 12. Integración y verificación final
+
+- [ ] 12.1 Ejecutar `go build ./...`, `go vet ./...` y `go test ./... -count=1` en `cotizaciones_mid`. Verificar: todo pasa, y cualquier fallo ajeno se informa por nombre.
+- [ ] 12.2 Verificación en vivo contra el CRUD local, en el puerto que confirme el usuario (`.env.example` del HEAD define 8082; el usuario indicó 8085). Con datos propios: crear un ítem, editarlo sin crear historial, reemplazarlo con el mismo `DetSolicitudCotizacionId`, eliminarlo, cambiar la clasificación entre bien, servicio y mixta, probar `404` con un `hist_mst` inexistente y escribir sobre una modificación en Borrador. Verificar: los resultados se registran en `agora_documentacion:docs/integracion-mid/commentarios/verificacion/` con fecha nueva.
+- [ ] 12.3 Restaurar los registros modificados durante la verificación y anotar cada restauración, según la regla de datos de `ENTRYPOINT.md`. Verificar: el conteo de filas de las tablas tocadas coincide con la línea base registrada antes de la prueba.
+
+## 13. Corrección de #92 (condicionada; no iniciar sin verificación con encargados)
+
+Esta etapa cambia código que pertenece a otro desarrollador. No se inicia hasta que los encargados de #92 confirmen el comportamiento de `specs/solicitud-cotizacion/spec.md` (requisitos MODIFIED y ADDED).
+
+- [ ] 13.1 Confirmar con los encargados de #92 el comportamiento de versiones no vigentes, de `RegistroActual` y del control de concurrencia. Verificación: confirmación registrada en `design.md`, decisión 9, con fecha y responsable. Si el comportamiento cambia, revisar la spec antes de continuar.
+- [ ] 13.2 Escribir pruebas de los escenarios MODIFIED y ADDED de `solicitud-cotizacion` para `GET`, `PUT` y control de concurrencia. Verificar: fallan antes de implementar.
+- [ ] 13.3 Implementar la corrección en `cargarVersionPorID` y `Actualizar`, y el control de concurrencia de `design.md`, decisión 5. Actualizar las pruebas de #92 que fijaban el comportamiento anterior, y anotar cada una en el mensaje del commit. Verificar: las pruebas de 13.2 pasan, `go test ./services/... ./controllers/...` pasa y la verificación de 12.2 se repite para `GET` y `PUT` de la versión.
+
+## 14. Migración de `tipo_registro` a valores reales (último grupo, después de la validación final)
+
+- [ ] 14.1 Confirmar con el usuario los valores reales de `tipo_registro` para registro manual y cargue masivo, y la forma en que se guardan (código de Parámetros o valor derivado). Verificar: decisión 1 de `design.md` actualizada con esos datos.
+- [ ] 14.2 Escribir pruebas de resolución de los dos valores con el mismo patrón de `BORRADOR`: cada código devuelve su valor; un código inexistente responde `500` sin escribir; Parámetros no disponible responde `502` sin escribir; el POST usa el valor resuelto. Verificar: fallan antes de implementar.
+- [ ] 14.3 Implementar la resolución de los dos valores, reemplazando el provisional en el POST. Quitar las claves provisionales de `conf/app.conf` y `.env.example`, y agregar el delta REMOVED de la spec de valor provisional de registro. Verificar: las pruebas de 14.2 pasan, `go test ./... -count=1` pasa, y la verificación en vivo de 12.2 se repite solo para el registro de un ítem nuevo.
+
+## Workflow follow-up
+
+- Confirmar con el usuario dos veces, en mensajes separados, cada operación de Git (rama, commit, PR). Kiro no ejecuta esas operaciones sin esas dos confirmaciones (`git-safety.md`).
+- Actualizar `agora_documentacion:docs/integracion-mid/README.md` con el estado de #93 y el enlace a este change.
+- Antes de archivar, confirmar que el grupo 13 está completo o que la spec de `solicitud-cotizacion` se mantiene como comportamiento pendiente con los encargados de #92.
+- Archivar el change cuando la revisión del proyecto esté completa.
+
+## Trabajo futuro (fuera de este change)
+
+- Límite de tiempo por llamada al CRUD, con su valor, alcance y efecto sobre escrituras con resultado desconocido. Ver `design.md`, "Trabajo futuro".
