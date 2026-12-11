@@ -92,6 +92,14 @@ func (f *crudFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(f.statusHist)
 		_, _ = io.WriteString(w, f.cuerpoHist)
+	case r.Method == http.MethodGet && r.URL.Path == "/v1/hist_det_solicitud_cotizacion":
+		// Sin ítems: el cálculo del máximo recibe una lista vacía, como el CRUD real.
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"Success":true,"Status":"200","Data":[{}],"Total":0}`)
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/hist_mst_solicitud_cotizacion/"):
+		// Lectura por Id: devuelve el primer objeto de cuerpoHist en forma de objeto.
+		w.WriteHeader(f.statusHist)
+		_, _ = io.WriteString(w, objetoDesdeLista(f.cuerpoHist))
 	case r.Method == http.MethodPost && r.URL.Path == "/v1/mst_solicitud_cotizacion":
 		f.llamadasPostMaestro++
 		_ = json.NewDecoder(r.Body).Decode(&f.postMaestro)
@@ -217,6 +225,18 @@ func versionJSONConOrdenador(histID, estadoID int, ordenador string) string {
 }
 
 // versionJSONConFlags permite probar versiones históricas o inactivas.
+// objetoDesdeLista toma el primer objeto de una respuesta de lista del CRUD y lo
+// devuelve como respuesta de lectura por Id. Sin objetos responde 404.
+func objetoDesdeLista(lista string) string {
+	var respuesta struct {
+		Data []json.RawMessage `json:"Data"`
+	}
+	if err := json.Unmarshal([]byte(lista), &respuesta); err != nil || len(respuesta.Data) == 0 {
+		return `{"Success":false,"Status":"404","Data":null}`
+	}
+	return fmt.Sprintf(`{"Success":true,"Status":"200","Data":%s}`, respuesta.Data[0])
+}
+
 func versionJSONConFlags(histID, estadoID int, registroActual, activo bool) string {
 	return fmt.Sprintf(`{"Success":true,"Status":"200","Message":"Request successful","Data":[{
 		"Id":%d,
@@ -775,7 +795,7 @@ func TestActualizarSolicitudVersionNoExiste(t *testing.T) {
 	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
 }
 
-func TestActualizarSolicitudVersionNoVigente(t *testing.T) {
+func TestActualizarSolicitudVersionNoVigenteBorrador(t *testing.T) {
 	crud := &crudFalso{
 		statusMaestro: http.StatusOK,
 		cuerpoMaestro: maestroActivo(),
@@ -784,8 +804,12 @@ func TestActualizarSolicitudVersionNoVigente(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpoPaso2())
-	esperarErrorSolicitud(t, err, http.StatusConflict, msgVersionNoVigente)
+	if _, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpoPaso2()); err != nil {
+		t.Fatalf("una versión en Borrador no vigente debe actualizarse: %v", err)
+	}
+	if registro, ok := crud.putHist["RegistroActual"].(bool); !ok || registro {
+		t.Fatalf("RegistroActual enviado = %v, se esperaba false conservado", crud.putHist["RegistroActual"])
+	}
 }
 
 func TestActualizarSolicitudNoAceptaRaiz(t *testing.T) {
@@ -1016,7 +1040,7 @@ func TestObtenerSolicitudVersionNoExiste(t *testing.T) {
 	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
 }
 
-func TestObtenerSolicitudVersionNoVigente(t *testing.T) {
+func TestObtenerSolicitudVersionInactiva(t *testing.T) {
 	crud := &crudFalso{
 		statusMaestro: http.StatusOK,
 		cuerpoMaestro: maestroActivo(),
@@ -1026,7 +1050,25 @@ func TestObtenerSolicitudVersionNoVigente(t *testing.T) {
 	nuevoCRUDFalso(t, crud)
 
 	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
-	esperarErrorSolicitud(t, err, http.StatusConflict, msgVersionNoVigente)
+	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
+}
+
+func TestObtenerSolicitudVersionNoVigenteSeLee(t *testing.T) {
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: maestroActivo(),
+		statusHist:    http.StatusOK,
+		cuerpoHist:    versionJSONConFlags(20, estadoBorradorPrueba, false, true),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	if err != nil {
+		t.Fatalf("una versión activa no vigente debe leerse: %v", err)
+	}
+	if resultado.Data.Id != 20 {
+		t.Fatalf("Data.Id = %d, se esperaba 20", resultado.Data.Id)
+	}
 }
 
 func TestObtenerSolicitudNoAceptaRaiz(t *testing.T) {

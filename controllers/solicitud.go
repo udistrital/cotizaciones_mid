@@ -85,7 +85,7 @@ func (c *SolicitudController) Post() {
 // @Failure 401 Parámetros rechazó el token
 // @Failure 403 sin permiso para consultar Parámetros
 // @Failure 404 la versión de la solicitud no existe
-// @Failure 409 la versión no está en Borrador o no es la vigente
+// @Failure 409 la versión no está en Borrador o cambió durante la actualización
 // @Failure 500 configuración incompleta
 // @Failure 502 cotizaciones_crud no disponible
 // @router /solicitud/:id [put]
@@ -116,14 +116,13 @@ func (c *SolicitudController) Put() {
 
 // GetOne devuelve la versión vigente de la solicitud.
 // @Title Get One
-// @Description Consulta una versión vigente de una solicitud de cotización
+// @Description Consulta una versión activa de una solicitud de cotización, sea o no la vigente. Data.MaxDetSolicitudCotizacionId es el mayor DetSolicitudCotizacionId de sus ítems, o 0 si no tiene
 // @Param id path int true "Id de la versión de la solicitud de cotización"
 // @Success 200 {object} models.SolicitudData
 // @Failure 400 identificador inválido
 // @Failure 401 Parámetros rechazó el token
 // @Failure 403 sin permiso para consultar Parámetros
 // @Failure 404 la versión de la solicitud no existe
-// @Failure 409 la versión no es la vigente
 // @Failure 500 configuración incompleta
 // @Failure 502 cotizaciones_crud no disponible
 // @router /solicitud/:id [get]
