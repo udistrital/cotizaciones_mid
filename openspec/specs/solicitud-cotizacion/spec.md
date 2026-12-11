@@ -24,7 +24,7 @@ El `{id}` de `PUT` y `GET` es `hist_mst_solicitud_cotizacion.id` (la versión).
 | Registro base | Crea `mst_solicitud_cotizacion`, la versión vigente y el estado `BORRADOR`. |
 | Actualización del paso 2 | Actualiza la misma versión vigente con dependencias, fechas, criterio y plan opcional. |
 | Corrección del paso 1 | Permite editar la necesidad, vigencia, unidad y textos sobre la misma versión. |
-| Recarga | Devuelve la versión vigente para hidratar el formulario. |
+| Recarga | Devuelve la versión activa identificada por `{id}` para hidratar el formulario. |
 | Estado Borrador | Se resuelve por `EST_SOL_COT` + `BORRADOR` en Parámetros. |
 | Unidad ejecutora | Catálogo `UND_EJEC_COT` con `RECTORIA` e `IDEXUD`; el MF envía el Id. |
 | Datos de SICAPITAL | CDP, rubros, sede, justificación, responsable y acuerdo se reconsultan en vivo. |

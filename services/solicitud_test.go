@@ -812,6 +812,19 @@ func TestActualizarSolicitudVersionNoVigenteBorrador(t *testing.T) {
 	}
 }
 
+func TestActualizarSolicitudInactiva(t *testing.T) {
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: maestroActivo(),
+		statusHist:    http.StatusOK,
+		cuerpoHist:    versionJSONConFlags(20, estadoBorradorPrueba, true, false),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, cuerpoPaso2())
+	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
+}
+
 func TestActualizarSolicitudNoAceptaRaiz(t *testing.T) {
 	crud := &crudFalso{
 		statusMaestro: http.StatusOK,

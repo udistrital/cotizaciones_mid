@@ -178,8 +178,13 @@ SHALL actualizar en sitio la misma fila de
 
 #### Scenario: Versión no vigente
 
-- **WHEN** la versión existe pero tiene `RegistroActual=false` o `Activo=false`
-- **THEN** el MID responde `409`
+- **WHEN** la versión existe, está activa pero tiene `RegistroActual=false`
+- **THEN** el MID responde `409` sin escribir en el CRUD
+
+#### Scenario: Versión inactiva
+
+- **WHEN** la versión existe pero tiene `Activo=false`
+- **THEN** el MID responde `404`
 
 #### Scenario: Raíz inactiva
 
@@ -217,13 +222,13 @@ almacenado o desde la ruta. Un campo desconocido SHALL responder `400`.
 
 El sistema SHALL exponer `GET /v1/solicitud/{id}`, donde `{id}` es
 `hist_mst_solicitud_cotizacion.id`. El servicio SHALL consultar la versión
-vigente y su maestro activo y devolver `Data.Id` (versión), `Data.SolicitudId`
-(raíz), `Data.VersionId` (alias), `Data.EstadoId`, `Data.Estado` y
-`Data.Solicitud`.
+activa identificada por `{id}`, sea vigente o histórica, y su maestro activo, y
+devolver `Data.Id` (versión), `Data.SolicitudId` (raíz), `Data.VersionId`
+(alias), `Data.EstadoId`, `Data.Estado` y `Data.Solicitud`.
 
 #### Scenario: Recarga exitosa
 
-- **WHEN** existe una versión vigente y su maestro está activo
+- **WHEN** existe una versión activa y su maestro está activo
 - **THEN** el MID responde `200` con `Data.Id` (versión) y `Data.SolicitudId`
   (raíz)
 
@@ -234,8 +239,13 @@ vigente y su maestro activo y devolver `Data.Id` (versión), `Data.SolicitudId`
 
 #### Scenario: Versión no vigente
 
-- **WHEN** la versión existe pero tiene `RegistroActual=false` o `Activo=false`
-- **THEN** el MID responde `409`
+- **WHEN** la versión existe, está activa pero tiene `RegistroActual=false`
+- **THEN** el MID responde `200` con los datos de esa versión histórica
+
+#### Scenario: Versión inactiva
+
+- **WHEN** la versión existe pero tiene `Activo=false`
+- **THEN** el MID responde `404`
 
 #### Scenario: Raíz inactiva
 

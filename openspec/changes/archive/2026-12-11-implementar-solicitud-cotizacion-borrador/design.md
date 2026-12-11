@@ -29,8 +29,8 @@ recarga el formulario o abre el detalle.
   `BORRADOR`.
 - `PUT /v1/solicitud/{id}` actualiza la versión vigente, donde `{id}` es
   `hist_mst_solicitud_cotizacion.id`.
-- `GET /v1/solicitud/{id}` devuelve la versión vigente, donde `{id}` es
-  `hist_mst_solicitud_cotizacion.id`.
+- `GET /v1/solicitud/{id}` devuelve la versión activa identificada por `{id}`,
+  donde `{id}` es `hist_mst_solicitud_cotizacion.id`.
 - Resolver `BORRADOR` por `EST_SOL_COT` + `BORRADOR` en Parámetros.
 - Conservar el usuario creador y la fecha de creación en la actualización.
 - Distinguir éxito, error y operación parcial.
@@ -54,6 +54,14 @@ El `PUT` actualiza la fila vigente de `hist_mst_solicitud_cotizacion` en lugar
 de crear una nueva versión. La solicitud no se duplica (`mst` estable) y el
 paso 2 sigue siendo parte del mismo borrador. El versionado con `anterior_id`
 queda reservado para modificaciones posteriores a la publicación.
+
+### Versiones históricas e inactivas
+
+`GET` devuelve cualquier versión activa identificada por `{id}`, sea vigente o
+histórica. El `PUT` solo modifica la versión vigente en `BORRADOR`: una versión
+histórica activa responde `409` y una inactiva (`Activo=false`) responde `404`,
+igual que un registro inexistente. El versionado con `AnteriorId` sigue fuera de
+este alcance.
 
 ### Identificador de ruta y O3
 

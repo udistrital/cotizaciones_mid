@@ -114,7 +114,7 @@ func (c *SolicitudController) Put() {
 		"Solicitud de cotización actualizada")
 }
 
-// GetOne devuelve la versión vigente de la solicitud.
+// GetOne devuelve una versión activa de la solicitud.
 // @Title Get One
 // @Description Consulta una versión activa de una solicitud de cotización, sea o no la vigente. Data.MaxDetSolicitudCotizacionId es el mayor DetSolicitudCotizacionId de sus ítems, o 0 si no tiene
 // @Param id path int true "Id de la versión de la solicitud de cotización"
