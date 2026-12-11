@@ -65,25 +65,31 @@ Cada grupo sigue el mismo orden: escribir primero las pruebas del comportamiento
 - [x] 12.2 Verificación en vivo contra el CRUD local, en el puerto que confirme el usuario (`.env.example` del HEAD define 8082; el usuario indicó 8085). Con datos propios: crear un ítem, editarlo sin crear historial, reemplazarlo con el mismo `DetSolicitudCotizacionId`, eliminarlo, cambiar la clasificación entre bien, servicio y mixta, probar `404` con un `hist_mst` inexistente y escribir sobre una modificación en Borrador. Verificar: los resultados se registran en `agora_documentacion:docs/integracion-mid/commentarios/verificacion/` con fecha nueva. (Verificado en vivo el 11 de diciembre contra el CRUD en `localhost:8085`: registro, edición sin historial, reemplazo, eliminación, consulta, clasificación bien/servicio/mixta/NULL, 404 con versión inexistente y escritura sobre una modificación en Borrador. Registro en `commentarios/verificacion/verificacion_11-12-2026.md`.)
 - [x] 12.3 Restaurar los registros modificados durante la verificación y anotar cada restauración, según la regla de datos de `ENTRYPOINT.md`. Verificar: el conteo de filas de las tablas tocadas coincide con la línea base registrada antes de la prueba. (Verificado: los registros de la verificación se borraron por id y los conteos de las cinco tablas volvieron a 0, igual que la línea base. Anotado en `verificacion_11-12-2026.md`.)
 
-## 13. Corrección de #92 (condicionada; no iniciar sin verificación con encargados)
+## 13. Máximo de identificadores de ítem en la recarga de la solicitud
+
+- [ ] 13.1 Escribir pruebas con CRUD simulado de `GET /v1/solicitud/{id}`: `Data.MaxDetSolicitudCotizacionId` es el mayor `det_solicitud_cotizacion_id` de la solicitud, incluidos los ítems con relación inactiva y los de otras versiones; sin ítems vale `0`; los ítems de otra solicitud no cuentan; un CRUD que no responde a la consulta de identificadores responde `502`. Verificar: fallan antes de implementar.
+- [ ] 13.2 Implementar el cálculo en la recarga: lectura de los `hist_det` por `mst_solicitud_cotizacion_id` del maestro de la versión y máximo de `det_solicitud_cotizacion_id`. Incluir el valor en `Data`. Documentar con `inline-documentation` y anotar la respuesta en Swagger. Verificar: las pruebas de 13.1 pasan, y `go vet ./...` y `go test ./... -count=1` pasan. Visto bueno de los encargados de #92 registrado en la decisión 10 de `design.md`.
+- [ ] 13.3 Verificación en vivo contra el CRUD local (`localhost:8085`): una solicitud de prueba con ítems registrados, uno de ellos eliminado; `GET /v1/solicitud/{hist_mst_id}` devuelve el máximo esperado. Verificación: resultados en `agora_documentacion:docs/integracion-mid/commentarios/verificacion/` con fecha nueva; registros restaurados y conteos contra la línea base.
+
+## 14. Corrección de #92 (condicionada; no iniciar sin verificación con encargados)
 
 Esta etapa cambia código que pertenece a otro desarrollador. No se inicia hasta que los encargados de #92 confirmen el comportamiento de `specs/solicitud-cotizacion/spec.md` (requisitos MODIFIED y ADDED).
 
-- [ ] 13.1 Confirmar con los encargados de #92 el comportamiento de versiones no vigentes, de `RegistroActual` y del control de concurrencia. Verificación: confirmación registrada en `design.md`, decisión 9, con fecha y responsable. Si el comportamiento cambia, revisar la spec antes de continuar.
-- [ ] 13.2 Escribir pruebas de los escenarios MODIFIED y ADDED de `solicitud-cotizacion` para `GET`, `PUT` y control de concurrencia. Verificar: fallan antes de implementar.
-- [ ] 13.3 Implementar la corrección en `cargarVersionPorID` y `Actualizar`, y el control de concurrencia de `design.md`, decisión 5. Actualizar las pruebas de #92 que fijaban el comportamiento anterior, y anotar cada una en el mensaje del commit. Verificar: las pruebas de 13.2 pasan, `go test ./services/... ./controllers/...` pasa y la verificación de 12.2 se repite para `GET` y `PUT` de la versión.
+- [x] 14.1 Confirmar con los encargados de #92 el comportamiento de versiones no vigentes, de `RegistroActual` y del control de concurrencia. Verificación: visto bueno registrado el 11 de diciembre de 2026 en `design.md`, decisión 9, con responsable RANDRESS23. Si el comportamiento cambia, revisar la spec antes de continuar.
+- [ ] 14.2 Escribir pruebas de los escenarios MODIFIED y ADDED de `solicitud-cotizacion` para `GET`, `PUT` y control de concurrencia. Verificar: fallan antes de implementar.
+- [ ] 14.3 Implementar la corrección en `cargarVersionPorID` y `Actualizar`, y el control de concurrencia de `design.md`, decisión 5. Actualizar las pruebas de #92 que fijaban el comportamiento anterior, y anotar cada una en el mensaje del commit. Verificar: las pruebas de 14.2 pasan, `go test ./services/... ./controllers/...` pasa y la verificación de 12.2 se repite para `GET` y `PUT` de la versión.
 
-## 14. Migración de `tipo_registro` a valores reales (último grupo, después de la validación final)
+## 15. `tipo_registro` como valor libre (último grupo, después de la validación final)
 
-- [ ] 14.1 Confirmar con el usuario los valores reales de `tipo_registro` para registro manual y cargue masivo, y la forma en que se guardan (código de Parámetros o valor derivado). Verificar: decisión 1 de `design.md` actualizada con esos datos.
-- [ ] 14.2 Escribir pruebas de resolución de los dos valores con el mismo patrón de `BORRADOR`: cada código devuelve su valor; un código inexistente responde `500` sin escribir; Parámetros no disponible responde `502` sin escribir; el POST usa el valor resuelto. Verificar: fallan antes de implementar.
-- [ ] 14.3 Implementar la resolución de los dos valores, reemplazando el provisional en el POST. Quitar las claves provisionales de `conf/app.conf` y `.env.example`, y agregar el delta REMOVED de la spec de valor provisional de registro. Verificar: las pruebas de 14.2 pasan, `go test ./... -count=1` pasa, y la verificación en vivo de 12.2 se repite solo para el registro de un ítem nuevo.
+- [x] 15.1 Confirmar con el usuario los valores reales de `tipo_registro` para registro manual y cargue masivo, y la forma en que se guardan (código de Parámetros o valor derivado). Verificar: decisión 1 de `design.md` actualizada con esos datos. (Verificado el 11 de diciembre: el usuario confirmó los códigos `REGISTRO_MANUAL` y `CARGUE_MASIVO`, guardados directo como texto; decisión 1 de `design.md` actualizada.)
+- [ ] 15.2 Escribir pruebas: el POST envía `TipoRegistro` con el valor `REGISTRO_MANUAL` sin consultar Parámetros, y el arranque no exige claves de `tipo_registro`. Verificar: fallan antes de implementar.
+- [ ] 15.3 Implementar `REGISTRO_MANUAL` como constante en el POST. Quitar `RegistroManual`, `RegistroCargueMasivo` de `conf/app.conf`, las variables de `.env.example` y la validación de arranque de esos valores. Verificar: las pruebas de 15.2 pasan, `go test ./... -count=1` pasa, y la verificación en vivo de 12.2 se repite solo para el registro de un ítem nuevo.
 
 ## Workflow follow-up
 
 - Confirmar con el usuario dos veces, en mensajes separados, cada operación de Git (rama, commit, PR). Kiro no ejecuta esas operaciones sin esas dos confirmaciones (`git-safety.md`).
 - Actualizar `agora_documentacion:docs/integracion-mid/README.md` con el estado de #93 y el enlace a este change.
-- Antes de archivar, confirmar que el grupo 13 está completo o que la spec de `solicitud-cotizacion` se mantiene como comportamiento pendiente con los encargados de #92.
+- Antes de archivar, confirmar que el grupo 14 está completo o que la spec de `solicitud-cotizacion` se mantiene como comportamiento pendiente con los encargados de #92.
 - Archivar el change cuando la revisión del proyecto esté completa.
 
 ## Trabajo futuro (fuera de este change)

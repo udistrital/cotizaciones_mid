@@ -51,7 +51,7 @@ El sistema SHALL listar los ítems activos de la versión `{id}`, a través de s
 
 ### Requirement: Registro de un ítem en una versión en Borrador
 
-El sistema SHALL crear un ítem y su relación con la versión `{id}` cuando la versión está en estado Borrador. El ítem SHALL tomar `tipo_registro` del valor provisional de registro manual (1). Ese valor es provisional hasta el último grupo del change, que lo migra a su valor real (`design.md`, decisión 1).
+El sistema SHALL crear un ítem y su relación con la versión `{id}` cuando la versión está en estado Borrador. El ítem SHALL tomar `tipo_registro` con el valor `REGISTRO_MANUAL`, como texto libre del CRUD (`design.md`, decisión 1).
 
 #### Scenario: Registro exitoso
 

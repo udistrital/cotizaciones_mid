@@ -53,7 +53,7 @@ El sistema SHALL exponer `PUT /v1/solicitud/{id}`, donde `{id}` es `hist_mst_sol
 
 ### Requirement: Recarga de la solicitud
 
-El sistema SHALL exponer `GET /v1/solicitud/{id}`, donde `{id}` es `hist_mst_solicitud_cotizacion.id`, y SHALL devolver la versión identificada por `{id}`, sea o no la vigente, siempre que esté activa.
+El sistema SHALL exponer `GET /v1/solicitud/{id}`, donde `{id}` es `hist_mst_solicitud_cotizacion.id`, y SHALL devolver la versión identificada por `{id}`, sea o no la vigente, siempre que esté activa. La respuesta SHALL incluir `Data.MaxDetSolicitudCotizacionId`: el máximo de `det_solicitud_cotizacion_id` de todos los `hist_det_solicitud_cotizacion` cuyo `mst_solicitud_cotizacion_id` coincide con el del maestro de la versión, sin filtrar por relaciones activas, por estado del ítem ni por versión. Si la solicitud no tiene ítems, el valor es `0`.
 
 #### Scenario: Recarga exitosa
 
@@ -79,6 +79,26 @@ El sistema SHALL exponer `GET /v1/solicitud/{id}`, donde `{id}` es `hist_mst_sol
 
 - **WHEN** la versión está activa, pero su `mst_solicitud_cotizacion` está inactiva
 - **THEN** el MID responde `404`
+
+#### Scenario: Máximo con ítems activos e inactivos
+
+- **WHEN** la solicitud tiene `hist_det` con `det_solicitud_cotizacion_id` 3, 7 y 5, y algunas de sus relaciones con esta versión están inactivas
+- **THEN** el MID responde `200` con `Data.MaxDetSolicitudCotizacionId` igual a 7
+
+#### Scenario: Máximo incluye ítems de otras versiones
+
+- **WHEN** otra versión de la misma solicitud tiene un `hist_det` con `det_solicitud_cotizacion_id` 9 que no está relacionado con la versión consultada
+- **THEN** el MID responde `200` con `Data.MaxDetSolicitudCotizacionId` igual a 9
+
+#### Scenario: Solicitud sin ítems
+
+- **WHEN** la solicitud no tiene ningún `hist_det`
+- **THEN** el MID responde `200` con `Data.MaxDetSolicitudCotizacionId` igual a 0
+
+#### Scenario: Ítems de otra solicitud no cuentan
+
+- **WHEN** otra solicitud tiene un `hist_det` con `det_solicitud_cotizacion_id` 20
+- **THEN** ese valor no afecta `Data.MaxDetSolicitudCotizacionId` de esta solicitud
 
 ## ADDED Requirements
 
