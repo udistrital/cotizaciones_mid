@@ -16,6 +16,7 @@ import (
 func init() {
 	ns := beego.NewNamespace("/v1",
 		beego.NSInclude(&controllers.SolicitudController{}),
+		beego.NSInclude(&controllers.DetalleSolicitudController{}),
 	)
 	beego.AddNamespace(ns)
 }
