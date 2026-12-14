@@ -348,8 +348,8 @@ func decodificarItem(cuerpo []byte, destino any) error {
 }
 
 // validarRegistro valida el cuerpo de POST de un ítem y devuelve sus campos.
-// DetSolicitudCotizacionId es obligatorio; el resto se valida con
-// validarCamposItem.
+// DetSolicitudCotizacionId y UsuarioCreacionId son obligatorios y positivos; el
+// resto se valida con validarCamposItem.
 //
 // No escribe en el CRUD. Devuelve 400 si un campo no cumple, y 502 si
 // Parámetros no responde al validar la unidad de medida.
@@ -361,6 +361,9 @@ func (s *DetalleSolicitudService) validarRegistro(ctx context.Context, cuerpo []
 	if entrada.DetSolicitudCotizacionId == nil || *entrada.DetSolicitudCotizacionId <= 0 {
 		return models.DetalleSolicitudRegistro{}, errorSolicitud(http.StatusBadRequest, msgDetSolicitudInvalido, nil)
 	}
+	if entrada.UsuarioCreacionId == nil || *entrada.UsuarioCreacionId <= 0 {
+		return models.DetalleSolicitudRegistro{}, errorSolicitud(http.StatusBadRequest, msgUsuarioCreacion, nil)
+	}
 	if err := s.validarCamposItem(ctx, entrada.CamposDetalleSolicitud); err != nil {
 		return models.DetalleSolicitudRegistro{}, err
 	}
@@ -369,6 +372,7 @@ func (s *DetalleSolicitudService) validarRegistro(ctx context.Context, cuerpo []
 
 // validarEdicion valida el cuerpo de PUT de un ítem y devuelve sus campos.
 // El cuerpo no admite DetSolicitudCotizacionId: el ítem se identifica por la ruta.
+// UsuarioModificacionId es obligatorio y positivo.
 //
 // No escribe en el CRUD. Devuelve 400 si un campo no cumple, y 502 si
 // Parámetros no responde al validar la unidad de medida.
@@ -376,6 +380,9 @@ func (s *DetalleSolicitudService) validarEdicion(ctx context.Context, cuerpo []b
 	var entrada models.DetalleSolicitudEdicion
 	if err := decodificarItem(cuerpo, &entrada); err != nil {
 		return models.DetalleSolicitudEdicion{}, err
+	}
+	if entrada.UsuarioModificacionId == nil || *entrada.UsuarioModificacionId <= 0 {
+		return models.DetalleSolicitudEdicion{}, errorSolicitud(http.StatusBadRequest, msgUsuarioModificacion, nil)
 	}
 	if err := s.validarCamposItem(ctx, entrada.CamposDetalleSolicitud); err != nil {
 		return models.DetalleSolicitudEdicion{}, err
@@ -514,7 +521,7 @@ func (s *DetalleSolicitudService) Crear(ctx context.Context, versionID int, cuer
 	if err != nil {
 		return models.DetalleSolicitud{}, err
 	}
-	if err := crearRelacionItem(ctx, versionID, item.Id); err != nil {
+	if err := crearRelacionItem(ctx, versionID, item.Id, *entrada.UsuarioCreacionId); err != nil {
 		return models.DetalleSolicitud{}, err
 	}
 	// validarRegistro ya comprobó que el resolvedor de clasificación existe.
@@ -547,13 +554,15 @@ func (s *DetalleSolicitudService) inactivarRelacionAnterior(ctx context.Context,
 	return nil
 }
 
-// crearItem crea el ítem en el CRUD con registro_actual=true y el tipo_registro
-// manual. tipo_registro se envía como texto porque así lo declara el CRUD.
+// crearItem crea el ítem en el CRUD con registro_actual=true, el tipo_registro
+// manual y el usuario de creación del cuerpo. tipo_registro se envía como texto
+// porque así lo declara el CRUD.
 func (s *DetalleSolicitudService) crearItem(ctx context.Context, mstID int, entrada models.DetalleSolicitudRegistro) (models.DetalleSolicitud, error) {
 	// tipo_registro se envía como texto porque el CRUD declara TipoRegistro como
 	// string. Un cambio de tipo en el CRUD exige ajustar este envío.
 	cuerpo := map[string]any{
 		"DetSolicitudCotizacionId": *entrada.DetSolicitudCotizacionId,
+		"UsuarioCreacionId":        *entrada.UsuarioCreacionId,
 		// mst_solicitud_cotizacion_id es NOT NULL en hist_det y el CRUD lo recibe como objeto {"Id"}.
 		"MstSolicitudCotizacionId": map[string]any{"Id": mstID},
 		"Nombre":                   *entrada.Nombre,
@@ -578,12 +587,14 @@ func (s *DetalleSolicitudService) crearItem(ctx context.Context, mstID int, entr
 	return item, nil
 }
 
-// crearRelacionItem crea la relación activa entre la versión y el ítem. El CRUD
-// asigna Activo y FechaCreacion al crear la relación.
-func crearRelacionItem(ctx context.Context, versionID, itemID int) error {
+// crearRelacionItem crea la relación activa entre la versión y el ítem, con el
+// usuario de creación recibido. El CRUD asigna Activo y FechaCreacion al crear
+// la relación.
+func crearRelacionItem(ctx context.Context, versionID, itemID, usuarioID int) error {
 	cuerpo := map[string]any{
-		"MaestroId": map[string]any{"Id": versionID},
-		"DetalleId": map[string]any{"Id": itemID},
+		"MaestroId":         map[string]any{"Id": versionID},
+		"DetalleId":         map[string]any{"Id": itemID},
+		"UsuarioCreacionId": usuarioID,
 	}
 	var respuesta respuestaConData
 	ok, _, err := PostCotizaciones(ctx, endpointRelacionDetalle, cuerpo, &respuesta)
@@ -695,8 +706,9 @@ func (s *DetalleSolicitudService) Actualizar(ctx context.Context, versionID, det
 	return actualizado, nil
 }
 
-// actualizarItemCRUD envía el objeto completo del ítem con los campos editados.
-// Los demás campos conservan el valor leído, incluido tipo_registro, y por eso
+// actualizarItemCRUD envía el objeto completo del ítem con los campos editados
+// y con el usuario de modificación recibido, que reemplaza el valor leído. Los
+// demás campos conservan el valor leído, incluido tipo_registro, y por eso
 // editar no lo cambia.
 func actualizarItemCRUD(ctx context.Context, detalleID int, campos map[string]json.RawMessage, entrada models.DetalleSolicitudEdicion) (models.DetalleSolicitud, error) {
 	campos["Nombre"] = rawString(*entrada.Nombre)
@@ -704,6 +716,7 @@ func actualizarItemCRUD(ctx context.Context, detalleID int, campos map[string]js
 	campos["TipoBienServicioId"] = rawInt(*entrada.TipoBienServicioId)
 	campos["UnidadMedidaId"] = rawInt(*entrada.UnidadMedidaId)
 	campos["Cantidad"] = entrada.Cantidad
+	campos["UsuarioModificacionId"] = rawInt(*entrada.UsuarioModificacionId)
 
 	var respuesta respuestaConData
 	ok, _, err := PutCotizaciones(ctx, fmt.Sprintf("%s/%d", endpointDetalle, detalleID), campos, &respuesta)
