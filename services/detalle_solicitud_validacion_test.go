@@ -83,6 +83,7 @@ func unidadJSON(id int, activo bool) string {
 func registroValidoJSON(reemplazo map[string]string) []byte {
 	campos := map[string]string{
 		"DetSolicitudCotizacionId": "7",
+		"UsuarioCreacionId":        "6635",
 		"Nombre":                   `"Resma de papel"`,
 		"Descripcion":              `"Carta, 75 gramos"`,
 		"TipoBienServicioId":       "8213",
@@ -95,11 +96,12 @@ func registroValidoJSON(reemplazo map[string]string) []byte {
 // edicionValidaJSON es un PUT válido: no lleva DetSolicitudCotizacionId.
 func edicionValidaJSON(reemplazo map[string]string) []byte {
 	campos := map[string]string{
-		"Nombre":             `"Resma de papel"`,
-		"Descripcion":        `"Carta, 75 gramos"`,
-		"TipoBienServicioId": "8213",
-		"UnidadMedidaId":     "77",
-		"Cantidad":           "12.5",
+		"UsuarioModificacionId": "6635",
+		"Nombre":                `"Resma de papel"`,
+		"Descripcion":           `"Carta, 75 gramos"`,
+		"TipoBienServicioId":    "8213",
+		"UnidadMedidaId":        "77",
+		"Cantidad":              "12.5",
 	}
 	return armarCuerpo(campos, reemplazo)
 }
@@ -120,7 +122,7 @@ func armarCuerpo(base, reemplazo map[string]string) []byte {
 	}
 	cuerpo := "{"
 	primero := true
-	for _, k := range []string{"DetSolicitudCotizacionId", "Nombre", "Descripcion", "TipoBienServicioId", "UnidadMedidaId", "Cantidad", "Estado", "Foo"} {
+	for _, k := range []string{"DetSolicitudCotizacionId", "Nombre", "Descripcion", "TipoBienServicioId", "UnidadMedidaId", "Cantidad", "UsuarioCreacionId", "UsuarioModificacionId", "Estado", "Foo"} {
 		v, ok := mezcla[k]
 		if !ok {
 			continue

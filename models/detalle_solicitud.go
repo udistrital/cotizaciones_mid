@@ -16,15 +16,20 @@ type CamposDetalleSolicitud struct {
 
 // DetalleSolicitudRegistro es el cuerpo de POST /v1/solicitud/{id}/detalle.
 // DetSolicitudCotizacionId identifica el ítem dentro de la versión y es
-// obligatorio.
+// obligatorio. UsuarioCreacionId es el usuario de auditoría que se registra en
+// el ítem y en su relación con la versión; es obligatorio y debe ser positivo.
 type DetalleSolicitudRegistro struct {
 	DetSolicitudCotizacionId *int `json:"DetSolicitudCotizacionId"`
+	UsuarioCreacionId        *int `json:"UsuarioCreacionId"`
 	CamposDetalleSolicitud
 }
 
 // DetalleSolicitudEdicion es el cuerpo de PUT /v1/solicitud/{id}/detalle/{detalleId}.
 // No incluye DetSolicitudCotizacionId: el ítem se identifica por la ruta.
+// UsuarioModificacionId es el usuario de auditoría de la edición; es obligatorio
+// y debe ser positivo.
 type DetalleSolicitudEdicion struct {
+	UsuarioModificacionId *int `json:"UsuarioModificacionId"`
 	CamposDetalleSolicitud
 }
 
