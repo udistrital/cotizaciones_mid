@@ -15,7 +15,7 @@ import (
 )
 
 // Tiempo durante el que se reutiliza un parámetro resuelto (o la ausencia de
-// uno) antes de volver a consultar Parámetros. Mismos valores que agora_mid.
+// uno) antes de volver a consultar Parámetros.
 const (
 	ttlParametroPositivo = 5 * time.Minute
 	ttlParametroNegativo = 30 * time.Second
@@ -58,7 +58,6 @@ type entradaCacheParametro struct {
 // ParametroResolver obtiene el Id de un parámetro a partir de su código y el
 // código de su tipo, que son estables entre ambientes (el Id no lo es).
 // Guarda en caché los resultados; los errores de consulta no se guardan.
-// Adaptado de agora_mid (ParametrosService.ResolverParametroPorCodigo).
 type ParametroResolver struct {
 	mu          sync.Mutex
 	cache       map[string]entradaCacheParametro

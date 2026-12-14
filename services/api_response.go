@@ -1,13 +1,12 @@
 package services
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 )
-
-// Decodificación de respuestas de colección de los CRUD de la OAS. Tomado de
-// agora_mid (services/api_response.go).
 
 type apiListEnvelope[T any] struct {
 	Data  []T  `json:"Data"`
@@ -53,4 +52,14 @@ func decodeAPIList[T any](raw json.RawMessage) ([]T, error) {
 		return nil, err
 	}
 	return resultado.Data, nil
+}
+
+func getAPIList[T any](ctx context.Context, client interface {
+	Get(context.Context, string, any) (int, error)
+}, endpoint string) ([]T, error) {
+	var raw json.RawMessage
+	if _, err := client.Get(ctx, endpoint, &raw); err != nil {
+		return nil, err
+	}
+	return decodeAPIList[T](bytes.TrimSpace(raw))
 }

@@ -16,9 +16,9 @@ import (
 	"github.com/udistrital/cotizaciones_mid/models"
 )
 
-// crudFalso simula el CRUD de cotizaciones. Responde la solicitud y el POST de
+// crudDocumentoFalso simula el CRUD de cotizaciones. Responde la solicitud y el POST de
 // documento_requerido según la configuración, y guarda lo que recibió.
-type crudFalso struct {
+type crudDocumentoFalso struct {
 	mu sync.Mutex
 
 	statusSolicitud int
@@ -50,7 +50,7 @@ type crudFalso struct {
 	fieldsCabecera string
 }
 
-func (f *crudFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (f *crudDocumentoFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
@@ -109,8 +109,8 @@ const (
 	postCreado        = `{"Success":true,"Status":"201","Message":"Registration successful","Data":{"Id":31,"TipoDocumentoId":3,"SolicitudCotizacionId":{"Id":9428,"Activo":false},"Descripcion":"RUT actualizado","Obligatorio":true,"Activo":true,"FechaCreacion":"2026-12-06T18:00:00-05:00"}}`
 )
 
-// nuevoCRUDFalso levanta el CRUD simulado y apunta la configuración del MID a él.
-func nuevoCRUDFalso(t *testing.T, f *crudFalso) {
+// nuevoCRUDDocumentoFalso levanta el CRUD simulado y apunta la configuración del MID a él.
+func nuevoCRUDDocumentoFalso(t *testing.T, f *crudDocumentoFalso) {
 	t.Helper()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
@@ -124,12 +124,12 @@ func nuevoCRUDFalso(t *testing.T, f *crudFalso) {
 
 func ptrBool(v bool) *bool { return &v }
 
-// estadoBorradorPrueba es el Id de "Borrador" que devuelve el resolvedor
+// estadoBorradorDocumento es el Id de "Borrador" que devuelve el resolvedor
 // falso de Parámetros en las pruebas.
-const estadoBorradorPrueba = 1
+const estadoBorradorDocumento = 1
 
-// resolvedorFalso simula Parámetros: devuelve id o err y guarda lo pedido.
-type resolvedorFalso struct {
+// resolvedorDocumentoFalso simula Parámetros: devuelve id o err y guarda lo pedido.
+type resolvedorDocumentoFalso struct {
 	id      int
 	err     error
 	llamado int
@@ -137,7 +137,7 @@ type resolvedorFalso struct {
 	codigo  string
 }
 
-func (r *resolvedorFalso) ResolverPorCodigo(_ context.Context, tipo, codigo string) (int, error) {
+func (r *resolvedorDocumentoFalso) ResolverPorCodigo(_ context.Context, tipo, codigo string) (int, error) {
 	r.llamado++
 	r.tipo, r.codigo = tipo, codigo
 	return r.id, r.err
@@ -148,7 +148,7 @@ func configPrueba() DocumentoRequeridoConfig {
 }
 
 func nuevoServicio() *DocumentoRequeridoService {
-	return NewDocumentoRequeridoService(configPrueba(), &resolvedorFalso{id: estadoBorradorPrueba})
+	return NewDocumentoRequeridoService(configPrueba(), &resolvedorDocumentoFalso{id: estadoBorradorDocumento})
 }
 
 func entradaValida() models.DocumentoRequeridoEntrada {
@@ -173,11 +173,11 @@ func esperarErrorDocumento(t *testing.T, err error, status int, mensaje string) 
 }
 
 func TestRegistrarDocumentoRequeridoExitoso(t *testing.T) {
-	crud := &crudFalso{
+	crud := &crudDocumentoFalso{
 		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 		statusPost: http.StatusCreated, cuerpoPost: postCreado,
 	}
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	doc, err := nuevoServicio().Registrar(context.Background(), 9428, entradaValida())
 	if err != nil {
@@ -194,11 +194,11 @@ func TestRegistrarDocumentoRequeridoExitoso(t *testing.T) {
 }
 
 func TestRegistrarEnviaAlCRUDSoloLosDatosDelMID(t *testing.T) {
-	crud := &crudFalso{
+	crud := &crudDocumentoFalso{
 		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 		statusPost: http.StatusCreated, cuerpoPost: postCreado,
 	}
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	if _, err := nuevoServicio().Registrar(context.Background(), 9428, entradaValida()); err != nil {
 		t.Fatalf("error inesperado: %v", err)
@@ -219,11 +219,11 @@ func TestRegistrarEnviaAlCRUDSoloLosDatosDelMID(t *testing.T) {
 }
 
 func TestRegistrarConObligatorioFalseLoEnvia(t *testing.T) {
-	crud := &crudFalso{
+	crud := &crudDocumentoFalso{
 		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 		statusPost: http.StatusCreated, cuerpoPost: postCreado,
 	}
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	entrada := entradaValida()
 	entrada.Obligatorio = ptrBool(false)
@@ -249,8 +249,8 @@ func TestRegistrarValidaLaEntradaSinLlamarAlCRUD(t *testing.T) {
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			crud := &crudFalso{statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva}
-			nuevoCRUDFalso(t, crud)
+			crud := &crudDocumentoFalso{statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva}
+			nuevoCRUDDocumentoFalso(t, crud)
 
 			entrada := entradaValida()
 			c.mutar(&entrada)
@@ -281,8 +281,8 @@ func TestRegistrarSolicitudInexistenteOInactiva(t *testing.T) {
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			crud := &crudFalso{statusSolicitud: c.status, cuerpoSolicitud: c.cuerpo}
-			nuevoCRUDFalso(t, crud)
+			crud := &crudDocumentoFalso{statusSolicitud: c.status, cuerpoSolicitud: c.cuerpo}
+			nuevoCRUDDocumentoFalso(t, crud)
 
 			_, err := nuevoServicio().Registrar(context.Background(), 9428, entradaValida())
 			esperarErrorDocumento(t, err, http.StatusNotFound, msgSolicitudNoExiste)
@@ -294,8 +294,8 @@ func TestRegistrarSolicitudInexistenteOInactiva(t *testing.T) {
 }
 
 func TestRegistrarFallaConsultandoSolicitud(t *testing.T) {
-	crud := &crudFalso{statusSolicitud: http.StatusInternalServerError, cuerpoSolicitud: `{"Success":false}`}
-	nuevoCRUDFalso(t, crud)
+	crud := &crudDocumentoFalso{statusSolicitud: http.StatusInternalServerError, cuerpoSolicitud: `{"Success":false}`}
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	_, err := nuevoServicio().Registrar(context.Background(), 9428, entradaValida())
 	esperarErrorDocumento(t, err, http.StatusBadGateway, msgConsultarSolicitud)
@@ -315,33 +315,33 @@ func TestRegistrarCRUDNoDisponible(t *testing.T) {
 }
 
 func TestRegistrarCRUDRechazaElPost(t *testing.T) {
-	crud := &crudFalso{
+	crud := &crudDocumentoFalso{
 		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 		statusPost: http.StatusBadRequest, cuerpoPost: `{"Success":false,"Status":"400","Data":null}`,
 	}
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	_, err := nuevoServicio().Registrar(context.Background(), 9428, entradaValida())
 	esperarErrorDocumento(t, err, http.StatusBadGateway, msgRegistrarDocumento)
 }
 
 func TestRegistrarCRUDRespondeSinId(t *testing.T) {
-	crud := &crudFalso{
+	crud := &crudDocumentoFalso{
 		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 		statusPost: http.StatusCreated, cuerpoPost: `{"Success":true,"Status":"201","Data":{}}`,
 	}
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	_, err := nuevoServicio().Registrar(context.Background(), 9428, entradaValida())
 	esperarErrorDocumento(t, err, http.StatusBadGateway, msgRegistrarDocumento)
 }
 
 func TestRegistrarConsultaLaVersionVigenteDeLaSolicitud(t *testing.T) {
-	crud := &crudFalso{
+	crud := &crudDocumentoFalso{
 		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 		statusPost: http.StatusCreated, cuerpoPost: postCreado,
 	}
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	if _, err := nuevoServicio().Registrar(context.Background(), 9428, entradaValida()); err != nil {
 		t.Fatalf("error inesperado: %v", err)
@@ -372,11 +372,11 @@ func TestRegistrarRechazaSolicitudFueraDeBorrador(t *testing.T) {
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			crud := &crudFalso{
+			crud := &crudDocumentoFalso{
 				statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 				statusCabecera: c.status, cuerpoCabecera: c.cuerpo,
 			}
-			nuevoCRUDFalso(t, crud)
+			nuevoCRUDDocumentoFalso(t, crud)
 
 			_, err := nuevoServicio().Registrar(context.Background(), 9428, entradaValida())
 			esperarErrorDocumento(t, err, http.StatusConflict, c.mensaje)
@@ -397,11 +397,11 @@ func TestRegistrarFallaConsultandoCabecera(t *testing.T) {
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			crud := &crudFalso{
+			crud := &crudDocumentoFalso{
 				statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 				statusCabecera: c.status, cuerpoCabecera: c.cuerpo,
 			}
-			nuevoCRUDFalso(t, crud)
+			nuevoCRUDDocumentoFalso(t, crud)
 
 			_, err := nuevoServicio().Registrar(context.Background(), 9428, entradaValida())
 			esperarErrorDocumento(t, err, http.StatusBadGateway, msgConsultarSolicitud)
@@ -431,8 +431,8 @@ func entradaEdicion() models.DocumentoRequeridoEntrada {
 
 // crudParaEditar arma un CRUD falso con la solicitud en Borrador, el
 // documento dado y un PUT exitoso.
-func crudParaEditar(statusDoc int, cuerpoDoc string) *crudFalso {
-	return &crudFalso{
+func crudParaEditar(statusDoc int, cuerpoDoc string) *crudDocumentoFalso {
+	return &crudDocumentoFalso{
 		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 		statusDocumento: statusDoc, cuerpoDocumento: cuerpoDoc,
 		statusPut: http.StatusOK, cuerpoPut: putActualizado,
@@ -441,7 +441,7 @@ func crudParaEditar(statusDoc int, cuerpoDoc string) *crudFalso {
 
 func TestActualizarDocumentoRequeridoExitoso(t *testing.T) {
 	crud := crudParaEditar(http.StatusOK, documentoActivo)
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	doc, err := nuevoServicio().Actualizar(context.Background(), 9428, 31, entradaEdicion())
 	if err != nil {
@@ -461,7 +461,7 @@ func TestActualizarDocumentoRequeridoExitoso(t *testing.T) {
 
 func TestActualizarEnviaSoloLosCamposEditables(t *testing.T) {
 	crud := crudParaEditar(http.StatusOK, documentoActivo)
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	if _, err := nuevoServicio().Actualizar(context.Background(), 9428, 31, entradaEdicion()); err != nil {
 		t.Fatalf("error inesperado: %v", err)
@@ -494,7 +494,7 @@ func TestActualizarDocumentoInexistenteEliminadoODeOtraSolicitud(t *testing.T) {
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
 			crud := crudParaEditar(c.status, c.cuerpo)
-			nuevoCRUDFalso(t, crud)
+			nuevoCRUDDocumentoFalso(t, crud)
 
 			_, err := nuevoServicio().Actualizar(context.Background(), 9428, 31, entradaEdicion())
 			esperarErrorDocumento(t, err, http.StatusNotFound, msgDocumentoNoExiste)
@@ -521,7 +521,7 @@ func TestActualizarValidaAntesDeConsultar(t *testing.T) {
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
 			crud := crudParaEditar(http.StatusOK, documentoActivo)
-			nuevoCRUDFalso(t, crud)
+			nuevoCRUDDocumentoFalso(t, crud)
 
 			entrada := entradaEdicion()
 			c.mutar(&entrada)
@@ -538,7 +538,7 @@ func TestActualizarSolicitudFueraDeBorrador(t *testing.T) {
 	crud := crudParaEditar(http.StatusOK, documentoActivo)
 	crud.statusCabecera = http.StatusOK
 	crud.cuerpoCabecera = `{"Success":true,"Status":"200","Data":[{"Id":2,"EstadoId":2}],"Total":1}`
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	_, err := nuevoServicio().Actualizar(context.Background(), 9428, 31, entradaEdicion())
 	esperarErrorDocumento(t, err, http.StatusConflict, msgSolicitudNoBorrador)
@@ -549,7 +549,7 @@ func TestActualizarSolicitudFueraDeBorrador(t *testing.T) {
 
 func TestActualizarFallaConsultandoDocumento(t *testing.T) {
 	crud := crudParaEditar(http.StatusInternalServerError, `{"Success":false}`)
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	_, err := nuevoServicio().Actualizar(context.Background(), 9428, 31, entradaEdicion())
 	esperarErrorDocumento(t, err, http.StatusBadGateway, msgConsultarDocumento)
@@ -571,7 +571,7 @@ func TestActualizarCRUDFallaEnElPut(t *testing.T) {
 		t.Run(c.nombre, func(t *testing.T) {
 			crud := crudParaEditar(http.StatusOK, documentoActivo)
 			crud.statusPut, crud.cuerpoPut = c.status, c.cuerpo
-			nuevoCRUDFalso(t, crud)
+			nuevoCRUDDocumentoFalso(t, crud)
 
 			_, err := nuevoServicio().Actualizar(context.Background(), 9428, 31, entradaEdicion())
 			esperarErrorDocumento(t, err, c.esperar, c.mensaje)
@@ -584,8 +584,8 @@ const deleteConfirmado = `{"Success":true,"Status":"200","Message":"Update succe
 
 // crudParaEliminar arma un CRUD falso con la solicitud en Borrador, el
 // documento dado y un DELETE exitoso.
-func crudParaEliminar(statusDoc int, cuerpoDoc string) *crudFalso {
-	return &crudFalso{
+func crudParaEliminar(statusDoc int, cuerpoDoc string) *crudDocumentoFalso {
+	return &crudDocumentoFalso{
 		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 		statusDocumento: statusDoc, cuerpoDocumento: cuerpoDoc,
 		statusDelete: http.StatusOK, cuerpoDelete: deleteConfirmado,
@@ -594,7 +594,7 @@ func crudParaEliminar(statusDoc int, cuerpoDoc string) *crudFalso {
 
 func TestEliminarDocumentoRequeridoExitoso(t *testing.T) {
 	crud := crudParaEliminar(http.StatusOK, documentoActivo)
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	doc, err := nuevoServicio().Eliminar(context.Background(), 9428, 31)
 	if err != nil {
@@ -625,7 +625,7 @@ func TestEliminarDocumentoInexistenteYaEliminadoODeOtraSolicitud(t *testing.T) {
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
 			crud := crudParaEliminar(c.status, c.cuerpo)
-			nuevoCRUDFalso(t, crud)
+			nuevoCRUDDocumentoFalso(t, crud)
 
 			_, err := nuevoServicio().Eliminar(context.Background(), 9428, 31)
 			esperarErrorDocumento(t, err, http.StatusNotFound, msgDocumentoNoExiste)
@@ -648,7 +648,7 @@ func TestEliminarValidaIdsSinLlamarAlCRUD(t *testing.T) {
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
 			crud := crudParaEliminar(http.StatusOK, documentoActivo)
-			nuevoCRUDFalso(t, crud)
+			nuevoCRUDDocumentoFalso(t, crud)
 
 			_, err := nuevoServicio().Eliminar(context.Background(), c.solicitudID, c.documentoID)
 			esperarErrorDocumento(t, err, http.StatusBadRequest, c.mensaje)
@@ -663,7 +663,7 @@ func TestEliminarSolicitudFueraDeBorrador(t *testing.T) {
 	crud := crudParaEliminar(http.StatusOK, documentoActivo)
 	crud.statusCabecera = http.StatusOK
 	crud.cuerpoCabecera = `{"Success":true,"Status":"200","Data":[{"Id":2,"EstadoId":2}],"Total":1}`
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	_, err := nuevoServicio().Eliminar(context.Background(), 9428, 31)
 	esperarErrorDocumento(t, err, http.StatusConflict, msgSolicitudNoBorrador)
@@ -689,7 +689,7 @@ func TestEliminarCRUDFallaEnElDelete(t *testing.T) {
 		t.Run(c.nombre, func(t *testing.T) {
 			crud := crudParaEliminar(http.StatusOK, documentoActivo)
 			crud.statusDelete, crud.cuerpoDelete = c.status, c.cuerpo
-			nuevoCRUDFalso(t, crud)
+			nuevoCRUDDocumentoFalso(t, crud)
 
 			_, err := nuevoServicio().Eliminar(context.Background(), 9428, 31)
 			esperarErrorDocumento(t, err, c.esperar, c.mensaje)
@@ -702,8 +702,8 @@ const listaDosActivos = `{"Success":true,"Status":"200","Message":"Request succe
 	`{"Id":31,"TipoDocumentoId":3,"SolicitudCotizacionId":{"Id":9428,"Activo":true},"Descripcion":"RUT","Obligatorio":true,"Activo":true},` +
 	`{"Id":32,"TipoDocumentoId":5,"SolicitudCotizacionId":{"Id":9428,"Activo":true},"Descripcion":"Experiencia","Obligatorio":false,"Activo":true}]}`
 
-func crudParaListar(status int, cuerpo string) *crudFalso {
-	return &crudFalso{
+func crudParaListar(status int, cuerpo string) *crudDocumentoFalso {
+	return &crudDocumentoFalso{
 		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 		statusLista: status, cuerpoLista: cuerpo,
 	}
@@ -711,7 +711,7 @@ func crudParaListar(status int, cuerpo string) *crudFalso {
 
 func TestListarActivosExitoso(t *testing.T) {
 	crud := crudParaListar(http.StatusOK, listaDosActivos)
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	docs, err := nuevoServicio().ListarActivos(context.Background(), 9428)
 	if err != nil {
@@ -728,7 +728,7 @@ func TestListarActivosExitoso(t *testing.T) {
 
 func TestListarActivosPideAlCRUDSoloLosActivosSinLimite(t *testing.T) {
 	crud := crudParaListar(http.StatusOK, listaDosActivos)
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
 	if _, err := nuevoServicio().ListarActivos(context.Background(), 9428); err != nil {
 		t.Fatalf("error inesperado: %v", err)
@@ -750,9 +750,9 @@ func TestListarActivosNoExigeBorrador(t *testing.T) {
 	crud := crudParaListar(http.StatusOK, listaDosActivos)
 	crud.statusCabecera = http.StatusOK
 	crud.cuerpoCabecera = `{"Success":true,"Status":"200","Data":[{"Id":2,"EstadoId":2}],"Total":1}`
-	nuevoCRUDFalso(t, crud)
+	nuevoCRUDDocumentoFalso(t, crud)
 
-	resolvedor := &resolvedorFalso{err: errors.New("no debía llamarse")}
+	resolvedor := &resolvedorDocumentoFalso{err: errors.New("no debía llamarse")}
 	servicio := NewDocumentoRequeridoService(configPrueba(), resolvedor)
 	docs, err := servicio.ListarActivos(context.Background(), 9428)
 	if err != nil || len(docs) != 2 {
@@ -777,7 +777,7 @@ func TestListarActivosSinDocumentosDevuelveListaVacia(t *testing.T) {
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			nuevoCRUDFalso(t, crudParaListar(c.status, c.cuerpo))
+			nuevoCRUDDocumentoFalso(t, crudParaListar(c.status, c.cuerpo))
 
 			docs, err := nuevoServicio().ListarActivos(context.Background(), 9428)
 			if err != nil {
@@ -795,7 +795,7 @@ func TestListarActivosDescartaInactivosODeOtraSolicitud(t *testing.T) {
 		`{"Id":31,"SolicitudCotizacionId":{"Id":9428},"TipoDocumentoId":3,"Descripcion":"ok","Obligatorio":true,"Activo":true},` +
 		`{"Id":33,"SolicitudCotizacionId":{"Id":9428},"TipoDocumentoId":3,"Descripcion":"inactivo","Obligatorio":true,"Activo":false},` +
 		`{"Id":34,"SolicitudCotizacionId":{"Id":7},"TipoDocumentoId":3,"Descripcion":"otra","Obligatorio":true,"Activo":true}]}`
-	nuevoCRUDFalso(t, crudParaListar(http.StatusOK, cuerpo))
+	nuevoCRUDDocumentoFalso(t, crudParaListar(http.StatusOK, cuerpo))
 
 	docs, err := nuevoServicio().ListarActivos(context.Background(), 9428)
 	if err != nil {
@@ -814,19 +814,19 @@ func TestListarActivosErrores(t *testing.T) {
 	t.Run("solicitud no existe", func(t *testing.T) {
 		crud := crudParaListar(http.StatusOK, listaDosActivos)
 		crud.statusSolicitud, crud.cuerpoSolicitud = http.StatusNotFound, solicitud404
-		nuevoCRUDFalso(t, crud)
+		nuevoCRUDDocumentoFalso(t, crud)
 
 		_, err := nuevoServicio().ListarActivos(context.Background(), 9428)
 		esperarErrorDocumento(t, err, http.StatusNotFound, msgSolicitudNoExiste)
 	})
 	t.Run("CRUD falla en la lista", func(t *testing.T) {
-		nuevoCRUDFalso(t, crudParaListar(http.StatusInternalServerError, `{"Success":false}`))
+		nuevoCRUDDocumentoFalso(t, crudParaListar(http.StatusInternalServerError, `{"Success":false}`))
 
 		_, err := nuevoServicio().ListarActivos(context.Background(), 9428)
 		esperarErrorDocumento(t, err, http.StatusBadGateway, msgConsultarDocumentos)
 	})
 	t.Run("respuesta sin Data", func(t *testing.T) {
-		nuevoCRUDFalso(t, crudParaListar(http.StatusOK, `{"Success":true,"Status":"200"}`))
+		nuevoCRUDDocumentoFalso(t, crudParaListar(http.StatusOK, `{"Success":true,"Status":"200"}`))
 
 		_, err := nuevoServicio().ListarActivos(context.Background(), 9428)
 		esperarErrorDocumento(t, err, http.StatusBadGateway, msgConsultarDocumentos)
@@ -834,11 +834,11 @@ func TestListarActivosErrores(t *testing.T) {
 }
 
 func TestRegistrarConsultaElEstadoBorradorPorCodigo(t *testing.T) {
-	nuevoCRUDFalso(t, &crudFalso{
+	nuevoCRUDDocumentoFalso(t, &crudDocumentoFalso{
 		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 		statusPost: http.StatusCreated, cuerpoPost: postCreado,
 	})
-	resolvedor := &resolvedorFalso{id: estadoBorradorPrueba}
+	resolvedor := &resolvedorDocumentoFalso{id: estadoBorradorDocumento}
 	servicio := NewDocumentoRequeridoService(configPrueba(), resolvedor)
 
 	if _, err := servicio.Registrar(context.Background(), 9428, entradaValida()); err != nil {
@@ -856,7 +856,7 @@ func TestRegistrarErroresDeParametros(t *testing.T) {
 		status  int
 		mensaje string
 	}{
-		{"estado no existe", errParametroNoEncontrado, http.StatusInternalServerError, msgServicioNoConfigurado},
+		{"estado no existe", errParametroNoEncontrado, http.StatusInternalServerError, msgDocumentoNoConfigurado},
 		{"token rechazado", &errorConsultaParametro{status: http.StatusUnauthorized, causa: errors.New("401")},
 			http.StatusUnauthorized, msgAutenticacionRequerida},
 		{"sin permiso", &errorConsultaParametro{status: http.StatusForbidden, causa: errors.New("403")},
@@ -865,16 +865,16 @@ func TestRegistrarErroresDeParametros(t *testing.T) {
 			http.StatusBadGateway, msgConsultarEstado},
 		{"sin respuesta", &errorConsultaParametro{status: 0, causa: errors.New("timeout")},
 			http.StatusBadGateway, msgConsultarEstado},
-		{"código inválido", errors.New("código inválido"), http.StatusInternalServerError, msgServicioNoConfigurado},
+		{"código inválido", errors.New("código inválido"), http.StatusInternalServerError, msgDocumentoNoConfigurado},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			crud := &crudFalso{
+			crud := &crudDocumentoFalso{
 				statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 				statusPost: http.StatusCreated, cuerpoPost: postCreado,
 			}
-			nuevoCRUDFalso(t, crud)
-			servicio := NewDocumentoRequeridoService(configPrueba(), &resolvedorFalso{err: c.err})
+			nuevoCRUDDocumentoFalso(t, crud)
+			servicio := NewDocumentoRequeridoService(configPrueba(), &resolvedorDocumentoFalso{err: c.err})
 
 			_, err := servicio.Registrar(context.Background(), 9428, entradaValida())
 			esperarErrorDocumento(t, err, c.status, c.mensaje)
@@ -889,18 +889,18 @@ func TestRegistrarSinConfiguracionDeParametros(t *testing.T) {
 	casos := map[string]*DocumentoRequeridoService{
 		"sin resolvedor": NewDocumentoRequeridoService(configPrueba(), nil),
 		"sin tipo": NewDocumentoRequeridoService(DocumentoRequeridoConfig{CodigoEstadoBorrador: "BORRADOR"},
-			&resolvedorFalso{id: 1}),
+			&resolvedorDocumentoFalso{id: 1}),
 		"sin código": NewDocumentoRequeridoService(DocumentoRequeridoConfig{TipoParametroEstadoSolicitud: "EST_SOL_COT"},
-			&resolvedorFalso{id: 1}),
+			&resolvedorDocumentoFalso{id: 1}),
 	}
 	for nombre, servicio := range casos {
 		t.Run(nombre, func(t *testing.T) {
-			nuevoCRUDFalso(t, &crudFalso{
+			nuevoCRUDDocumentoFalso(t, &crudDocumentoFalso{
 				statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
 				statusPost: http.StatusCreated, cuerpoPost: postCreado,
 			})
 			_, err := servicio.Registrar(context.Background(), 9428, entradaValida())
-			esperarErrorDocumento(t, err, http.StatusInternalServerError, msgServicioNoConfigurado)
+			esperarErrorDocumento(t, err, http.StatusInternalServerError, msgDocumentoNoConfigurado)
 		})
 	}
 }

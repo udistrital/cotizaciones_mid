@@ -21,20 +21,13 @@ const (
 
 // Mensajes públicos del dominio de documentos requeridos.
 const (
-	msgSolicitudNoExiste      = "La solicitud de cotización no existe"
-	msgConsultarSolicitud     = "No fue posible consultar la solicitud de cotización"
 	msgRegistrarDocumento     = "No fue posible registrar el documento requerido"
 	msgTipoDocumentoInvalido  = "TipoDocumentoId debe ser un entero positivo"
-	msgDescripcionObligatoria = "Descripcion es obligatoria"
 	msgObligatorioObligatorio = "Obligatorio es obligatorio y debe ser true o false"
 	msgSolicitudIDInvalido    = "El identificador de la solicitud debe ser un entero positivo"
-	msgSolicitudNoBorrador    = "La solicitud de cotización no está en estado Borrador"
 	msgSolicitudSinVersion    = "La solicitud de cotización no tiene una versión vigente"
 	msgSolicitudVariasVersion = "La solicitud de cotización tiene más de una versión vigente"
-	msgServicioNoConfigurado  = "El servicio de documentos requeridos no está configurado correctamente"
-	msgConsultarEstado        = "No fue posible consultar el estado de la solicitud en Parámetros"
-	msgAutenticacionRequerida = "Se requiere un token de autenticación válido"
-	msgSinPermisoParametros   = "No tiene permisos para consultar el estado de la solicitud"
+	msgDocumentoNoConfigurado = "El servicio de documentos requeridos no está configurado correctamente"
 	msgDocumentoIDInvalido    = "El identificador del documento requerido debe ser un entero positivo"
 	msgDocumentoNoExiste      = "El documento requerido no existe"
 	msgConsultarDocumento     = "No fue posible consultar el documento requerido"
@@ -359,7 +352,7 @@ func verificarSolicitudActiva(ctx context.Context, solicitudID int) error {
 // gestionar sus documentos requeridos.
 func (s *DocumentoRequeridoService) verificarSolicitudEditable(ctx context.Context, solicitudID int) error {
 	if s.parametros == nil || s.config.TipoParametroEstadoSolicitud == "" || s.config.CodigoEstadoBorrador == "" {
-		return errorDocumento(http.StatusInternalServerError, msgServicioNoConfigurado,
+		return errorDocumento(http.StatusInternalServerError, msgDocumentoNoConfigurado,
 			fmt.Errorf("estado Borrador no configurado (tipo=%q, código=%q)",
 				s.config.TipoParametroEstadoSolicitud, s.config.CodigoEstadoBorrador))
 	}
@@ -390,7 +383,7 @@ func (s *DocumentoRequeridoService) resolverEstado(ctx context.Context, codigo s
 		return id, nil
 	}
 	if errors.Is(err, errParametroNoEncontrado) {
-		return 0, errorDocumento(http.StatusInternalServerError, msgServicioNoConfigurado,
+		return 0, errorDocumento(http.StatusInternalServerError, msgDocumentoNoConfigurado,
 			fmt.Errorf("no existe en Parámetros el estado %s del tipo %s",
 				codigo, s.config.TipoParametroEstadoSolicitud))
 	}
@@ -404,7 +397,7 @@ func (s *DocumentoRequeridoService) resolverEstado(ctx context.Context, codigo s
 		}
 		return 0, errorDocumento(http.StatusBadGateway, msgConsultarEstado, err)
 	}
-	return 0, errorDocumento(http.StatusInternalServerError, msgServicioNoConfigurado, err)
+	return 0, errorDocumento(http.StatusInternalServerError, msgDocumentoNoConfigurado, err)
 }
 
 // consultarCabeceraVigente obtiene la versión vigente (RegistroActual) de la

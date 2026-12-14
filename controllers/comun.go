@@ -16,26 +16,14 @@ import (
 )
 
 // maxCuerpoPeticion limita el tamaño del JSON que acepta el MID.
-const maxCuerpoPeticion = 64 * 1024
+const maxCuerpoPeticion = 128 * 1024
 
 // decodificarCuerpo lee el cuerpo JSON de la petición en destino. Rechaza un
 // Content-Type distinto de JSON, cuerpos demasiado grandes, campos desconocidos
 // y más de un objeto. Si falla, ya escribió la respuesta 400 y devuelve false.
-// Adaptado de agora_mid (controllers/tercero_comun.go).
 func decodificarCuerpo(c *beego.Controller, destino any) bool {
-	tipoContenido := strings.TrimSpace(c.Ctx.Input.Header("Content-Type"))
-	if tipoContenido != "" && !strings.HasPrefix(strings.ToLower(tipoContenido), "application/json") {
-		utils.WriteError(c, http.StatusBadRequest, "El Content-Type debe ser application/json", nil)
-		return false
-	}
-
-	cuerpo := c.Ctx.Input.RequestBody
-	if len(cuerpo) == 0 && c.Ctx.Request.Body != nil {
-		cuerpo, _ = io.ReadAll(io.LimitReader(c.Ctx.Request.Body, maxCuerpoPeticion+1))
-	}
-	if len(cuerpo) > maxCuerpoPeticion {
-		utils.WriteError(c, http.StatusBadRequest,
-			"El cuerpo de la petición supera el tamaño máximo permitido", nil)
+	cuerpo, ok := leerCuerpo(c)
+	if !ok {
 		return false
 	}
 
@@ -53,6 +41,31 @@ func decodificarCuerpo(c *beego.Controller, destino any) bool {
 		return false
 	}
 	return true
+}
+
+// leerCuerpo valida el Content-Type y el tamaño y devuelve el cuerpo crudo.
+// Si falla, ya escribió la respuesta 400 y devuelve false.
+func leerCuerpo(c *beego.Controller) ([]byte, bool) {
+	tipoContenido := strings.TrimSpace(c.Ctx.Input.Header("Content-Type"))
+	if tipoContenido != "" && !strings.HasPrefix(strings.ToLower(tipoContenido), "application/json") {
+		utils.WriteError(c, http.StatusBadRequest, "El Content-Type debe ser application/json", nil)
+		return nil, false
+	}
+
+	cuerpo := c.Ctx.Input.RequestBody
+	if len(cuerpo) == 0 && c.Ctx.Request.Body != nil {
+		cuerpo, _ = io.ReadAll(io.LimitReader(c.Ctx.Request.Body, maxCuerpoPeticion+1))
+	}
+	if len(cuerpo) > maxCuerpoPeticion {
+		utils.WriteError(c, http.StatusBadRequest,
+			"El cuerpo de la petición supera el tamaño máximo permitido", nil)
+		return nil, false
+	}
+	if len(cuerpo) == 0 {
+		utils.WriteError(c, http.StatusBadRequest, "El cuerpo de la petición es obligatorio", nil)
+		return nil, false
+	}
+	return cuerpo, true
 }
 
 // leerIDRuta lee el parámetro de ruta indicado (por ejemplo ":id") como entero

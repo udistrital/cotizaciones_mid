@@ -1,0 +1,24 @@
+schema: spec-driven
+
+context: |
+  El proyecto es el middleware de Cotizaciones (Go + Beego v2).
+  El MID no accede directamente a PostgreSQL: orquesta los CRUD externos por HTTP.
+  La solicitud de cotización se compone de mst_solicitud_cotizacion (padre),
+  hist_mst_solicitud_cotizacion (versión vigente) y
+  hist_mst_solicitud_cotizacion_estado_hist (historial de estados).
+  Los catálogos se resuelven por CodigoAbreviacion en Parámetros.
+  No se usa PATCH; las actualizaciones son PUT.
+  Las variables de entorno se cargan desde .env al iniciar con bee run.
+  La documentación se escribe en español.
+
+rules:
+  specs:
+    - Describe el comportamiento observable con escenarios WHEN/THEN.
+    - Distingue el resultado del CRUD del resultado que recibe el MF.
+    - Identifica la fuente de cada contrato externo y las decisiones pendientes.
+  design:
+    - Documenta configuración, timeout, cancelación y tratamiento de errores.
+    - Para escrituras, explica qué ocurre si se desconoce el resultado remoto.
+  tasks:
+    - Vincula cada tarea de implementación con escenarios verificables.
+    - Incluye pruebas del servicio y del intercambio HTTP con el CRUD.
