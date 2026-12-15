@@ -85,3 +85,15 @@ func PutCotizaciones(ctx context.Context, endpoint string, payload any, target a
 	status, rerr := request.PutWithContext(ctx, u, payload, target)
 	return traducir(ctx, servicioCotizaciones, "Put", http.MethodPut, u, status, rerr, msgConexionCotizaciones, msgProcesarCotizaciones)
 }
+
+// DeleteCotizaciones elimina un recurso en el CRUD de cotizaciones. Los CRUD de
+// la OAS hacen eliminación lógica y decodifican la respuesta en `target`.
+func DeleteCotizaciones(ctx context.Context, endpoint string, target any) (ok bool, statusCode int, err error) {
+	u, perr := construirURL(hostCotizaciones(), endpoint, nil)
+	if perr != nil {
+		registrarLogs(servicioCotizaciones, "Delete", http.MethodDelete, "construir-url", "", 0, perr)
+		return false, http.StatusInternalServerError, &errPublico{msgConfiguracionCotizaciones}
+	}
+	status, rerr := request.DeleteWithContext(ctx, u, target)
+	return traducir(ctx, servicioCotizaciones, "Delete", http.MethodDelete, u, status, rerr, msgConexionCotizaciones, msgProcesarCotizaciones)
+}
