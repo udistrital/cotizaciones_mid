@@ -58,6 +58,13 @@ func main() {
 		},
 		parametros,
 	))
+	controllers.ConfigurarSolicitudListadoService(services.NewSolicitudListadoService(
+		services.SolicitudListadoConfig{
+			TipoParametroEstadoSolicitud: textoEnvODefecto(
+				"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
+		},
+		parametros,
+	))
 
 	if beego.BConfig.RunMode == "dev" {
 		beego.BConfig.WebConfig.DirectoryIndex = true

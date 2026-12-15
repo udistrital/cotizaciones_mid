@@ -55,12 +55,19 @@ type entradaCacheParametro struct {
 	expira time.Time
 }
 
+type entradaCacheCatalogo struct {
+	valores map[int]string
+	expira  time.Time
+}
+
 // ParametroResolver obtiene el Id de un parámetro a partir de su código y el
-// código de su tipo, que son estables entre ambientes (el Id no lo es).
-// Guarda en caché los resultados; los errores de consulta no se guardan.
+// código de su tipo, que son estables entre ambientes (el Id no lo es), y el
+// catálogo completo de un tipo para traducir Ids a códigos. Guarda en caché los
+// resultados; los errores de consulta no se guardan.
 type ParametroResolver struct {
 	mu          sync.Mutex
 	cache       map[string]entradaCacheParametro
+	catalogos   map[string]entradaCacheCatalogo
 	ttlPositivo time.Duration
 	ttlNegativo time.Duration
 	ahora       func() time.Time
@@ -70,6 +77,7 @@ type ParametroResolver struct {
 func NewParametroResolver() *ParametroResolver {
 	return &ParametroResolver{
 		cache:       map[string]entradaCacheParametro{},
+		catalogos:   map[string]entradaCacheCatalogo{},
 		ttlPositivo: ttlParametroPositivo,
 		ttlNegativo: ttlParametroNegativo,
 		ahora:       time.Now,
@@ -143,6 +151,80 @@ func (r *ParametroResolver) ResolverPorCodigo(ctx context.Context, tipo, codigo 
 	}
 	r.guardarCache(clave, entradaCacheParametro{id: elegido, existe: true, expira: r.ahora().Add(r.ttlPositivo)})
 	return elegido, nil
+}
+
+// ResolverCatalogo devuelve el mapa Id -> CodigoAbreviacion de los parámetros
+// activos del tipo indicado. Devuelve errParametroNoEncontrado si el catálogo
+// no tiene parámetros activos y *errorConsultaParametro si Parámetros falla.
+// La consulta reenvía el Authorization que trae ctx.
+func (r *ParametroResolver) ResolverCatalogo(ctx context.Context, tipo string) (map[int]string, error) {
+	tipo = strings.TrimSpace(tipo)
+	if tipo == "" {
+		return nil, fmt.Errorf("el código del tipo de parámetro es obligatorio")
+	}
+	if strings.ContainsAny(tipo, ",:|") {
+		return nil, fmt.Errorf("el código del tipo de parámetro no es válido")
+	}
+	if valores, ok := r.leerCacheCatalogo(tipo); ok {
+		return valores, nil
+	}
+
+	filtros := url.Values{
+		"query":  {fmt.Sprintf("TipoParametroId.CodigoAbreviacion:%s,Activo:true", tipo)},
+		"sortby": {"Id"},
+		"order":  {"asc"},
+		"limit":  {"500"},
+	}
+	var raw json.RawMessage
+	ok, status, err := GetAllParametros(ctx, "parametro", filtros, &raw)
+	if !ok && status == http.StatusNotFound {
+		return nil, errParametroNoEncontrado
+	}
+	if !ok {
+		return nil, &errorConsultaParametro{status: status, causa: err}
+	}
+	registros, err := decodeAPIList[parametroCodigoCRUD](raw)
+	if err != nil {
+		return nil, &errorConsultaParametro{status: status, causa: err}
+	}
+
+	valores := map[int]string{}
+	for _, p := range registros {
+		if p.Id <= 0 || !p.Activo || strings.TrimSpace(p.CodigoAbreviacion) == "" ||
+			p.TipoParametroId == nil ||
+			!strings.EqualFold(strings.TrimSpace(p.TipoParametroId.CodigoAbreviacion), tipo) {
+			continue
+		}
+		valores[p.Id] = p.CodigoAbreviacion
+	}
+	if len(valores) == 0 {
+		return nil, errParametroNoEncontrado
+	}
+	r.guardarCacheCatalogo(tipo, valores)
+	return valores, nil
+}
+
+func (r *ParametroResolver) leerCacheCatalogo(tipo string) (map[int]string, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entrada, ok := r.catalogos[tipo]
+	if !ok {
+		return nil, false
+	}
+	if !r.ahora().Before(entrada.expira) {
+		delete(r.catalogos, tipo)
+		return nil, false
+	}
+	return entrada.valores, true
+}
+
+func (r *ParametroResolver) guardarCacheCatalogo(tipo string, valores map[int]string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.catalogos[tipo] = entradaCacheCatalogo{
+		valores: valores,
+		expira:  r.ahora().Add(r.ttlPositivo),
+	}
 }
 
 func (r *ParametroResolver) leerCache(clave string) (entradaCacheParametro, bool) {
