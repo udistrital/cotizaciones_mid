@@ -49,6 +49,15 @@ func main() {
 		solicitud,
 		services.NewResolvedorClasificacion(parametros),
 	))
+	controllers.ConfigurarDocumentoRequeridoService(services.NewDocumentoRequeridoService(
+		services.DocumentoRequeridoConfig{
+			TipoParametroEstadoSolicitud: textoEnvODefecto(
+				"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
+			CodigoEstadoBorrador: textoEnvODefecto(
+				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR"),
+		},
+		parametros,
+	))
 
 	if beego.BConfig.RunMode == "dev" {
 		beego.BConfig.WebConfig.DirectoryIndex = true
