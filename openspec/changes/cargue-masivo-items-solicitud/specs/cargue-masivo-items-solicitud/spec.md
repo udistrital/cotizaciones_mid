@@ -1,0 +1,251 @@
+# Spec Delta
+
+## Purpose
+
+Permite registrar un lote de ítems en una versión de solicitud de cotización en Borrador, a partir de un archivo de la plantilla institucional. El MID lee el archivo, valida cada fila contra los catálogos de Parámetros, crea los ítems válidos y guarda el resultado del lote en el CRUD.
+
+## ADDED Requirements
+
+### Requirement: Identificadores y precondiciones del cargue
+
+El sistema SHALL exponer `POST /v1/solicitud/{id}/detalle/cargue-masivo`, donde `{id}` es `hist_mst_solicitud_cotizacion.id`. Un `{id}` que no sea entero positivo SHALL responder `400` sin consultar el CRUD. El cuerpo SHALL incluir `base64data` (texto no vacío), `enlace_plantilla` (texto no vacío) y `UsuarioCreacionId` (entero positivo). El `enlace_plantilla` SHALL guardarse tal como llega, sin validarlo contra la plantilla oficial (decisión del 16 de diciembre).
+
+#### Scenario: Identificador de versión no positivo
+
+- **WHEN** `{id}` es `0`, negativo o no numérico
+- **THEN** el MID responde `400` sin leer el archivo
+
+#### Scenario: Archivo ausente
+
+- **WHEN** `base64data` está vacío, es nulo o no es texto
+- **THEN** el MID responde `400` sin leer el archivo
+
+#### Scenario: Usuario ausente o no positivo
+
+- **WHEN** `UsuarioCreacionId` es nulo, cero o negativo
+- **THEN** el MID responde `400` sin leer el archivo
+
+### Requirement: Estado de la versión
+
+El sistema SHALL aceptar el cargue solo cuando la versión `{id}` está activa, su maestro está activo y la versión está en estado Borrador. La versión SHALL poder ser la vigente o no.
+
+#### Scenario: Versión inexistente o inactiva
+
+- **WHEN** la versión no existe, está inactiva o su maestro está inactivo
+- **THEN** el MID responde `404` sin crear ítems
+
+#### Scenario: Versión fuera de Borrador
+
+- **WHEN** la versión existe y está activa, pero no está en Borrador
+- **THEN** el MID responde `409` sin crear ítems y sin registrar un cargue
+
+### Requirement: Enlace de la plantilla
+
+El sistema SHALL responder `400` sin leer el archivo cuando `enlace_plantilla` esté ausente, nulo o vacío. El sistema SHALL guardar el enlace recibido en `cargue_masivo.enlace_plantilla` sin validarlo contra la plantilla oficial.
+
+#### Scenario: Enlace ausente
+
+- **WHEN** el cuerpo no incluye `enlace_plantilla`
+- **THEN** el MID responde `400` sin leer el archivo ni crear ítems
+
+#### Scenario: Enlace recibido
+
+- **WHEN** el cuerpo incluye un `enlace_plantilla` no vacío y el archivo es válido
+- **THEN** el registro en `cargue_masivo` guarda el enlace tal como llegó
+
+### Requirement: Lectura de la plantilla
+
+El sistema SHALL leer la primera hoja del archivo y SHALL localizar el encabezado buscando la fila que contiene las columnas `Tipo`, `Nombre`, `Descripción`, `Unidad` y `Cantidad`. Las filas anteriores al encabezado, como un título, SHALL ignorarse. Las filas totalmente vacías SHALL ignorarse.
+
+#### Scenario: Encabezado debajo de un título
+
+- **WHEN** la fila 1 es un título y la fila 2 contiene las cinco columnas
+- **THEN** el MID procesa las filas posteriores a la fila 2 como datos
+
+#### Scenario: Columnas faltantes
+
+- **WHEN** el archivo no contiene alguna de las cinco columnas en las primeras 50 filas
+- **THEN** el MID responde `400` indicando las columnas faltantes, sin crear ítems y sin registrar un cargue
+
+#### Scenario: Archivo sin filas de datos
+
+- **WHEN** el archivo tiene encabezado pero ninguna fila con datos debajo
+- **THEN** el MID responde `400` sin crear ítems y sin registrar un cargue
+
+#### Scenario: Archivo que no es un xlsx legible
+
+- **WHEN** el contenido decodificado no es un libro de Excel legible
+- **THEN** el MID responde `400` sin crear ítems y sin registrar un cargue
+
+### Requirement: Normalización de los valores de catálogo
+
+El sistema SHALL comparar `Tipo` y `Unidad` con los nombres del catálogo sin distinguir mayúsculas ni tildes, y SHALL eliminar todos los espacios antes de comparar. Ningún otro signo de puntuación SHALL normalizarse.
+
+#### Scenario: Mayúsculas y tildes
+
+- **WHEN** la celda `Unidad` contiene `MéTRo` y el catálogo tiene `METRO`
+- **THEN** la fila se valida con `METRO`
+
+#### Scenario: Letra distinta
+
+- **WHEN** la celda `Unidad` contiene `QUILO` y el catálogo no tiene un valor equivalente a `QUILO`
+- **THEN** la fila se rechaza con el motivo "valor no encontrado en el catálogo"
+
+#### Scenario: Espacios
+
+- **WHEN** la celda `Unidad` contiene `PALÉ/ESTIBA` y el catálogo tiene `PALÉ / ESTIBA`
+- **THEN** la fila se valida con `PALÉ / ESTIBA`
+
+#### Scenario: Guion en lugar de espacio
+
+- **WHEN** la celda `Unidad` contiene `PALE-ESTIBA`
+- **THEN** la fila se rechaza con el motivo "valor no encontrado en el catálogo"
+
+### Requirement: Validación del tipo y de la unidad
+
+El sistema SHALL validar `Tipo` contra `TIP_NEC_COT` de Parámetros y SHALL aceptar solo `Bien` (8213) o `Servicio` (8214). El sistema SHALL validar `Unidad` contra `U_COMERCIO` de Parámetros, sin restringirla por tipo.
+
+#### Scenario: Tipo válido
+
+- **WHEN** la celda `Tipo` contiene `bien`
+- **THEN** la fila se crea con `TipoBienServicioId` igual a 8213
+
+#### Scenario: Tipo mixto
+
+- **WHEN** la celda `Tipo` contiene `Bienes y servicios`
+- **THEN** la fila se rechaza con el motivo "tipo no permitido para un ítem"
+
+#### Scenario: Unidad de otro tipo
+
+- **WHEN** un ítem de tipo `Bien` tiene la unidad `HORA DE SERVICIO`
+- **THEN** la fila se crea, porque la unidad no se restringe por tipo
+
+#### Scenario: Parámetros no disponible
+
+- **WHEN** Parámetros no responde al cargar un catálogo
+- **THEN** el MID responde `502` sin crear ítems y sin registrar un cargue
+
+### Requirement: Validación del nombre y de la descripción
+
+El sistema SHALL aceptar `Nombre` como texto libre no nulo, sin validar contra catálogo, y de hasta 300 caracteres. `Nombre` SHALL rechazarse si está vacío tras recortar sus espacios de los extremos. `Descripción` SHALL tener al menos 15 caracteres.
+
+#### Scenario: Nombre fuera de catálogo
+
+- **WHEN** la celda `Nombre` contiene `Monitor 27 IPS`
+- **THEN** la fila se crea, aunque el texto no esté en el catálogo
+
+#### Scenario: Nombre vacío
+
+- **WHEN** la celda `Nombre` está vacía
+- **THEN** la fila se rechaza con el motivo "nombre obligatorio"
+
+#### Scenario: Descripción corta
+
+- **WHEN** la celda `Descripción` tiene 14 caracteres
+- **THEN** la fila se rechaza con el motivo "descripción de al menos 15 caracteres"
+
+### Requirement: Interpretación de la cantidad
+
+El sistema SHALL interpretar `Cantidad` así: una celda numérica se acepta tal como está. En texto, el sistema SHALL eliminar los espacios y los guiones, SHALL tratar el punto y la coma como separadores decimales, y SHALL redondear a dos decimales con mitad hacia arriba. El sistema SHALL rechazar el texto que contenga letras, que tenga dos separadores decimales, o cuyo valor redondeado sea cero o negativo. Un valor de más de 12 dígitos enteros SHALL rechazarse.
+
+#### Scenario: Espacios como separador de miles
+
+- **WHEN** la celda contiene `100 000` o `10 0000`
+- **THEN** la cantidad es 100000
+
+#### Scenario: Coma como decimal
+
+- **WHEN** la celda contiene `454,00`
+- **THEN** la cantidad es 454
+
+#### Scenario: Punto con tres dígitos
+
+- **WHEN** la celda contiene `100,000`
+- **THEN** la cantidad es 100
+
+#### Scenario: Redondeo
+
+- **WHEN** la celda contiene `454,005`
+- **THEN** la cantidad es 454,01
+
+#### Scenario: Dos separadores decimales
+
+- **WHEN** la celda contiene `1.234,50`
+- **THEN** la fila se rechaza con el motivo "cantidad no válida"
+
+#### Scenario: Valor que queda en cero
+
+- **WHEN** la celda contiene `0,001`
+- **THEN** la fila se rechaza con el motivo "cantidad no válida" porque redondea a cero
+
+#### Scenario: Letras
+
+- **WHEN** la celda contiene `diez`
+- **THEN** la fila se rechaza con el motivo "cantidad no válida"
+
+### Requirement: Alta de los ítems válidos
+
+El sistema SHALL crear cada fila válida como ítem de la versión, con `tipo_registro` igual a `CARGUE_MASIVO`, con `DetSolicitudCotizacionId` asignado en el servidor como el máximo de la solicitud más uno, y con `UsuarioCreacionId` del cuerpo. Cada fila SHALL procesarse de forma independiente: una fila rechazada no impide crear las demás.
+
+#### Scenario: Lote con todas las filas válidas
+
+- **WHEN** todas las filas son válidas
+- **THEN** el MID crea un ítem por fila, con identificadores consecutivos, y responde `201`
+
+#### Scenario: Lote con filas rechazadas
+
+- **WHEN** algunas filas son válidas y otras no
+- **THEN** el MID crea los ítems válidos, lista cada fila rechazada con su motivo y responde `206`
+
+#### Scenario: Versión fuera de Borrador durante el lote
+
+- **WHEN** la versión deja de estar en Borrador antes de terminar el lote
+- **THEN** las filas restantes se rechazan con el motivo "la versión no está en Borrador"
+
+### Requirement: Registro del resultado
+
+El sistema SHALL registrar el resultado de cada lote procesado en `cargue_masivo` del CRUD, con los totales de filas, aceptadas y rechazadas, el `persona_id` como tercero que carga, el `enlace_plantilla` recibido y la `respuesta` con la forma del requisito "Forma de la respuesta del lote". El registro SHALL escribirse una sola vez, al terminar el lote.
+
+#### Scenario: Respuesta con filas aceptadas y rechazadas
+
+- **WHEN** el lote tiene filas aceptadas y filas rechazadas
+- **THEN** `Correctos` lista cada fila aceptada con `Idx`, `DetSolicitudCotizacionId` y `HistDetSolicitudCotizacionId`, y `Erróneos` lista cada fila rechazada con `Idx` y su motivo
+
+#### Scenario: Registro con ítems creados
+
+- **WHEN** el lote termina con filas aceptadas
+- **THEN** el MID escribe un registro con los totales y `respuesta` que incluye los identificadores de los ítems creados
+
+#### Scenario: Registro de un lote sin filas aceptadas
+
+- **WHEN** el lote termina con todas las filas rechazadas
+- **THEN** el MID escribe el registro con `aceptados = 0` y responde `206`
+
+#### Scenario: Lote no procesado
+
+- **WHEN** el archivo no pasa la lectura de plantilla
+- **THEN** no se escribe registro en `cargue_masivo`
+
+#### Scenario: Fallo al registrar
+
+- **WHEN** los ítems se crearon y la escritura en `cargue_masivo` falla
+- **THEN** el MID responde `502` con el resumen del lote y el aviso de que el resultado no quedó registrado
+
+### Requirement: Forma de la respuesta del lote
+
+El sistema SHALL devolver en `Data` la misma forma que guarda en `cargue_masivo.respuesta`: `Correctos` con una entrada por fila aceptada, y `Erróneos` con una entrada por fila rechazada.
+
+#### Scenario: Entrada de fila aceptada
+
+- **WHEN** una fila se crea como ítem
+- **THEN** su entrada en `Correctos` incluye `Idx`, `DetSolicitudCotizacionId` (el que ve el usuario en pantalla) y `HistDetSolicitudCotizacionId` (el identificador del sistema)
+
+#### Scenario: Entrada de fila rechazada
+
+- **WHEN** una fila no se crea
+- **THEN** su entrada en `Erróneos` incluye `Idx` y `Error` con el motivo
+
+#### Scenario: Índice de fila en Excel
+
+- **WHEN** la plantilla tiene un título en la fila 1 y el encabezado en la fila 2
+- **THEN** la primera fila de datos tiene `Idx` igual a 3
