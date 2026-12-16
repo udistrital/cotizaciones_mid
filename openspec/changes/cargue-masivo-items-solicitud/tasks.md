@@ -23,21 +23,21 @@ Cada grupo escribe primero sus pruebas y confirma que fallan por ausencia de la 
 
 ## 4. Catálogos
 
-- [ ] 4.1 Escribir pruebas del catálogo de Parámetros: `U_COMERCIO` y `TIP_NEC_COT` se cargan una vez por lote, `Bienes y servicios` no es válido para un ítem, y si Parámetros falla el lote responde `502` sin crear ítems (spec: Validación del tipo y de la unidad). Confirmar que fallan.
-- [ ] 4.2 Implementar la carga de catálogos con `ParametrosService` y verificar que 4.1 pasa.
+- [x] 4.1 Escribir pruebas del catálogo de Parámetros: `U_COMERCIO` y `TIP_NEC_COT` se cargan una vez por lote, `Bienes y servicios` no es válido para un ítem, y si Parámetros falla el lote responde `502` sin crear ítems (spec: Validación del tipo y de la unidad). Confirmar que fallan.
+- [x] 4.2 Implementar la carga de catálogos con `ParametrosService` y verificar que 4.1 pasa.
 
 ## 5. Validación de filas
 
-- [ ] 5.1 Escribir pruebas de validación de `Nombre` (texto libre no nulo, vacío o solo con espacios rechazado, más de 300 caracteres rechazado, `Monitor 27 IPS` aceptado fuera de catálogo) y de `Descripción` (14 caracteres rechazados). Confirmar que fallan (spec: Validación del nombre y de la descripción).
-- [ ] 5.2 Implementar la validación de filas que reúna las reglas de los grupos 2 a 5 y verificar que 5.1 pasa, con un motivo por fila rechazada.
+- [x] 5.1 Escribir pruebas de validación de `Nombre` (texto libre no nulo, vacío o solo con espacios rechazado, más de 300 caracteres rechazado, `Monitor 27 IPS` aceptado fuera de catálogo) y de `Descripción` (14 caracteres rechazados). Confirmar que fallan (spec: Validación del nombre y de la descripción).
+- [x] 5.2 Implementar la validación de filas que reúna las reglas de los grupos 2 a 5 y verificar que 5.1 pasa, con un motivo por fila rechazada.
 
 ## 6. Alta de ítems por lote
 
-- [ ] 6.1 Escribir una prueba que verifica que el alta manual de `Crear` sigue igual después de extraer la función interna (design: D6). Confirmar que pasa antes de la extracción y que sigue pasando después.
-- [ ] 6.2 Extraer la función interna de alta de `Crear` sin cambiar su comportamiento, y verificar que las pruebas existentes de `services/detalle_solicitud_*_test.go` siguen en verde.
-- [ ] 6.3 Escribir pruebas del alta por lote: `tipo_registro` es `CARGUE_MASIVO`, `DetSolicitudCotizacionId` es el máximo más uno y crece dentro del lote, la clasificación se recalcula una vez al terminar, y una fila rechazada no detiene las demás (spec: Alta de los ítems válidos, design: D7, D8, D9). Confirmar que fallan.
-- [ ] 6.4 Implementar el alta por lote sobre la función interna y verificar que 6.3 pasa.
-- [ ] 6.5 Escribir pruebas de respuesta: lote completo responde `201`, lote con filas rechazadas responde `206`, y versión fuera de Borrador a mitad del lote rechaza las filas restantes (spec: Alta de los ítems válidos). Confirmar que fallan, implementar y verificar que pasan.
+- [x] 6.1 Escribir una prueba que verifica que el alta manual de `Crear` sigue igual después de extraer la función interna (design: D6). Confirmar que pasa antes de la extracción y que sigue pasando después.
+- [x] 6.2 Extraer la función interna de alta de `Crear` sin cambiar su comportamiento, y verificar que las pruebas existentes de `services/detalle_solicitud_*_test.go` siguen en verde.
+- [x] 6.3 Escribir pruebas del alta por lote: `tipo_registro` es `CARGUE_MASIVO`, `DetSolicitudCotizacionId` es el máximo más uno y crece dentro del lote, la clasificación se recalcula una vez al terminar, y una fila rechazada no detiene las demás (spec: Alta de los ítems válidos, design: D7, D8, D9). Confirmar que fallan.
+- [x] 6.4 Implementar el alta por lote sobre la función interna y verificar que 6.3 pasa.
+- [x] 6.5 Escribir pruebas de respuesta: lote completo responde `201`, lote con filas rechazadas responde `206`, y versión fuera de Borrador a mitad del lote rechaza las filas restantes (spec: Alta de los ítems válidos). Confirmar que fallan, implementar y verificar que pasan.
 
 ## 7. Registro del resultado
 
