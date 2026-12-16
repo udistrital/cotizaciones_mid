@@ -127,7 +127,7 @@ El sistema SHALL validar `Tipo` contra `TIP_NEC_COT` de Parámetros y SHALL acep
 
 ### Requirement: Validación del nombre y de la descripción
 
-El sistema SHALL aceptar `Nombre` como texto libre no nulo, sin validar contra catálogo, y de hasta 300 caracteres. `Nombre` SHALL rechazarse si está vacío tras recortar sus espacios de los extremos. `Descripción` SHALL tener al menos 15 caracteres.
+El sistema SHALL aceptar `Nombre` como texto libre no nulo, sin validar contra catálogo, y de hasta 300 caracteres. `Nombre` SHALL rechazarse si está vacío tras recortar sus espacios de los extremos, o si supera 300 caracteres. `Descripción` SHALL tener al menos 15 caracteres.
 
 #### Scenario: Nombre fuera de catálogo
 
@@ -136,8 +136,13 @@ El sistema SHALL aceptar `Nombre` como texto libre no nulo, sin validar contra c
 
 #### Scenario: Nombre vacío
 
-- **WHEN** la celda `Nombre` está vacía
+- **WHEN** la celda `Nombre` está vacía o solo tiene espacios
 - **THEN** la fila se rechaza con el motivo "nombre obligatorio"
+
+#### Scenario: Nombre de más de 300 caracteres
+
+- **WHEN** la celda `Nombre` tiene 301 caracteres
+- **THEN** la fila se rechaza con el motivo "nombre de más de 300 caracteres"
 
 #### Scenario: Descripción corta
 
@@ -146,7 +151,7 @@ El sistema SHALL aceptar `Nombre` como texto libre no nulo, sin validar contra c
 
 ### Requirement: Interpretación de la cantidad
 
-El sistema SHALL interpretar `Cantidad` así: una celda numérica se acepta tal como está. En texto, el sistema SHALL eliminar los espacios y los guiones, SHALL tratar el punto y la coma como separadores decimales, y SHALL redondear a dos decimales con mitad hacia arriba. El sistema SHALL rechazar el texto que contenga letras, que tenga dos separadores decimales, o cuyo valor redondeado sea cero o negativo. Un valor de más de 12 dígitos enteros SHALL rechazarse.
+El sistema SHALL interpretar `Cantidad` así: una celda numérica se acepta tal como está. En texto, el sistema SHALL eliminar los espacios y los guiones, SHALL tratar el punto y la coma como separadores decimales, y SHALL redondear a dos decimales con mitad hacia arriba. El sistema SHALL rechazar el texto que contenga letras, que tenga dos separadores decimales, o cuyo valor redondeado sea cero o negativo. Una celda vacía SHALL rechazarse. Un valor de más de 12 dígitos enteros SHALL rechazarse.
 
 #### Scenario: Espacios como separador de miles
 
@@ -177,6 +182,21 @@ El sistema SHALL interpretar `Cantidad` así: una celda numérica se acepta tal 
 
 - **WHEN** la celda contiene `0,001`
 - **THEN** la fila se rechaza con el motivo "cantidad no válida" porque redondea a cero
+
+#### Scenario: Valor negativo o cero
+
+- **WHEN** la celda contiene `-5` o `0`
+- **THEN** la fila se rechaza con el motivo "cantidad no válida"
+
+#### Scenario: Celda vacía
+
+- **WHEN** la celda `Cantidad` está vacía
+- **THEN** la fila se rechaza con el motivo "cantidad no válida"
+
+#### Scenario: Trece dígitos enteros
+
+- **WHEN** la celda contiene `1234567890123`
+- **THEN** la fila se rechaza con el motivo "cantidad no válida"
 
 #### Scenario: Letras
 

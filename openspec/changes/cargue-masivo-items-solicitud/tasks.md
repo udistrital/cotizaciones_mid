@@ -11,7 +11,7 @@ Cada grupo escribe primero sus pruebas y confirma que fallan por ausencia de la 
 
 - [ ] 2.1 Escribir pruebas de normalización de nombres: `MéTRo` coincide con `METRO`, `QUILO` no coincide con `KILO`, `PALÉ/ESTIBA` coincide con `PALÉ / ESTIBA`, `PALE-ESTIBA` no coincide con `PALE / ESTIBA` (spec: Normalización de los valores de catálogo). Confirmar que fallan.
 - [ ] 2.2 Implementar la normalización (design: D4) y verificar que 2.1 pasa.
-- [ ] 2.3 Escribir pruebas de cantidad con los ejemplos de la spec: `100 000`, `10 0000`, `454,00`, `100,000`, `454,005`, `1.234,50`, `0,001`, `diez`, número en celda, y más de 12 dígitos enteros. Confirmar que fallan.
+- [ ] 2.3 Escribir pruebas de cantidad con los ejemplos de la spec: `100 000`, `10 0000`, `454,00`, `100,000`, `454,005`, `1.234,50`, `0,001`, `0`, `-5`, `diez`, celda vacía, número en celda, `1234567890123` (rechazado) y más de 12 dígitos enteros. Confirmar que fallan.
 - [ ] 2.4 Implementar el parseo de cantidad con aritmética decimal exacta (design: D5) y verificar que 2.3 pasa.
 - [ ] 2.5 Escribir prueba de detección de colisión: dos valores que normalizan igual producen 502 (design: D4). Confirmar que falla, implementar y verificar que pasa.
 
@@ -28,7 +28,7 @@ Cada grupo escribe primero sus pruebas y confirma que fallan por ausencia de la 
 
 ## 5. Validación de filas
 
-- [ ] 5.1 Escribir pruebas de validación de `Nombre` (texto libre no nulo, vacío rechazado, `Monitor 27 IPS` aceptado fuera de catálogo) y de `Descripción` (14 caracteres rechazados). Confirmar que fallan (spec: Validación del nombre y de la descripción).
+- [ ] 5.1 Escribir pruebas de validación de `Nombre` (texto libre no nulo, vacío o solo con espacios rechazado, más de 300 caracteres rechazado, `Monitor 27 IPS` aceptado fuera de catálogo) y de `Descripción` (14 caracteres rechazados). Confirmar que fallan (spec: Validación del nombre y de la descripción).
 - [ ] 5.2 Implementar la validación de filas que reúna las reglas de los grupos 2 a 5 y verificar que 5.1 pasa, con un motivo por fila rechazada.
 
 ## 6. Alta de ítems por lote
@@ -58,7 +58,7 @@ Cada grupo escribe primero sus pruebas y confirma que fallan por ausencia de la 
 
 ## 10. Verificación en vivo
 
-- [ ] 10.1 Con el CRUD local en 8085 y Parámetros de pruebas, cargar un xlsx con título y encabezado en la fila 2, con una fila válida, una con unidad `QUILO`, una con `Tipo` `Bienes y servicios` y una con cantidad `1.234,50`. Verificar que responde `206` con los motivos esperados, y que los ítems válidos y el registro en `cargue_masivo` existen. Registrar el resultado en `agora_documentacion:docs/integracion-mid/commentarios/verificacion/`.
+- [ ] 10.1 Con el CRUD local en 8085 y Parámetros de pruebas, cargar los archivos `test_01` a `test_11` de `agora_documentacion:docs/integracion-mid/commentarios/verificacion/verificacion_16-12-2026-01/` contra el MID. Comparar cada respuesta con `casos.json` de esa carpeta (código HTTP, `Correctos`, `Erróneos` y motivos). Verificar que los ítems válidos y el registro en `cargue_masivo` existen. Registrar el resultado en `agora_documentacion:docs/integracion-mid/commentarios/verificacion/`.
 - [ ] 10.2 Restaurar los registros creados durante la verificación en vivo y anotar la restauración en el mismo registro (política de datos de la documentación).
 - [ ] 10.3 Medir el tiempo de un lote de 50 filas válidas y el tiempo por fila. Registrar los valores en el registro de verificación para fijar el tope de filas del MF (design: D12).
 
