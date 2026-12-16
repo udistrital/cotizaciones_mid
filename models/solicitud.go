@@ -58,6 +58,14 @@ type SolicitudActualizacion struct {
 	PlazoEjecucion           *string `json:"PlazoEjecucion"`
 }
 
+// SolicitudCancelacion es el cuerpo de POST /v1/solicitud/{id}/cancelar.
+// Cancela una versión en estado Borrador y registra la justificación en el
+// historial de estados.
+type SolicitudCancelacion struct {
+	UsuarioModificacionId *int    `json:"UsuarioModificacionId"`
+	Justificacion         *string `json:"Justificacion"`
+}
+
 // SolicitudData es el contenido de Data en las respuestas del MID.
 // Id es el identificador de la versión (hist_mst_solicitud_cotizacion.id) y
 // SolicitudId el de la raíz (mst_solicitud_cotizacion.id). VersionId se

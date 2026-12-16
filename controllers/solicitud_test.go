@@ -51,6 +51,14 @@ func (f *servicioSolicitudFalso) Obtener(_ context.Context, id int, terceroID *i
 	return f.resultado, f.err
 }
 
+func (f *servicioSolicitudFalso) Cancelar(_ context.Context, id int, cuerpo []byte) (services.SolicitudResultado, error) {
+	f.llamado = true
+	f.metodo = "Cancelar"
+	f.id = id
+	f.cuerpo = cuerpo
+	return f.resultado, f.err
+}
+
 func ejecutarSolicitud(
 	t *testing.T,
 	servicio SolicitudServicio,
@@ -85,6 +93,8 @@ func ejecutarSolicitud(
 		c.Put()
 	case "GetOne":
 		c.GetOne()
+	case "Cancelar":
+		c.Cancelar()
 	default:
 		t.Fatalf("acción no soportada: %s", accion)
 	}
@@ -266,6 +276,34 @@ func TestGetOneSolicitudExitosa(t *testing.T) {
 	}
 	if !servicio.llamado || servicio.metodo != "Obtener" || servicio.id != 20 {
 		t.Fatalf("el service recibió id=%d", servicio.id)
+	}
+}
+
+func TestCancelarSolicitudExitosa(t *testing.T) {
+	servicio := &servicioSolicitudFalso{resultado: resultadoExitoso()}
+	cuerpo := `{"UsuarioModificacionId":100,"Justificacion":"Ya no se requiere"}`
+	rec := ejecutarSolicitud(t, servicio, "Cancelar", map[string]string{":id": "20"}, cuerpo, "application/json")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("código = %d, se esperaba 200\n%s", rec.Code, rec.Body.String())
+	}
+	resp := leerRespuestaSolicitud(t, rec)
+	if !resp.Success || resp.Status != "200" || resp.Message != "Solicitud de cotización cancelada" {
+		t.Fatalf("envelope = %+v", resp)
+	}
+	if !servicio.llamado || servicio.metodo != "Cancelar" || servicio.id != 20 || string(servicio.cuerpo) != cuerpo {
+		t.Fatalf("el service recibió id=%d cuerpo=%s", servicio.id, servicio.cuerpo)
+	}
+}
+
+func TestCancelarSolicitudIDInvalido(t *testing.T) {
+	servicio := &servicioSolicitudFalso{}
+	rec := ejecutarSolicitud(t, servicio, "Cancelar", map[string]string{":id": "abc"}, `{"UsuarioModificacionId":100,"Justificacion":"x"}`, "application/json")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("código = %d, se esperaba 400", rec.Code)
+	}
+	if servicio.llamado {
+		t.Fatal("no se debía llamar al service")
 	}
 }
 

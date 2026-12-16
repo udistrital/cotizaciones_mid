@@ -21,6 +21,7 @@ type SolicitudServicio interface {
 	Crear(ctx context.Context, entrada models.SolicitudCreacion) (services.SolicitudResultado, error)
 	Actualizar(ctx context.Context, id int, cuerpo []byte) (services.SolicitudResultado, error)
 	Obtener(ctx context.Context, id int, terceroID *int) (services.SolicitudResultado, error)
+	Cancelar(ctx context.Context, id int, cuerpo []byte) (services.SolicitudResultado, error)
 }
 
 var solicitudServicio SolicitudServicio
@@ -41,6 +42,7 @@ func (c *SolicitudController) URLMapping() {
 	c.Mapping("Post", c.Post)
 	c.Mapping("Put", c.Put)
 	c.Mapping("GetOne", c.GetOne)
+	c.Mapping("Cancelar", c.Cancelar)
 }
 
 // Post registra la solicitud base del paso 1 en estado Borrador.
@@ -159,6 +161,47 @@ func (c *SolicitudController) GetOne() {
 	}
 	responderResultadoSolicitud(&c.Controller, resultado, http.StatusOK,
 		"Solicitud de cotización consultada")
+}
+
+// Cancelar cambia el estado de una versión en Borrador a Cancelada y registra
+// la justificación en el historial. Solo lo permite el creador o el ordenador
+// del gasto.
+// @Title Cancelar
+// @Description Cancela una versión de la solicitud de cotización en estado Borrador
+// @Param id path int true "Id de la versión de la solicitud de cotización"
+// @Param body body models.SolicitudCancelacion true "usuario y justificación de la cancelación"
+// @Success 200 {object} models.SolicitudData
+// @Success 206 {object} models.SolicitudData
+// @Failure 400 petición inválida
+// @Failure 401 Parámetros rechazó el token
+// @Failure 403 sin permiso para cancelar la solicitud
+// @Failure 404 la versión de la solicitud no existe
+// @Failure 409 la versión no está en Borrador
+// @Failure 500 configuración incompleta
+// @Failure 502 cotizaciones_crud no disponible
+// @router /solicitud/:id/cancelar [post]
+func (c *SolicitudController) Cancelar() {
+	id, ok := leerIDRuta(&c.Controller, ":id", msgIDVersionInvalido)
+	if !ok {
+		return
+	}
+	cuerpo, ok := leerCuerpo(&c.Controller)
+	if !ok {
+		return
+	}
+	if solicitudServicio == nil {
+		utils.WriteError(&c.Controller, http.StatusInternalServerError,
+			"El servicio de solicitudes no está configurado", nil)
+		return
+	}
+
+	resultado, err := solicitudServicio.Cancelar(c.Ctx.Request.Context(), id, cuerpo)
+	if err != nil {
+		responderErrorSolicitud(&c.Controller, err)
+		return
+	}
+	responderResultadoSolicitud(&c.Controller, resultado, http.StatusOK,
+		"Solicitud de cotización cancelada")
 }
 
 // responderResultadoSolicitud escribe el envelope estándar. Un resultado

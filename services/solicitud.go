@@ -53,6 +53,9 @@ const (
 	msgPaso2Incompleto            = "El paso 2 requiere dependencias, fechas y criterio de selección"
 	msgVersionNoCreada            = "No se pudo crear la versión vigente de la solicitud"
 	msgEstadoNoCreado             = "No se pudo registrar el historial de estado de la solicitud"
+	msgCancelarSolicitud          = "No fue posible cancelar la solicitud de cotización"
+	msgSinPermisoCancelar         = "No tiene permisos para cancelar esta solicitud de cotización"
+	msgJustificacionCancelacion   = "La justificación de la cancelación es obligatoria"
 )
 
 var patronNumeroNecesidad = regexp.MustCompile(`^NEC-\d{4}-(\d+)$`)
@@ -66,6 +69,7 @@ const intentosEscrituraVersion = 2
 type SolicitudConfig struct {
 	TipoParametroEstadoSolicitud string
 	CodigoEstadoBorrador         string
+	CodigoEstadoCancelada        string
 }
 
 // ResolvedorEstado obtiene el Id de un parámetro por su código y el código de
@@ -385,6 +389,113 @@ func (s *SolicitudService) intentarActualizacion(
 	}, false, nil
 }
 
+// Cancelar cambia a Cancelada una versión en estado Borrador. Valida que el
+// usuario sea el creador o el ordenador del gasto y registra la justificación
+// en el historial de estados. El {id} de la ruta es la versión.
+func (s *SolicitudService) Cancelar(
+	ctx context.Context,
+	id int,
+	cuerpo []byte,
+) (SolicitudResultado, error) {
+	if id <= 0 {
+		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest, msgIDInvalido, nil)
+	}
+
+	var entrada models.SolicitudCancelacion
+	dec := json.NewDecoder(bytes.NewReader(cuerpo))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&entrada); err != nil {
+		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest,
+			"La petición no es un JSON válido o contiene campos no permitidos", err)
+	}
+	if err := asegurarFinJSON(dec); err != nil {
+		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest,
+			"La petición debe contener un único objeto JSON", err)
+	}
+	if entrada.UsuarioModificacionId == nil || *entrada.UsuarioModificacionId <= 0 {
+		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest, msgUsuarioModificacion, nil)
+	}
+	justificacion := ""
+	if entrada.Justificacion != nil {
+		justificacion = strings.TrimSpace(*entrada.Justificacion)
+	}
+	if justificacion == "" {
+		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest, msgJustificacionCancelacion, nil)
+	}
+	usuarioID := *entrada.UsuarioModificacionId
+
+	hist, actualRaw, mstID, err := s.cargarVersionPorID(ctx, id)
+	if err != nil {
+		return SolicitudResultado{}, err
+	}
+	estadoBorradorID, _, err := s.resolverBorrador(ctx)
+	if err != nil {
+		return SolicitudResultado{}, err
+	}
+	if hist.EstadoId != estadoBorradorID {
+		return SolicitudResultado{}, errorSolicitud(http.StatusConflict, msgSolicitudNoBorrador, nil)
+	}
+	esCreador := hist.UsuarioCreacionId != nil && *hist.UsuarioCreacionId == usuarioID
+	esOrdenador := hist.OrdenadorGastoId != nil && *hist.OrdenadorGastoId == usuarioID
+	if !esCreador && !esOrdenador {
+		return SolicitudResultado{}, errorSolicitud(http.StatusForbidden, msgSinPermisoCancelar, nil)
+	}
+
+	estadoCanceladaID, estadoCanceladaCodigo, err := s.resolverCancelada(ctx)
+	if err != nil {
+		return SolicitudResultado{}, err
+	}
+
+	actualRaw["Id"] = rawInt(hist.Id)
+	actualRaw["MstSolicitudCotizacionId"] = rawObjectId(mstID)
+	actualRaw["EstadoId"] = rawInt(estadoCanceladaID)
+	actualRaw["Activo"] = json.RawMessage("true")
+	if hist.UsuarioCreacionId != nil {
+		actualRaw["UsuarioCreacionId"] = rawInt(*hist.UsuarioCreacionId)
+	}
+	if hist.FechaCreacion != nil {
+		actualRaw["FechaCreacion"] = rawString(*hist.FechaCreacion)
+	}
+	actualRaw["UsuarioModificacionId"] = rawInt(usuarioID)
+
+	var respuesta respuestaConData
+	ok, status, err := PutCotizaciones(ctx, endpointHistorial(hist.Id), actualRaw, &respuesta)
+	if !ok {
+		if status == http.StatusNotFound {
+			return SolicitudResultado{}, errorSolicitud(http.StatusNotFound, msgVersionNoExiste, err)
+		}
+		return SolicitudResultado{}, errorSolicitud(http.StatusBadGateway, msgCancelarSolicitud, err)
+	}
+	histMap, err := mapaDesdeRaw(respuesta.Data)
+	if err != nil {
+		return SolicitudResultado{}, errorSolicitud(http.StatusBadGateway, msgCancelarSolicitud, err)
+	}
+	histMap = normalizarSolicitudMap(histMap, mstID)
+
+	data := models.SolicitudData{
+		Id:          hist.Id,
+		SolicitudId: mstID,
+		VersionId:   &hist.Id,
+		EstadoId:    estadoCanceladaID,
+		Estado:      estadoCanceladaCodigo,
+		Solicitud:   histMap,
+	}
+
+	if err := crearEstadoHistConJustificacion(ctx, hist.Id, estadoCanceladaID, usuarioID, usuarioID, justificacion); err != nil {
+		return SolicitudResultado{
+			Data: data,
+			Avisos: []utils.Aviso{{
+				Path:    endpointEstadoHistorial,
+				Service: "cotizaciones",
+				Message: msgEstadoNoCreado,
+				Kind:    "partial_cancel",
+			}},
+			Parcial: true,
+		}, nil
+	}
+	return SolicitudResultado{Data: data}, nil
+}
+
 // Obtener devuelve una versión de la solicitud. El {id} de la ruta es
 // hist_mst_solicitud_cotizacion.id. Incluye MaxDetSolicitudCotizacionId, el mayor
 // DetSolicitudCotizacionId de los ítems de la solicitud raíz, o 0 si no tiene
@@ -428,15 +539,28 @@ func (s *SolicitudService) Obtener(ctx context.Context, id int, terceroID *int) 
 
 // resolverBorrador obtiene de Parámetros el Id del estado Borrador.
 func (s *SolicitudService) resolverBorrador(ctx context.Context) (int, string, error) {
+	return s.resolverEstadoSolicitud(ctx, s.config.CodigoEstadoBorrador)
+}
+
+// resolverCancelada obtiene de Parámetros el Id del estado Cancelada.
+func (s *SolicitudService) resolverCancelada(ctx context.Context) (int, string, error) {
+	return s.resolverEstadoSolicitud(ctx, s.config.CodigoEstadoCancelada)
+}
+
+// resolverEstadoSolicitud resuelve un estado de EST_SOL_COT por su código.
+func (s *SolicitudService) resolverEstadoSolicitud(
+	ctx context.Context,
+	codigo string,
+) (int, string, error) {
 	if s.parametros == nil || strings.TrimSpace(s.config.TipoParametroEstadoSolicitud) == "" ||
-		strings.TrimSpace(s.config.CodigoEstadoBorrador) == "" {
+		strings.TrimSpace(codigo) == "" {
 		return 0, "", errorSolicitud(http.StatusInternalServerError, msgServicioNoConfigurado,
-			fmt.Errorf("estado Borrador no configurado"))
+			fmt.Errorf("estado de solicitud no configurado"))
 	}
 	id, err := s.parametros.ResolverPorCodigo(ctx,
-		s.config.TipoParametroEstadoSolicitud, s.config.CodigoEstadoBorrador)
+		s.config.TipoParametroEstadoSolicitud, codigo)
 	if err == nil {
-		return id, s.config.CodigoEstadoBorrador, nil
+		return id, codigo, nil
 	}
 	if errors.Is(err, errParametroNoEncontrado) {
 		return 0, "", errorSolicitud(http.StatusInternalServerError, msgServicioNoConfigurado, err)
@@ -567,11 +691,21 @@ func crearVersion(ctx context.Context, payload map[string]any) (int, map[string]
 
 // crearEstadoHist registra el estado inicial de la versión.
 func crearEstadoHist(ctx context.Context, histID, estadoID, responsable, usuarioID int) error {
+	return crearEstadoHistConJustificacion(ctx, histID, estadoID, responsable, usuarioID,
+		"Registro inicial de la solicitud en estado Borrador")
+}
+
+// crearEstadoHistConJustificacion registra un evento de estado de la versión.
+func crearEstadoHistConJustificacion(
+	ctx context.Context,
+	histID, estadoID, responsable, usuarioID int,
+	justificacion string,
+) error {
 	payload := map[string]any{
 		"HistMstSolicitudCotizacionId": map[string]any{"Id": histID},
 		"EstadoHistId":                 estadoID,
 		"ResponsableTerceroId":         responsable,
-		"Justificacion":                "Registro inicial de la solicitud en estado Borrador",
+		"Justificacion":                justificacion,
 		"UsuarioCreacionId":            usuarioID,
 	}
 	var respuesta respuestaConData
@@ -708,21 +842,11 @@ func validarCamposOpcionales(entrada models.SolicitudCreacion) error {
 	return nil
 }
 
-// clavesPaso2 identifica los campos propios del paso 2. Un PUT que incluya
-// alguno de ellos se valida como una actualización del paso 2 completo; un PUT
-// que solo traiga campos del paso 1 se aplica de forma parcial.
-var clavesPaso2 = []string{
-	"DependenciaSolicitanteId",
-	"DependenciaDestinoId",
-	"FechaApertura",
-	"FechaCierre",
-	"CriterioSeleccion",
-	"PlanAccion",
-}
-
-// validarActualizacion valida los campos enviados y, cuando el cuerpo incluye
-// el paso 2, exige los datos mínimos de ese paso. El paso 1 se puede corregir
-// sobre la misma versión: sus campos dejan de ser inmutables.
+// validarActualizacion valida los campos enviados en un PUT parcial. El paso 1
+// se puede corregir sobre la misma versión y el paso 2 se puede guardar campo a
+// campo mientras se diligencia el borrador: no se exige el paso completo. Las
+// reglas de formato y la relación apertura/cierre se aplican sobre la versión
+// fusionada cuando ambos valores están presentes.
 func validarActualizacion(
 	entrada models.SolicitudActualizacion,
 	campos map[string]json.RawMessage,
@@ -749,22 +873,7 @@ func validarActualizacion(
 	if err := validarIDsOpcionales(hist); err != nil {
 		return err
 	}
-	if incluyeClavesPaso2(campos) {
-		if err := validarPaso2(hist); err != nil {
-			return err
-		}
-	}
 	return nil
-}
-
-// incluyeClavesPaso2 indica si el cuerpo trae algún campo del paso 2.
-func incluyeClavesPaso2(campos map[string]json.RawMessage) bool {
-	for _, clave := range clavesPaso2 {
-		if _, presente := campos[clave]; presente {
-			return true
-		}
-	}
-	return false
 }
 
 // validarIDsOpcionales valida los IDs de pasos posteriores cuando llegan.
@@ -791,7 +900,8 @@ func validarIDsOpcionales(hist histSolicitud) error {
 }
 
 // validarPaso2 exige los datos mínimos del paso 2 en la versión fusionada.
-// El plan de acción es opcional.
+// Se conserva como apoyo para consumidores que necesiten validar el paso
+// completo, pero el PUT parcial no la aplica.
 func validarPaso2(hist histSolicitud) error {
 	if hist.DependenciaSolicitanteId == nil || *hist.DependenciaSolicitanteId <= 0 ||
 		hist.DependenciaDestinoId == nil || *hist.DependenciaDestinoId <= 0 ||

@@ -41,6 +41,8 @@ func main() {
 				"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
 			CodigoEstadoBorrador: textoEnvODefecto(
 				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR"),
+			CodigoEstadoCancelada: textoEnvODefecto(
+				"COTIZACIONES_CODIGO_ESTADO_CANCELADA", "CANCELADA"),
 		},
 		parametros,
 	)
