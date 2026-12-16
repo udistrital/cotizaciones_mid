@@ -58,6 +58,9 @@ func main() {
 		},
 		parametros,
 	))
+	controllers.ConfigurarDocumentoInformativoService(
+		services.NewDocumentoInformativoService(),
+	)
 
 	if beego.BConfig.RunMode == "dev" {
 		beego.BConfig.WebConfig.DirectoryIndex = true
