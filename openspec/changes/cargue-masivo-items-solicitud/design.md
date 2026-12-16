@@ -43,7 +43,7 @@ El MID consulta Parámetros con `ParametrosService` (`services/parametros.go`). 
 
 **D8. Recálculo de clasificación una vez por lote.** `Crear` recalcula la clasificación en cada alta. El lote lo hace una vez al terminar, con los ítems activos de la versión. Así se evita un costo por fila que el serverless obligaba a pagar.
 
-**D9. Filas independientes.** Una fila rechazada no detiene el lote. No hay transacción entre filas, así que un fallo del CRUD a mitad de lote deja los ítems ya creados y responde con el resumen. Se acepta esa limitación porque el CRUD no ofrece transacciones.
+**D9. Filas independientes.** Una fila rechazada no detiene el lote. Tampoco lo detiene una fila cuya escritura falla: el ítem no se reintenta y la fila va a `Erróneos` con el motivo "no fue posible registrar el ítem". La relación con la versión se reintenta hasta tres intentos en total, consultando antes de cada reintento si la relación activa ya existe; si los tres fallan, la fila va a `Erróneos` con el motivo "no fue posible relacionar el ítem con la versión". No hay transacción entre filas, así que un ítem creado cuya relación falla queda sin relación. El registro en `cargue_masivo` se reintenta hasta tres intentos en total; si los tres fallan, el MID responde `502` con el resumen completo.
 
 **D10. Registro del resultado.** El registro en `cargue_masivo` se escribe al terminar el lote, con `CargadoPorTerceroId = persona_id`, los totales y `respuesta` con la forma descrita en D14. `persona_id` equivale a `cargado_por_tercero_id`, según confirmó el usuario.
 
@@ -70,6 +70,7 @@ La forma de `Correctos` y `Erróneos` sigue el consumo de Sísifo en `plan_anual
 
 - **[Ítems creados sin registro]** Si el MID falla después de crear ítems y antes de escribir `cargue_masivo`, quedan ítems sin registro. → Se responde 502 cuando el registro falla. Si el proceso cae, no hay respaldo. Se acepta por la falta de transacciones del CRUD.
 - **[Lote lento]** Un archivo grande puede superar el tiempo que la ruta MF→MID tolera. Se asume el límite de 29 s de API Gateway, sin verificar. → El tope de filas se fija para que un lote termine en menos de 25 s, según la medición de la tarea 10.3.
+- **[Ítem creado con respuesta perdida]** Si el CRUD confirma la escritura del ítem y la respuesta se pierde, el MID reporta la fila como fallida con el motivo "no fue posible registrar el ítem", pero el ítem queda activo y no aparece en `Correctos`. El ítem no se reintenta, así que no hay verificación. Riesgo documentado, sin tratamiento por ahora.
 - **[Colisión de nombres normalizados]** Dos valores de catálogo podrían coincidir después de normalizar. → Se detecta al cargar la tabla y se responde 502. Hoy no hay colisiones en `U_COMERCIO` ni en `TIP_NEC_COT`, verificado el 16 de diciembre.
 - **[Texto libre en Nombre]** El cargue acepta nombres fuera de catálogo. → Decisión del usuario. El MF muestra esos valores en la lista y en el combo de edición.
 - **[Cantidad ambigua]** `100,000` se interpreta como 100. → Decisión del usuario. Se documenta en la spec y en la guía de la plantilla.
@@ -90,3 +91,4 @@ La forma de `Correctos` y `Erróneos` sigue el consumo de Sísifo en `plan_anual
 - **Política ante el corte de tiempo (pendiente de decisión).** Opciones: (1) limitar filas hasta que el lote quede por debajo de 25 s, según la medición, y ejecutar el lote con un contexto propio, de modo que termine aunque el cliente se desconecte; (2) además, un tope de tiempo en el MID que detenga el lote con margen, marque las filas no procesadas y responda `206`. La opción 2 no depende de la medición, pero cambia la spec con un resultado parcial por tiempo.
 - Tope de filas (D12), después de medir.
 - Tiempo máximo entre MF y MID (D12). Límite supuesto de 29 s de API Gateway, sin verificar (ver la sección siguiente).
+- **Respaldo en logs si el registro del lote falla (pendiente).** Si el registro en `cargue_masivo` falla después de crear ítems, el MID escribiría el resumen completo en su log de error. Esto solo es respaldo si los logs se conservan fuera del contenedor. Falta confirmar con el equipo de infraestructura si eso aplica.

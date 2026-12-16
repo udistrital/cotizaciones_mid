@@ -205,7 +205,7 @@ El sistema SHALL interpretar `Cantidad` así: una celda numérica se acepta tal 
 
 ### Requirement: Alta de los ítems válidos
 
-El sistema SHALL crear cada fila válida como ítem de la versión, con `tipo_registro` igual a `CARGUE_MASIVO`, con `DetSolicitudCotizacionId` asignado en el servidor como el máximo de la solicitud más uno, y con `UsuarioCreacionId` del cuerpo. Cada fila SHALL procesarse de forma independiente: una fila rechazada no impide crear las demás.
+El sistema SHALL crear cada fila válida como ítem de la versión, con `tipo_registro` igual a `CARGUE_MASIVO`, con `DetSolicitudCotizacionId` asignado en el servidor como el máximo de la solicitud más uno, y con `UsuarioCreacionId` del cuerpo. Cada fila SHALL procesarse de forma independiente: una fila rechazada, o cuya escritura falle, no impide crear las demás. La escritura de la relación del ítem con la versión SHALL repetirse hasta completar tres intentos en total, sin esperas entre ellos. Antes de cada reintento, el MID SHALL consultar si la relación activa ya existe, y si existe SHALL tratarla como creada. La escritura del ítem no SHALL repetirse.
 
 #### Scenario: Lote con todas las filas válidas
 
@@ -217,6 +217,16 @@ El sistema SHALL crear cada fila válida como ítem de la versión, con `tipo_re
 - **WHEN** algunas filas son válidas y otras no
 - **THEN** el MID crea los ítems válidos, lista cada fila rechazada con su motivo y responde `206`
 
+#### Scenario: Fallo al escribir el ítem
+
+- **WHEN** el CRUD no confirma la escritura del ítem de una fila válida
+- **THEN** el MID registra la fila en `Erróneos` con el motivo "no fue posible registrar el ítem", sin repetir la escritura, y continúa con las filas siguientes
+
+#### Scenario: Fallo al relacionar el ítem
+
+- **WHEN** la escritura de la relación del ítem con la versión falla
+- **THEN** el MID consulta si la relación activa ya existe; si existe, la fila se acepta. Si no existe, repite la escritura, hasta tres intentos en total. Si la consulta falla, cuenta como un intento fallido. Si los tres intentos fallan, registra la fila en `Erróneos` con el motivo "no fue posible relacionar el ítem con la versión" y continúa con las filas siguientes
+
 #### Scenario: Versión fuera de Borrador durante el lote
 
 - **WHEN** la versión deja de estar en Borrador antes de terminar el lote
@@ -224,7 +234,7 @@ El sistema SHALL crear cada fila válida como ítem de la versión, con `tipo_re
 
 ### Requirement: Registro del resultado
 
-El sistema SHALL registrar el resultado de cada lote procesado en `cargue_masivo` del CRUD, con los totales de filas, aceptadas y rechazadas, el `persona_id` como tercero que carga, el `enlace_plantilla` recibido y la `respuesta` con la forma del requisito "Forma de la respuesta del lote". El registro SHALL escribirse una sola vez, al terminar el lote.
+El sistema SHALL registrar el resultado de cada lote procesado en `cargue_masivo` del CRUD, con los totales de filas, aceptadas y rechazadas, el `persona_id` como tercero que carga, el `enlace_plantilla` recibido y la `respuesta` con la forma del requisito "Forma de la respuesta del lote". El registro SHALL escribirse al terminar el lote. Si la escritura falla, el MID SHALL repetirla hasta completar tres intentos en total, sin esperas entre ellos.
 
 #### Scenario: Respuesta con filas aceptadas y rechazadas
 
@@ -246,10 +256,15 @@ El sistema SHALL registrar el resultado de cada lote procesado en `cargue_masivo
 - **WHEN** el archivo no pasa la lectura de plantilla
 - **THEN** no se escribe registro en `cargue_masivo`
 
+#### Scenario: Reintento del registro
+
+- **WHEN** la escritura en `cargue_masivo` falla
+- **THEN** el MID repite la escritura, hasta tres intentos en total
+
 #### Scenario: Fallo al registrar
 
-- **WHEN** los ítems se crearon y la escritura en `cargue_masivo` falla
-- **THEN** el MID responde `502` con el resumen del lote y el aviso de que el resultado no quedó registrado
+- **WHEN** los ítems se crearon y los tres intentos de escritura en `cargue_masivo` fallan
+- **THEN** el MID responde `502` con el resumen completo del lote en `Data` (`Correctos` y `Erróneos`) y el aviso de que el resultado no quedó registrado
 
 ### Requirement: Forma de la respuesta del lote
 
