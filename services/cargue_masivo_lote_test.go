@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -56,7 +57,7 @@ func cuentaEscrituras(crud *crudRutasFalso, clave string) int {
 }
 
 // ejecutarLote corre el cargue sobre la versión 5 con los catálogos de prueba.
-func ejecutarLote(filas ...filaCargue) (resultadoLote, error) {
+func ejecutarLote(filas ...filaCargue) (ResultadoLote, error) {
 	return servicioItemsCodigos().cargarItemsLote(context.Background(), 5, filas, usuarioCargueLote, catalogoCarguePrueba())
 }
 
@@ -154,12 +155,120 @@ func TestEstadoRespuestaLote(t *testing.T) {
 		{"ninguna fila aceptada", 0, 2, http.StatusPartialContent},
 	}
 	for _, c := range casos {
-		res := resultadoLote{
-			Correctos: make([]resultadoCreado, c.aceptados),
-			Erroneos:  make([]resultadoRechazado, c.rechazados),
+		res := ResultadoLote{
+			Correctos: make([]ResultadoCreado, c.aceptados),
+			Erroneos:  make([]ResultadoRechazado, c.rechazados),
 		}
 		if estado := estadoRespuestaLote(res); estado != c.estado {
 			t.Fatalf("%s: estado = %d, se esperaba %d", c.nombre, estado, c.estado)
 		}
+	}
+}
+
+const rutaRelacionPostLote = "POST /v1/rel_hist_mst_det_solicitud_cotizacion"
+
+// respuestasRuta fija una secuencia de estados y cuerpos para una ruta del CRUD
+// simulado, incluidas las escrituras, que prepararLote no puede fijar con errores.
+func respuestasRuta(crud *crudRutasFalso, clave string, estados []int, cuerpos []string) {
+	crud.mu.Lock()
+	defer crud.mu.Unlock()
+	crud.rutas[clave] = &respuestaRuta{estados: estados, cuerpos: cuerpos}
+}
+
+// relacionVigenteJSON devuelve la lista de relaciones activas que tiene el ítem
+// con la versión, tal como la devuelve el CRUD.
+func relacionVigenteJSON(versionID, itemID int) string {
+	return fmt.Sprintf(`{"Success":true,"Status":"200","Data":[{"Id":9201,"MaestroId":{"Id":%d},"DetalleId":{"Id":%d},"Activo":true}],"Total":1}`,
+		versionID, itemID)
+}
+
+func TestCargueLoteFalloDeItemNoSeReintentaYElLoteContinua(t *testing.T) {
+	crud := prepararLote(t, estadoBorradorPrueba)
+	respuestasRuta(crud, rutaPostItemLote, []int{http.StatusInternalServerError, http.StatusCreated},
+		[]string{`{"Success":false}`, detalleCompletoJSON(201, 1, idBienPrueba, true)})
+
+	res, err := ejecutarLote(
+		filaCarguePrueba(func(f *filaCargue) { f.Idx = 3 }),
+		filaCarguePrueba(func(f *filaCargue) { f.Idx = 4 }),
+	)
+	if err != nil {
+		t.Fatalf("cargarItemsLote err = %v", err)
+	}
+	if len(res.Erroneos) != 1 || res.Erroneos[0].Idx != 3 || res.Erroneos[0].Error != motivoNoRegistrarItem {
+		t.Fatalf("erróneos = %+v, se esperaba la fila 3 con %q", res.Erroneos, motivoNoRegistrarItem)
+	}
+	if len(res.Correctos) != 1 || res.Correctos[0].Idx != 4 || res.Correctos[0].DetSolicitudCotizacionId != 1 {
+		t.Fatalf("correctos = %+v, se esperaba la fila 4 con identificador 1", res.Correctos)
+	}
+	if n := crud.Visitas(rutaPostItemLote); n != 2 {
+		t.Fatalf("escrituras de ítem = %d, se esperaban 2 (una por fila, sin reintento)", n)
+	}
+}
+
+func TestCargueLoteRelacionFallaUnaVezYSeConfirmaEnElReintento(t *testing.T) {
+	crud := prepararLote(t, estadoBorradorPrueba)
+	respuestasRuta(crud, rutaRelacionPostLote, []int{http.StatusInternalServerError, http.StatusCreated},
+		[]string{`{"Success":false}`, `{"Success":true,"Status":"201","Data":{"Id":9201,"Activo":true}}`})
+
+	res, err := ejecutarLote(filaCarguePrueba(nil))
+	if err != nil {
+		t.Fatalf("cargarItemsLote err = %v", err)
+	}
+	if len(res.Erroneos) != 0 || len(res.Correctos) != 1 {
+		t.Fatalf("resultado = %+v, se esperaba una fila creada", res)
+	}
+	if n := crud.Visitas(rutaRelacionPostLote); n != 2 {
+		t.Fatalf("escrituras de relación = %d, se esperaban 2", n)
+	}
+}
+
+func TestCargueLoteRelacionFallaTresVecesRechazaLaFila(t *testing.T) {
+	crud := prepararLote(t, estadoBorradorPrueba)
+	respuestasRuta(crud, rutaRelacionPostLote, []int{http.StatusInternalServerError},
+		[]string{`{"Success":false}`})
+
+	res, err := ejecutarLote(filaCarguePrueba(func(f *filaCargue) { f.Idx = 3 }))
+	if err != nil {
+		t.Fatalf("cargarItemsLote err = %v", err)
+	}
+	if len(res.Correctos) != 0 || len(res.Erroneos) != 1 || res.Erroneos[0].Error != motivoNoRelacionarItem {
+		t.Fatalf("resultado = %+v, se esperaba la fila 3 con %q", res, motivoNoRelacionarItem)
+	}
+	if n := crud.Visitas(rutaRelacionPostLote); n != 3 {
+		t.Fatalf("escrituras de relación = %d, se esperaban 3", n)
+	}
+	if n := crud.Visitas(rutaPostItemLote); n != 1 {
+		t.Fatalf("escrituras de ítem = %d, el ítem no se reintenta", n)
+	}
+}
+
+func TestRelacionarItemConReintentosNoDuplicaSiLaRelacionYaExiste(t *testing.T) {
+	crud := nuevoCRUDRutasFalso()
+	crud.Responder(rutaRelacionPostLote, http.StatusInternalServerError, `{"Success":false}`)
+	crud.Responder(rutaItemsLote, http.StatusOK, relacionVigenteJSON(5, 201))
+	nuevoCRUDRutas(t, crud)
+
+	if err := relacionarItemConReintentos(context.Background(), 5, 201, 6635); err != nil {
+		t.Fatalf("relacionarItemConReintentos err = %v, se esperaba éxito porque la relación ya existe", err)
+	}
+	if n := crud.Visitas(rutaRelacionPostLote); n != 1 {
+		t.Fatalf("escrituras de relación = %d, se esperaba 1 sin reintento", n)
+	}
+}
+
+func TestRelacionarItemConReintentosConsultaFallidaCuentaComoIntento(t *testing.T) {
+	crud := nuevoCRUDRutasFalso()
+	crud.Responder(rutaRelacionPostLote, http.StatusInternalServerError, `{"Success":false}`)
+	crud.Responder(rutaItemsLote, http.StatusInternalServerError, `{"Success":false}`)
+	nuevoCRUDRutas(t, crud)
+
+	if err := relacionarItemConReintentos(context.Background(), 5, 201, 6635); err == nil {
+		t.Fatal("relacionarItemConReintentos no devolvió error con todos los intentos fallidos")
+	}
+	if n := crud.Visitas(rutaRelacionPostLote); n != 1 {
+		t.Fatalf("escrituras de relación = %d, se esperaba 1: los intentos sin consulta válida no escriben", n)
+	}
+	if n := crud.Visitas(rutaItemsLote); n != 2 {
+		t.Fatalf("consultas previas a reintentos = %d, se esperaban 2", n)
 	}
 }

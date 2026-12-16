@@ -9,33 +9,39 @@ import (
 	"github.com/udistrital/cotizaciones_mid/models"
 )
 
-// motivoVersionNoBorrador es el motivo de las filas que no se crean porque la
-// versión dejó de estar en Borrador durante el lote.
-const motivoVersionNoBorrador = "la versión no está en Borrador"
+// Motivos de las filas que no se crean por un fallo del CRUD. Son el texto que
+// ve el usuario en Erróneos.
+const (
+	motivoVersionNoBorrador = "la versión no está en Borrador"
+	motivoNoRegistrarItem   = "no fue posible registrar el ítem"
+	motivoNoRelacionarItem  = "no fue posible relacionar el ítem con la versión"
+	intentosRelacionItem    = 3
+)
 
-// resultadoCreado es una fila aceptada. DetSolicitudCotizacionId es el
+// ResultadoCreado es una fila aceptada. DetSolicitudCotizacionId es el
 // identificador que ve el usuario; HistDetSolicitudCotizacionId es el del sistema.
-type resultadoCreado struct {
-	Idx                          int
-	DetSolicitudCotizacionId     int
-	HistDetSolicitudCotizacionId int
+type ResultadoCreado struct {
+	Idx                          int `json:"Idx"`
+	DetSolicitudCotizacionId     int `json:"DetSolicitudCotizacionId"`
+	HistDetSolicitudCotizacionId int `json:"HistDetSolicitudCotizacionId"`
 }
 
-// resultadoRechazado es una fila que no se creó, con el motivo.
-type resultadoRechazado struct {
-	Idx   int
-	Error string
+// ResultadoRechazado es una fila que no se creó, con el motivo.
+type ResultadoRechazado struct {
+	Idx   int    `json:"Idx"`
+	Error string `json:"Error"`
 }
 
-// resultadoLote es el resumen de un lote: las filas creadas y las rechazadas.
-type resultadoLote struct {
-	Correctos []resultadoCreado
-	Erroneos  []resultadoRechazado
+// ResultadoLote es el resumen de un lote. Su forma JSON es la que se guarda en
+// cargue_masivo.respuesta y se devuelve en Data.
+type ResultadoLote struct {
+	Correctos []ResultadoCreado    `json:"Correctos"`
+	Erroneos  []ResultadoRechazado `json:"Erróneos"`
 }
 
 // estadoRespuestaLote devuelve 201 si todas las filas se crearon, y 206 si alguna
 // se rechazó, incluido el caso en que no se creó ninguna.
-func estadoRespuestaLote(res resultadoLote) int {
+func estadoRespuestaLote(res ResultadoLote) int {
 	if len(res.Erroneos) == 0 {
 		return http.StatusCreated
 	}
@@ -50,11 +56,13 @@ func estadoRespuestaLote(res resultadoLote) int {
 // Borrador, esa fila y las siguientes se rechazan. La clasificación se recalcula
 // una sola vez al terminar, si se creó algún ítem.
 //
-// Las filas rechazadas no detienen el lote. Un fallo del CRUD devuelve el error
-// junto con el resultado de las filas que ya se procesaron.
+// Una fila cuyo ítem no se escribe va a Erróneos sin reintento. Una fila cuyo ítem
+// se escribió pero cuya relación no se confirma va a Erróneos después de los
+// reintentos de la relación. Ninguno de estos fallos detiene el lote. El error que
+// devuelve la función es solo de lectura de la versión o de la clasificación.
 func (s *DetalleSolicitudService) cargarItemsLote(ctx context.Context, versionID int,
-	filas []filaCargue, usuarioID int, cat catalogosCargue) (resultadoLote, error) {
-	var res resultadoLote
+	filas []filaCargue, usuarioID int, cat catalogosCargue) (ResultadoLote, error) {
+	res := ResultadoLote{Correctos: []ResultadoCreado{}, Erroneos: []ResultadoRechazado{}}
 	version, err := s.resolverVersionEscribible(ctx, versionID)
 	if err != nil {
 		return res, err
@@ -76,7 +84,7 @@ func (s *DetalleSolicitudService) cargarItemsLote(ctx context.Context, versionID
 	for _, fila := range filas {
 		campos, motivo := validarFilaCargue(fila, cat)
 		if motivo != "" {
-			res.Erroneos = append(res.Erroneos, resultadoRechazado{Idx: fila.Idx, Error: motivo})
+			res.Erroneos = append(res.Erroneos, ResultadoRechazado{Idx: fila.Idx, Error: motivo})
 			continue
 		}
 		if !fueraDeBorrador {
@@ -90,7 +98,7 @@ func (s *DetalleSolicitudService) cargarItemsLote(ctx context.Context, versionID
 			}
 		}
 		if fueraDeBorrador {
-			res.Erroneos = append(res.Erroneos, resultadoRechazado{Idx: fila.Idx, Error: motivoVersionNoBorrador})
+			res.Erroneos = append(res.Erroneos, ResultadoRechazado{Idx: fila.Idx, Error: motivoVersionNoBorrador})
 			continue
 		}
 
@@ -100,17 +108,21 @@ func (s *DetalleSolicitudService) cargarItemsLote(ctx context.Context, versionID
 			UsuarioCreacionId:        &usuarioID,
 			CamposDetalleSolicitud:   campos,
 		}
-		item, err := s.altaItem(ctx, versionID, version, activos, entrada, models.TipoRegistroCargueMasivo)
+		item, err := s.crearItem(ctx, version.mstID, entrada, models.TipoRegistroCargueMasivo)
 		if err != nil {
-			return res, err
+			res.Erroneos = append(res.Erroneos, ResultadoRechazado{Idx: fila.Idx, Error: motivoNoRegistrarItem})
+			continue
 		}
-		activos = append(activos, itemVersion{item: item})
-		res.Correctos = append(res.Correctos, resultadoCreado{
+		siguiente++
+		if err := relacionarItemConReintentos(ctx, versionID, item.Id, usuarioID); err != nil {
+			res.Erroneos = append(res.Erroneos, ResultadoRechazado{Idx: fila.Idx, Error: motivoNoRelacionarItem})
+			continue
+		}
+		res.Correctos = append(res.Correctos, ResultadoCreado{
 			Idx:                          fila.Idx,
 			DetSolicitudCotizacionId:     id,
 			HistDetSolicitudCotizacionId: item.Id,
 		})
-		siguiente++
 	}
 
 	if len(res.Correctos) == 0 {
@@ -128,6 +140,33 @@ func (s *DetalleSolicitudService) cargarItemsLote(ctx context.Context, versionID
 		return res, err
 	}
 	return res, nil
+}
+
+// relacionarItemConReintentos relaciona el ítem con la versión, hasta
+// intentosRelacionItem intentos en total. Antes de cada reintento consulta si la
+// relación activa ya existe; si existe, la trata como creada, para no duplicarla
+// cuando se pierde la respuesta del CRUD. Un intento cuya consulta falla cuenta
+// como fallido y no escribe.
+func relacionarItemConReintentos(ctx context.Context, versionID, itemID, usuarioID int) error {
+	var ultimo error
+	for intento := 1; intento <= intentosRelacionItem; intento++ {
+		if intento > 1 {
+			relaciones, err := relacionesDelItem(ctx, itemID)
+			if err != nil {
+				ultimo = err
+				continue
+			}
+			if _, ok := relacionDeVersion(relaciones, versionID); ok {
+				return nil
+			}
+		}
+		err := crearRelacionItem(ctx, versionID, itemID, usuarioID)
+		if err == nil {
+			return nil
+		}
+		ultimo = err
+	}
+	return ultimo
 }
 
 // codigoErrorSolicitud devuelve el código HTTP de un SolicitudError, o 0 si el

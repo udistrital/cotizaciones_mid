@@ -205,7 +205,7 @@ El sistema SHALL interpretar `Cantidad` así: una celda numérica se acepta tal 
 
 ### Requirement: Alta de los ítems válidos
 
-El sistema SHALL crear cada fila válida como ítem de la versión, con `tipo_registro` igual a `CARGUE_MASIVO`, con `DetSolicitudCotizacionId` asignado en el servidor como el máximo de la solicitud más uno, y con `UsuarioCreacionId` del cuerpo. Cada fila SHALL procesarse de forma independiente: una fila rechazada, o cuya escritura falle, no impide crear las demás. La escritura de la relación del ítem con la versión SHALL repetirse hasta completar tres intentos en total, sin esperas entre ellos. Antes de cada reintento, el MID SHALL consultar si la relación activa ya existe, y si existe SHALL tratarla como creada. La escritura del ítem no SHALL repetirse.
+El sistema SHALL crear cada fila válida como ítem de la versión, con `tipo_registro` igual a `CARGUE_MASIVO`, con `DetSolicitudCotizacionId` asignado en el servidor como el máximo de la solicitud más uno, y con `UsuarioCreacionId` del cuerpo. Cada fila SHALL procesarse de forma independiente: una fila rechazada, o cuya escritura falle, no impide crear las demás.
 
 #### Scenario: Lote con todas las filas válidas
 
@@ -222,15 +222,19 @@ El sistema SHALL crear cada fila válida como ítem de la versión, con `tipo_re
 - **WHEN** el CRUD no confirma la escritura del ítem de una fila válida
 - **THEN** el MID registra la fila en `Erróneos` con el motivo "no fue posible registrar el ítem", sin repetir la escritura, y continúa con las filas siguientes
 
-#### Scenario: Fallo al relacionar el ítem
-
-- **WHEN** la escritura de la relación del ítem con la versión falla
-- **THEN** el MID consulta si la relación activa ya existe; si existe, la fila se acepta. Si no existe, repite la escritura, hasta tres intentos en total. Si la consulta falla, cuenta como un intento fallido. Si los tres intentos fallan, registra la fila en `Erróneos` con el motivo "no fue posible relacionar el ítem con la versión" y continúa con las filas siguientes
-
 #### Scenario: Versión fuera de Borrador durante el lote
 
 - **WHEN** la versión deja de estar en Borrador antes de terminar el lote
 - **THEN** las filas restantes se rechazan con el motivo "la versión no está en Borrador"
+
+### Requirement: Reintento de la relación del ítem
+
+La escritura de la relación del ítem con la versión SHALL repetirse hasta completar tres intentos en total, sin esperas entre ellos. Antes de cada reintento, el MID SHALL consultar si la relación activa ya existe, y si existe SHALL tratarla como creada. La escritura del ítem no SHALL repetirse.
+
+#### Scenario: Fallo al relacionar el ítem
+
+- **WHEN** la escritura de la relación del ítem con la versión falla
+- **THEN** el MID consulta si la relación activa ya existe; si existe, la fila se acepta. Si no existe, repite la escritura, hasta tres intentos en total. Si la consulta falla, cuenta como un intento fallido. Si los tres intentos fallan, registra la fila en `Erróneos` con el motivo "no fue posible relacionar el ítem con la versión" y continúa con las filas siguientes
 
 ### Requirement: Registro del resultado
 

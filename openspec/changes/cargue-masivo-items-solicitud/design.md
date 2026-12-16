@@ -37,7 +37,7 @@ El MID consulta Parámetros con `ParametrosService` (`services/parametros.go`). 
 
 **D5. Cantidad con aritmética decimal exacta.** Las celdas numéricas se leen con la opción `RawCellValue` de excelize, que devuelve el valor almacenado y no el texto con formato. Las celdas de texto se interpretan como texto. El texto se convierte con aritmética decimal, sin flotantes, para que el redondeo sea exacto. El redondeo es mitad hacia arriba a dos decimales. La validación de dígitos enteros (12) y de signo se hace después del redondeo. El MID acepta el valor redondeado como número, así que `validarCantidad` no cambia.
 
-**D6. Alta por lote en lugar de HTTP por fila.** Se extrae de `Crear` una función interna que recibe la versión ya resuelta, el maestro, el identificador asignado y el tipo de registro. `Crear` y el cargue la usan. El alta manual no cambia su contrato HTTP. El cargue resuelve la versión una sola vez por lote.
+**D6. Alta por lote en lugar de HTTP por fila.** Se extrae de `Crear` una función interna (`altaItem`) que recibe la versión ya resuelta, el maestro, el identificador asignado y el tipo de registro. Solo `Crear` la usa. El cargue llama a `crearItem` y a `relacionarItemConReintentos` por separado, porque cada fallo tiene tratamiento propio (ver D9). El alta manual no cambia su contrato HTTP. El cargue resuelve la versión una sola vez por lote.
 
 **D7. Identificador de ítem en el servidor.** Cada fila recibe `DetSolicitudCotizacionId` como el máximo de la solicitud más uno, calculado con `maximoDetSolicitudCotizacionId` de `services/solicitud_maximo.go`, que se actualiza después de cada alta dentro del lote.
 

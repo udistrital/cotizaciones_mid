@@ -43,6 +43,51 @@ func init() {
 			Filters:          nil,
 			Params:           nil})
 
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DetalleSolicitudController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DetalleSolicitudController"],
+		beego.ControllerComments{
+			Method:           "CargueMasivo",
+			Router:           `/solicitud/:id/detalle/cargue-masivo`,
+			AllowHTTPMethods: []string{"post"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoRequeridoController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoRequeridoController"],
+		beego.ControllerComments{
+			Method:           "GetAll",
+			Router:           `/documento/solicitud/:idSolicitud`,
+			AllowHTTPMethods: []string{"get"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoRequeridoController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoRequeridoController"],
+		beego.ControllerComments{
+			Method:           "Post",
+			Router:           `/documento/solicitud/:idSolicitud`,
+			AllowHTTPMethods: []string{"post"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoRequeridoController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoRequeridoController"],
+		beego.ControllerComments{
+			Method:           "Put",
+			Router:           `/documento/solicitud/:idSolicitud/:idDocumento`,
+			AllowHTTPMethods: []string{"put"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoRequeridoController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoRequeridoController"],
+		beego.ControllerComments{
+			Method:           "Delete",
+			Router:           `/documento/solicitud/:idSolicitud/:idDocumento`,
+			AllowHTTPMethods: []string{"delete"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
 	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudController"],
 		beego.ControllerComments{
 			Method:           "Post",
