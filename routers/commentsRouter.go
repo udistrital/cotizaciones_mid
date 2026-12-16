@@ -70,4 +70,22 @@ func init() {
 			Filters:          nil,
 			Params:           nil})
 
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudListadoController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudListadoController"],
+		beego.ControllerComments{
+			Method:           "GetAllSolicitante",
+			Router:           `/solicitudes-cotizacion/solicitante/:terceroId`,
+			AllowHTTPMethods: []string{"get"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudListadoController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:SolicitudListadoController"],
+		beego.ControllerComments{
+			Method:           "GetAllEncargado",
+			Router:           `/solicitudes-cotizacion/encargado/:terceroId`,
+			AllowHTTPMethods: []string{"get"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
 }

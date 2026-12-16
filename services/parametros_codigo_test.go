@@ -108,6 +108,52 @@ func TestResolverPorCodigoCacheaNegativo(t *testing.T) {
 	}
 }
 
+func TestResolverCatalogoDevuelveActivosYCacea(t *testing.T) {
+	falso := &parametrosFalso{
+		status: http.StatusOK,
+		cuerpo: `{"Success":true,"Status":"200","Data":[
+			{"Id":8194,"CodigoAbreviacion":"BORRADOR","Activo":true,"TipoParametroId":{"CodigoAbreviacion":"EST_SOL_COT"}},
+			{"Id":8195,"CodigoAbreviacion":"PUBLICADA","Activo":true,"TipoParametroId":{"CodigoAbreviacion":"EST_SOL_COT"}},
+			{"Id":8196,"CodigoAbreviacion":"INACTIVO","Activo":false,"TipoParametroId":{"CodigoAbreviacion":"EST_SOL_COT"}},
+			{"Id":9000,"CodigoAbreviacion":"BIEN","Activo":true,"TipoParametroId":{"CodigoAbreviacion":"TIP_NEC_COT"}}
+		],"Total":4}`,
+	}
+	nuevoParametrosFalso(t, falso)
+
+	resolvedor := NewParametroResolver()
+	valores, err := resolvedor.ResolverCatalogo(context.Background(), "EST_SOL_COT")
+	if err != nil {
+		t.Fatalf("ResolverCatalogo devolvió error: %v", err)
+	}
+	if len(valores) != 2 || valores[8194] != "BORRADOR" || valores[8195] != "PUBLICADA" {
+		t.Fatalf("catálogo = %+v", valores)
+	}
+	if falso.query != "TipoParametroId.CodigoAbreviacion:EST_SOL_COT,Activo:true" {
+		t.Fatalf("query inesperada: %s", falso.query)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := resolvedor.ResolverCatalogo(context.Background(), "EST_SOL_COT"); err != nil {
+			t.Fatalf("llamada %d: %v", i+1, err)
+		}
+	}
+	if falso.llamadas != 1 {
+		t.Fatalf("llamadas = %d, se esperaba 1 por caché", falso.llamadas)
+	}
+}
+
+func TestResolverCatalogoSinParametros(t *testing.T) {
+	falso := &parametrosFalso{
+		status: http.StatusOK,
+		cuerpo: `{"Success":true,"Status":"200","Data":[],"Total":0}`,
+	}
+	nuevoParametrosFalso(t, falso)
+	resolvedor := NewParametroResolver()
+	_, err := resolvedor.ResolverCatalogo(context.Background(), "EST_SOL_COT")
+	if !errors.Is(err, errParametroNoEncontrado) {
+		t.Fatalf("error = %v, se esperaba errParametroNoEncontrado", err)
+	}
+}
+
 func TestResolverPorCodigoPropagaStatus(t *testing.T) {
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
 		falso := &parametrosFalso{

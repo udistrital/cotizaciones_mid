@@ -125,6 +125,7 @@ type histSolicitud struct {
 	FechaProcesamiento       *string     `json:"FechaProcesamiento"`
 	EstadoId                 int         `json:"EstadoId"`
 	UnidadEjecutoraId        *int        `json:"UnidadEjecutoraId"`
+	TipoBienServicioId       *int        `json:"TipoBienServicioId"`
 	Titulo                   *string     `json:"Titulo"`
 	FechaApertura            *string     `json:"FechaApertura"`
 	FechaCierre              *string     `json:"FechaCierre"`
