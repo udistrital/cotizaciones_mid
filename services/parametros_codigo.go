@@ -42,11 +42,27 @@ func (e *errorConsultaParametro) Unwrap() error { return e.causa }
 // por código.
 type parametroCodigoCRUD struct {
 	Id                int    `json:"Id"`
+	Nombre            string `json:"Nombre"`
 	CodigoAbreviacion string `json:"CodigoAbreviacion"`
 	Activo            bool   `json:"Activo"`
 	TipoParametroId   *struct {
 		CodigoAbreviacion string `json:"CodigoAbreviacion"`
 	} `json:"TipoParametroId"`
+}
+
+// ParametroResumen es la información mínima de un parámetro que necesita el
+// ensamblado del detalle de una solicitud.
+type ParametroResumen struct {
+	Id                  int
+	Nombre              string
+	CodigoAbreviacion   string
+	TipoParametroCodigo string
+}
+
+type entradaCacheParametroId struct {
+	valor  ParametroResumen
+	existe bool
+	expira time.Time
 }
 
 type entradaCacheParametro struct {
@@ -68,6 +84,7 @@ type ParametroResolver struct {
 	mu          sync.Mutex
 	cache       map[string]entradaCacheParametro
 	catalogos   map[string]entradaCacheCatalogo
+	porId       map[int]entradaCacheParametroId
 	ttlPositivo time.Duration
 	ttlNegativo time.Duration
 	ahora       func() time.Time
@@ -78,6 +95,7 @@ func NewParametroResolver() *ParametroResolver {
 	return &ParametroResolver{
 		cache:       map[string]entradaCacheParametro{},
 		catalogos:   map[string]entradaCacheCatalogo{},
+		porId:       map[int]entradaCacheParametroId{},
 		ttlPositivo: ttlParametroPositivo,
 		ttlNegativo: ttlParametroNegativo,
 		ahora:       time.Now,
@@ -225,6 +243,82 @@ func (r *ParametroResolver) guardarCacheCatalogo(tipo string, valores map[int]st
 		valores: valores,
 		expira:  r.ahora().Add(r.ttlPositivo),
 	}
+}
+
+// ResolverPorId obtiene la información básica de un parámetro activo por su
+// Id. Devuelve errParametroNoEncontrado si no existe o está inactivo, y
+// *errorConsultaParametro si Parámetros falla. La consulta reenvía el
+// Authorization que trae ctx.
+func (r *ParametroResolver) ResolverPorId(ctx context.Context, id int) (ParametroResumen, error) {
+	if id <= 0 {
+		return ParametroResumen{}, fmt.Errorf("el Id del parámetro debe ser positivo")
+	}
+	if valor, existe, ok := r.leerCachePorId(id); ok {
+		if !existe {
+			return ParametroResumen{}, errParametroNoEncontrado
+		}
+		return valor, nil
+	}
+
+	var respuesta respuestaConData
+	ok, status, err := GetOneParametros(ctx, fmt.Sprintf("parametro/%d", id), &respuesta)
+	if !ok && status == http.StatusNotFound {
+		r.guardarCachePorId(id, entradaCacheParametroId{existe: false, expira: r.ahora().Add(r.ttlNegativo)})
+		return ParametroResumen{}, errParametroNoEncontrado
+	}
+	if !ok {
+		return ParametroResumen{}, &errorConsultaParametro{status: status, causa: err}
+	}
+	if len(respuesta.Data) == 0 || string(respuesta.Data) == "null" {
+		r.guardarCachePorId(id, entradaCacheParametroId{existe: false, expira: r.ahora().Add(r.ttlNegativo)})
+		return ParametroResumen{}, errParametroNoEncontrado
+	}
+	var parametro parametroCodigoCRUD
+	if err := json.Unmarshal(respuesta.Data, &parametro); err != nil {
+		return ParametroResumen{}, &errorConsultaParametro{status: status, causa: err}
+	}
+	if parametro.Id != id {
+		return ParametroResumen{}, &errorConsultaParametro{status: status,
+			causa: fmt.Errorf("Parámetros devolvió el parámetro %d al pedir el %d", parametro.Id, id)}
+	}
+	if !parametro.Activo {
+		r.guardarCachePorId(id, entradaCacheParametroId{existe: false, expira: r.ahora().Add(r.ttlNegativo)})
+		return ParametroResumen{}, errParametroNoEncontrado
+	}
+	tipo := ""
+	if parametro.TipoParametroId != nil {
+		tipo = strings.TrimSpace(parametro.TipoParametroId.CodigoAbreviacion)
+	}
+	valor := ParametroResumen{
+		Id:                  parametro.Id,
+		Nombre:              parametro.Nombre,
+		CodigoAbreviacion:   parametro.CodigoAbreviacion,
+		TipoParametroCodigo: tipo,
+	}
+	r.guardarCachePorId(id, entradaCacheParametroId{
+		valor: valor, existe: true, expira: r.ahora().Add(r.ttlPositivo),
+	})
+	return valor, nil
+}
+
+func (r *ParametroResolver) leerCachePorId(id int) (ParametroResumen, bool, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entrada, ok := r.porId[id]
+	if !ok {
+		return ParametroResumen{}, false, false
+	}
+	if !r.ahora().Before(entrada.expira) {
+		delete(r.porId, id)
+		return ParametroResumen{}, false, false
+	}
+	return entrada.valor, entrada.existe, true
+}
+
+func (r *ParametroResolver) guardarCachePorId(id int, entrada entradaCacheParametroId) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.porId[id] = entrada
 }
 
 func (r *ParametroResolver) leerCache(clave string) (entradaCacheParametro, bool) {

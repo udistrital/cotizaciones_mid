@@ -976,7 +976,7 @@ func TestObtenerSolicitud(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20, nil)
 	if err != nil {
 		t.Fatalf("Obtener devolvió error: %v", err)
 	}
@@ -1036,7 +1036,7 @@ func TestObtenerSolicitudNoExiste(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20, nil)
 	esperarErrorSolicitud(t, err, http.StatusNotFound, msgSolicitudNoExiste)
 }
 
@@ -1049,7 +1049,7 @@ func TestObtenerSolicitudVersionNoExiste(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20, nil)
 	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
 }
 
@@ -1062,7 +1062,7 @@ func TestObtenerSolicitudVersionInactiva(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20, nil)
 	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
 }
 
@@ -1075,7 +1075,7 @@ func TestObtenerSolicitudVersionNoVigenteSeLee(t *testing.T) {
 	}
 	nuevoCRUDFalso(t, crud)
 
-	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20, nil)
 	if err != nil {
 		t.Fatalf("una versión activa no vigente debe leerse: %v", err)
 	}
@@ -1095,6 +1095,6 @@ func TestObtenerSolicitudNoAceptaRaiz(t *testing.T) {
 	nuevoCRUDFalso(t, crud)
 
 	// La raíz (10) no es una versión: el path debe usar el Id 20.
-	_, err := nuevoServicioPrueba().Obtener(context.Background(), 10)
+	_, err := nuevoServicioPrueba().Obtener(context.Background(), 10, nil)
 	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
@@ -18,7 +20,7 @@ import (
 type SolicitudServicio interface {
 	Crear(ctx context.Context, entrada models.SolicitudCreacion) (services.SolicitudResultado, error)
 	Actualizar(ctx context.Context, id int, cuerpo []byte) (services.SolicitudResultado, error)
-	Obtener(ctx context.Context, id int) (services.SolicitudResultado, error)
+	Obtener(ctx context.Context, id int, terceroID *int) (services.SolicitudResultado, error)
 }
 
 var solicitudServicio SolicitudServicio
@@ -114,14 +116,16 @@ func (c *SolicitudController) Put() {
 		"Solicitud de cotización actualizada")
 }
 
-// GetOne devuelve una versión activa de la solicitud.
+// GetOne devuelve una versión activa de la solicitud con el detalle ensamblado
+// de sus pasos y relaciones.
 // @Title Get One
-// @Description Consulta una versión activa de una solicitud de cotización, sea o no la vigente. Data.MaxDetSolicitudCotizacionId es el mayor DetSolicitudCotizacionId de sus ítems, o 0 si no tiene
+// @Description Consulta una versión activa de una solicitud de cotización, sea o no la vigente, e incluye Data.Detalle con sus ítems, pagos, segmentación, documentos e historial. Data.MaxDetSolicitudCotizacionId es el mayor DetSolicitudCotizacionId de sus ítems, o 0 si no tiene
 // @Param id path int true "Id de la versión de la solicitud de cotización"
+// @Param terceroId query int false "Id del tercero de la sesión para validar visibilidad (creador u ordenador del gasto)"
 // @Success 200 {object} models.SolicitudData
-// @Failure 400 identificador inválido
+// @Failure 400 identificador o tercero inválido
 // @Failure 401 Parámetros rechazó el token
-// @Failure 403 sin permiso para consultar Parámetros
+// @Failure 403 sin permiso para consultar Parámetros o la solicitud
 // @Failure 404 la versión de la solicitud no existe
 // @Failure 500 configuración incompleta
 // @Failure 502 cotizaciones_crud no disponible
@@ -132,13 +136,23 @@ func (c *SolicitudController) GetOne() {
 	if !ok {
 		return
 	}
+	var terceroID *int
+	if valor := strings.TrimSpace(c.GetString("terceroId")); valor != "" {
+		tercero, err := strconv.Atoi(valor)
+		if err != nil || tercero <= 0 {
+			utils.WriteError(&c.Controller, http.StatusBadRequest,
+				"El parámetro terceroId debe ser un entero positivo", nil)
+			return
+		}
+		terceroID = &tercero
+	}
 	if solicitudServicio == nil {
 		utils.WriteError(&c.Controller, http.StatusInternalServerError,
 			"El servicio de solicitudes no está configurado", nil)
 		return
 	}
 
-	resultado, err := solicitudServicio.Obtener(c.Ctx.Request.Context(), id)
+	resultado, err := solicitudServicio.Obtener(c.Ctx.Request.Context(), id, terceroID)
 	if err != nil {
 		responderErrorSolicitud(&c.Controller, err)
 		return

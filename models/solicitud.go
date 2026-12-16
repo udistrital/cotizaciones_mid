@@ -65,11 +65,12 @@ type SolicitudActualizacion struct {
 // MaxDetSolicitudCotizacionId solo aparece en la recarga de una versión: es el
 // mayor DetSolicitudCotizacionId de los ítems de la solicitud, y 0 si no tiene.
 type SolicitudData struct {
-	Id                          int            `json:"Id"`
-	SolicitudId                 int            `json:"SolicitudId"`
-	VersionId                   *int           `json:"VersionId"`
-	EstadoId                    int            `json:"EstadoId"`
-	Estado                      string         `json:"Estado"`
-	Solicitud                   map[string]any `json:"Solicitud,omitempty"`
-	MaxDetSolicitudCotizacionId *int           `json:"MaxDetSolicitudCotizacionId,omitempty"`
+	Id                          int                   `json:"Id"`
+	SolicitudId                 int                   `json:"SolicitudId"`
+	VersionId                   *int                  `json:"VersionId"`
+	EstadoId                    int                   `json:"EstadoId"`
+	Estado                      string                `json:"Estado"`
+	Solicitud                   map[string]any        `json:"Solicitud,omitempty"`
+	MaxDetSolicitudCotizacionId *int                  `json:"MaxDetSolicitudCotizacionId,omitempty"`
+	Detalle                     *SolicitudDetalleData `json:"Detalle,omitempty"`
 }

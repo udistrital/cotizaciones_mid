@@ -387,8 +387,11 @@ func (s *SolicitudService) intentarActualizacion(
 
 // Obtener devuelve una versión de la solicitud. El {id} de la ruta es
 // hist_mst_solicitud_cotizacion.id. Incluye MaxDetSolicitudCotizacionId, el mayor
-// DetSolicitudCotizacionId de los ítems de la solicitud raíz, o 0 si no tiene ítems.
-func (s *SolicitudService) Obtener(ctx context.Context, id int) (SolicitudResultado, error) {
+// DetSolicitudCotizacionId de los ítems de la solicitud raíz, o 0 si no tiene
+// ítems. También ensambla en Data.Detalle la información de todos los pasos a
+// partir de las relaciones persistidas. Si terceroID llega, verifica que el
+// tercero sea el creador o el ordenador del gasto de la versión.
+func (s *SolicitudService) Obtener(ctx context.Context, id int, terceroID *int) (SolicitudResultado, error) {
 	if id <= 0 {
 		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest, msgIDInvalido, nil)
 	}
@@ -396,13 +399,9 @@ func (s *SolicitudService) Obtener(ctx context.Context, id int) (SolicitudResult
 	if err != nil {
 		return SolicitudResultado{}, err
 	}
-	estadoID, estadoCodigo, err := s.resolverBorrador(ctx)
+	detalle, err := s.construirDetalle(ctx, hist, mstID, terceroID)
 	if err != nil {
 		return SolicitudResultado{}, err
-	}
-	estado := ""
-	if hist.EstadoId == estadoID {
-		estado = estadoCodigo
 	}
 	maximo, err := maximoDetSolicitudCotizacionId(ctx, mstID)
 	if err != nil {
@@ -419,9 +418,10 @@ func (s *SolicitudService) Obtener(ctx context.Context, id int) (SolicitudResult
 			SolicitudId:                 mstID,
 			VersionId:                   &hist.Id,
 			EstadoId:                    hist.EstadoId,
-			Estado:                      estado,
+			Estado:                      detalle.Estado,
 			Solicitud:                   histMap,
 			MaxDetSolicitudCotizacionId: &maximo,
+			Detalle:                     detalle,
 		},
 	}, nil
 }
