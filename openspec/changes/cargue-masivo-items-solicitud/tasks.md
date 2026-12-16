@@ -4,8 +4,8 @@ Cada grupo escribe primero sus pruebas y confirma que fallan por ausencia de la 
 
 ## 1. Configuración y dependencias
 
-- [ ] 1.1 Quitar `COTIZACIONES_REGISTRO_CARGUE_MASIVO` de `.env` y verificar con `grep` que no queda referencia en `conf/`, `.env.example` ni en el código (design: Migration Plan, paso 1).
-- [ ] 1.2 Agregar `github.com/xuri/excelize/v2` v2.11.1 a `go.mod` (design: D2), verificar con `go list -m -json` que la licencia es BSD-3-Clause y confirmar que `go build ./...` pasa.
+- [x] 1.1 Quitar `COTIZACIONES_REGISTRO_CARGUE_MASIVO` de `.env` y verificar con `grep` que no queda referencia en `conf/`, `.env.example` ni en el código (design: Migration Plan, paso 1).
+- [x] 1.2 Agregar `github.com/xuri/excelize/v2` v2.11.1 a `go.mod` (design: D2), verificar con `go list -m -json` que la licencia es BSD-3-Clause y confirmar que `go build ./...` pasa.
 
 ## 2. Normalización y cantidad
 
