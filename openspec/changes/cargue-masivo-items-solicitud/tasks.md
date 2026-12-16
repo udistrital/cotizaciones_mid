@@ -9,17 +9,17 @@ Cada grupo escribe primero sus pruebas y confirma que fallan por ausencia de la 
 
 ## 2. Normalización y cantidad
 
-- [ ] 2.1 Escribir pruebas de normalización de nombres: `MéTRo` coincide con `METRO`, `QUILO` no coincide con `KILO`, `PALÉ/ESTIBA` coincide con `PALÉ / ESTIBA`, `PALE-ESTIBA` no coincide con `PALE / ESTIBA` (spec: Normalización de los valores de catálogo). Confirmar que fallan.
-- [ ] 2.2 Implementar la normalización (design: D4) y verificar que 2.1 pasa.
-- [ ] 2.3 Escribir pruebas de cantidad con los ejemplos de la spec: `100 000`, `10 0000`, `454,00`, `100,000`, `454,005`, `1.234,50`, `0,001`, `0`, `-5`, `diez`, celda vacía, número en celda, `1234567890123` (rechazado) y más de 12 dígitos enteros. Confirmar que fallan.
-- [ ] 2.4 Implementar el parseo de cantidad con aritmética decimal exacta (design: D5) y verificar que 2.3 pasa.
-- [ ] 2.5 Escribir prueba de detección de colisión: dos valores que normalizan igual producen 502 (design: D4). Confirmar que falla, implementar y verificar que pasa.
+- [x] 2.1 Escribir pruebas de normalización de nombres: `MéTRo` coincide con `METRO`, `QUILO` no coincide con `KILO`, `PALÉ/ESTIBA` coincide con `PALÉ / ESTIBA`, `PALE-ESTIBA` no coincide con `PALE / ESTIBA` (spec: Normalización de los valores de catálogo). Confirmar que fallan.
+- [x] 2.2 Implementar la normalización (design: D4) y verificar que 2.1 pasa.
+- [x] 2.3 Escribir pruebas de cantidad con los ejemplos de la spec: `100 000`, `10 0000`, `454,00`, `100,000`, `454,005`, `1.234,50`, `0,001`, `0`, `-5`, `diez`, celda vacía, número en celda, `1234567890123` (rechazado) y más de 12 dígitos enteros. Confirmar que fallan.
+- [x] 2.4 Implementar el parseo de cantidad con aritmética decimal exacta (design: D5) y verificar que 2.3 pasa.
+- [x] 2.5 Escribir prueba de detección de colisión: dos valores que normalizan igual producen 502 (design: D4). Confirmar que falla, implementar y verificar que pasa.
 
 ## 3. Lectura de la plantilla
 
-- [ ] 3.1 Escribir pruebas de lectura con un xlsx de título más encabezado en la fila 2, datos debajo, filas vacías ignoradas (spec: Lectura de la plantilla). Confirmar que fallan.
-- [ ] 3.2 Escribir pruebas de error: columnas faltantes dentro de las primeras 50 filas, archivo sin filas de datos y contenido que no es xlsx. Cada caso responde `400` y no crea ítems. Confirmar que fallan.
-- [ ] 3.3 Implementar la lectura y la búsqueda del encabezado (design: D3) y verificar que 3.1 y 3.2 pasan.
+- [x] 3.1 Escribir pruebas de lectura con un xlsx de título más encabezado en la fila 2, datos debajo, filas vacías ignoradas (spec: Lectura de la plantilla). Confirmar que fallan.
+- [x] 3.2 Escribir pruebas de error: columnas faltantes dentro de las primeras 50 filas, archivo sin filas de datos y contenido que no es xlsx. Cada caso responde `400` y no crea ítems. Confirmar que fallan.
+- [x] 3.3 Implementar la lectura y la búsqueda del encabezado (design: D3) y verificar que 3.1 y 3.2 pasan.
 
 ## 4. Catálogos
 
