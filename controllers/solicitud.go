@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
@@ -19,6 +20,7 @@ type SolicitudServicio interface {
 	Crear(ctx context.Context, entrada models.SolicitudCreacion) (services.SolicitudResultado, error)
 	Actualizar(ctx context.Context, id int, cuerpo []byte) (services.SolicitudResultado, error)
 	Obtener(ctx context.Context, id int) (services.SolicitudResultado, error)
+	ObtenerPorNumero(ctx context.Context, numero string) (int, error)
 }
 
 var solicitudServicio SolicitudServicio
@@ -39,6 +41,7 @@ func (c *SolicitudController) URLMapping() {
 	c.Mapping("Post", c.Post)
 	c.Mapping("Put", c.Put)
 	c.Mapping("GetOne", c.GetOne)
+	c.Mapping("GetIdByNumeroSolicitud", c.GetIdByNumeroSolicitud)
 }
 
 // Post registra la solicitud base del paso 1 en estado Borrador.
@@ -145,6 +148,44 @@ func (c *SolicitudController) GetOne() {
 	}
 	responderResultadoSolicitud(&c.Controller, resultado, http.StatusOK,
 		"Solicitud de cotización consultada")
+}
+
+// GetIdByNumeroSolicitud resuelve el Id raíz de una solicitud a partir
+// de su número visible.
+// @Title Resolver ID por número de solicitud
+// @Description Obtiene el identificador raíz de una solicitud vigente a partir de su número
+// @Param numeroSolicitud path string true "Número de solicitud"
+// @Success 200 {object} map[string]int
+// @Failure 400 número de solicitud inválido
+// @Failure 404 solicitud no encontrada
+// @Failure 409 varias solicitudes vigentes con el mismo número
+// @Failure 500 servicio no configurado
+// @Failure 502 error al consultar cotizaciones_crud
+// @router /solicitud/id/:numeroSolicitud [get]
+func (c *SolicitudController) GetIdByNumeroSolicitud() {
+	numero := strings.TrimSpace(c.Ctx.Input.Param(":numeroSolicitud"))
+	if numero == "" {
+		utils.WriteError(&c.Controller, http.StatusBadRequest,
+			"El número de solicitud es obligatorio", nil)
+		return
+	}
+	if solicitudServicio == nil {
+		utils.WriteError(&c.Controller, http.StatusInternalServerError,
+			"El servicio de solicitudes no está configurado", nil)
+		return
+	}
+
+	id, err := solicitudServicio.ObtenerPorNumero(
+		c.Ctx.Request.Context(), numero,
+	)
+	if err != nil {
+		responderErrorSolicitud(&c.Controller, err)
+		return
+	}
+
+	utils.WriteSuccess(&c.Controller, http.StatusOK,
+		"Solicitud consultada correctamente",
+		map[string]int{"SolicitudId": id})
 }
 
 // responderResultadoSolicitud escribe el envelope estándar. Un resultado

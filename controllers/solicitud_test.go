@@ -23,6 +23,7 @@ type servicioSolicitudFalso struct {
 	llamado   bool
 	metodo    string
 	id        int
+	numero    string
 	entrada   models.SolicitudCreacion
 	cuerpo    []byte
 }
@@ -47,6 +48,13 @@ func (f *servicioSolicitudFalso) Obtener(_ context.Context, id int) (services.So
 	f.metodo = "Obtener"
 	f.id = id
 	return f.resultado, f.err
+}
+
+func (f *servicioSolicitudFalso) ObtenerPorNumero(_ context.Context, numero string) (int, error) {
+	f.llamado = true
+	f.metodo = "ObtenerPorNumero"
+	f.numero = numero
+	return f.id, f.err
 }
 
 func ejecutarSolicitud(
@@ -83,6 +91,8 @@ func ejecutarSolicitud(
 		c.Put()
 	case "GetOne":
 		c.GetOne()
+	case "GetIdByNumeroSolicitud":
+		c.GetIdByNumeroSolicitud()
 	default:
 		t.Fatalf("acción no soportada: %s", accion)
 	}
@@ -218,6 +228,78 @@ func TestPostSolicitudTraduceErroresDelService(t *testing.T) {
 				t.Fatalf("envelope = %+v", resp)
 			}
 		})
+	}
+}
+
+func TestGetIdByNumeroSolicitudExitosa(t *testing.T) {
+	servicio := &servicioSolicitudFalso{id: 123}
+	numero := "COT-2026-00125"
+
+	rec := ejecutarSolicitud(t, servicio, "GetIdByNumeroSolicitud",
+		map[string]string{":numeroSolicitud": "  " + numero + "  "}, "", "")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("código = %d, se esperaba 200\n%s", rec.Code, rec.Body.String())
+	}
+
+	resp := leerRespuestaSolicitud(t, rec)
+	if !resp.Success || resp.Status != "200" ||
+		resp.Message != "Solicitud consultada correctamente" {
+		t.Fatalf("envelope = %+v", resp)
+	}
+
+	data, err := json.Marshal(resp.Data)
+	if err != nil {
+		t.Fatalf("no se pudo serializar Data: %v", err)
+	}
+	var resultado map[string]int
+	if err := json.Unmarshal(data, &resultado); err != nil {
+		t.Fatalf("Data no tiene la estructura esperada: %s; error: %v", data, err)
+	}
+	if resultado["SolicitudId"] != 123 {
+		t.Fatalf("SolicitudId = %d, se esperaba 123", resultado["SolicitudId"])
+	}
+
+	if !servicio.llamado || servicio.metodo != "ObtenerPorNumero" ||
+		servicio.numero != numero {
+		t.Fatalf("el service recibió método=%s, número=%q", servicio.metodo, servicio.numero)
+	}
+}
+
+func TestGetIdByNumeroSolicitudVacio(t *testing.T) {
+	servicio := &servicioSolicitudFalso{}
+	rec := ejecutarSolicitud(t, servicio, "GetIdByNumeroSolicitud",
+		map[string]string{":numeroSolicitud": "   "}, "", "")
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("código = %d, se esperaba 400\n%s", rec.Code, rec.Body.String())
+	}
+	if servicio.llamado {
+		t.Fatal("no se debía llamar al service")
+	}
+}
+
+func TestGetIdByNumeroSolicitudTraduceErrorDelService(t *testing.T) {
+	servicio := &servicioSolicitudFalso{
+		err: &services.SolicitudError{
+			StatusCode: http.StatusNotFound,
+			Message:    "No se encontró una solicitud vigente con ese número",
+		},
+	}
+
+	rec := ejecutarSolicitud(t, servicio, "GetIdByNumeroSolicitud",
+		map[string]string{":numeroSolicitud": "COT-2026-00125"}, "", "")
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("código = %d, se esperaba 404\n%s", rec.Code, rec.Body.String())
+	}
+
+	resp := leerRespuestaSolicitud(t, rec)
+	if resp.Success || resp.Message != "No se encontró una solicitud vigente con ese número" {
+		t.Fatalf("envelope = %+v", resp)
+	}
+	if !servicio.llamado || servicio.metodo != "ObtenerPorNumero" {
+		t.Fatal("se esperaba invocar ObtenerPorNumero")
 	}
 }
 
