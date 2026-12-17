@@ -169,14 +169,14 @@ func nuevoServicioPrueba() *SolicitudService {
 	return NewSolicitudService(
 		SolicitudConfig{
 			TipoParametroEstadoSolicitud: "EST_SOL_COT",
-			CodigoEstadoBorrador:         "BORRADOR",
-			CodigoEstadoCancelada:        "CANCELADA",
+			CodigoEstadoBorrador:         "BORRADOR_COT",
+			CodigoEstadoCancelada:        "CANCELADA_COT",
 		},
 		&resolvedorFalso{
 			id: estadoBorradorPrueba,
 			porCodigo: map[string]int{
-				"BORRADOR":  estadoBorradorPrueba,
-				"CANCELADA": estadoCanceladaPrueba,
+				"BORRADOR_COT":  estadoBorradorPrueba,
+				"CANCELADA_COT": estadoCanceladaPrueba,
 			},
 		},
 	)
@@ -322,7 +322,7 @@ func TestCrearSolicitudExitosa(t *testing.T) {
 		resultado.Data.VersionId == nil || *resultado.Data.VersionId != 20 {
 		t.Fatalf("Data = %+v, se esperaban Id=20, SolicitudId=10 y VersionId=20", resultado.Data)
 	}
-	if resultado.Data.EstadoId != estadoBorradorPrueba || resultado.Data.Estado != "BORRADOR" {
+	if resultado.Data.EstadoId != estadoBorradorPrueba || resultado.Data.Estado != "BORRADOR_COT" {
 		t.Fatalf("estado = (%d, %q)", resultado.Data.EstadoId, resultado.Data.Estado)
 	}
 	if crud.llamadasPostMaestro != 1 || crud.llamadasPostHist != 1 || crud.llamadasPostEstado != 1 {
@@ -984,7 +984,7 @@ func TestActualizarSolicitudPaso2ParcialPermitido(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Actualizar parcial devolvió error: %v", err)
 	}
-	if resultado.Data.Estado != "BORRADOR" {
+	if resultado.Data.Estado != "BORRADOR_COT" {
 		t.Fatalf("Estado = %q", resultado.Data.Estado)
 	}
 	if crud.llamadasPut != 1 {
@@ -1019,7 +1019,7 @@ func TestCancelarSolicitudExitosa(t *testing.T) {
 	}
 	if resultado.Data.Id != 20 || resultado.Data.SolicitudId != 10 ||
 		resultado.Data.EstadoId != estadoCanceladaPrueba ||
-		resultado.Data.Estado != "CANCELADA" {
+		resultado.Data.Estado != "CANCELADA_COT" {
 		t.Fatalf("Data = %+v", resultado.Data)
 	}
 	if crud.llamadasPut != 1 || crud.rutaPut != "/v1/hist_mst_solicitud_cotizacion/20" {
@@ -1052,7 +1052,7 @@ func TestCancelarSolicitudPorOrdenador(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Cancelar devolvió error: %v", err)
 	}
-	if resultado.Data.Estado != "CANCELADA" {
+	if resultado.Data.Estado != "CANCELADA_COT" {
 		t.Fatalf("Estado = %q", resultado.Data.Estado)
 	}
 }
@@ -1119,7 +1119,7 @@ func TestObtenerSolicitud(t *testing.T) {
 		resultado.Data.VersionId == nil || *resultado.Data.VersionId != 20 {
 		t.Fatalf("Data = %+v, se esperaban Id=20, SolicitudId=10 y VersionId=20", resultado.Data)
 	}
-	if resultado.Data.Estado != "BORRADOR" {
+	if resultado.Data.Estado != "BORRADOR_COT" {
 		t.Fatalf("Estado = %q", resultado.Data.Estado)
 	}
 }

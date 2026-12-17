@@ -12,7 +12,7 @@ import (
 // estadoBorradorPrueba.
 func servicioItemsPrueba() *DetalleSolicitudService {
 	solicitud := NewSolicitudService(
-		SolicitudConfig{TipoParametroEstadoSolicitud: "EST_SOL_COT", CodigoEstadoBorrador: "BORRADOR"},
+		SolicitudConfig{TipoParametroEstadoSolicitud: "EST_SOL_COT", CodigoEstadoBorrador: "BORRADOR_COT"},
 		&resolvedorFalso{id: estadoBorradorPrueba},
 	)
 	return NewDetalleSolicitudService(solicitud, nil)

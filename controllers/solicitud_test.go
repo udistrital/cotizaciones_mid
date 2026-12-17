@@ -126,7 +126,7 @@ func resultadoExitoso() services.SolicitudResultado {
 			SolicitudId: 10,
 			VersionId:   &versionID,
 			EstadoId:    8194,
-			Estado:      "BORRADOR",
+			Estado:      "BORRADOR_COT",
 			Solicitud:   map[string]any{"Id": 20, "Titulo": "Adquisición de servidores"},
 		},
 	}
@@ -164,7 +164,7 @@ func TestPostSolicitudParcial(t *testing.T) {
 			SolicitudId: 10,
 			VersionId:   &versionID,
 			EstadoId:    8194,
-			Estado:      "BORRADOR",
+			Estado:      "BORRADOR_COT",
 		},
 		Avisos:  []utils.Aviso{{Path: "hist", Service: "cotizaciones", Message: "sin estado", Kind: "partial_creation"}},
 		Parcial: true,

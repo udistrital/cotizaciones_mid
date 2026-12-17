@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -54,9 +55,12 @@ func nuevoParametrosPorId(t *testing.T, valores map[int]string) *parametrosPorId
 }
 
 func parametroRespuesta(id int, nombre, codigo, tipo string) string {
-	return `{"Success":true,"Status":"200","Message":"Request successful","Data":{"Id":` +
-		itoa(id) + `,"Nombre":"` + nombre + `","CodigoAbreviacion":"` + codigo +
-		`","Activo":true,"TipoParametroId":{"CodigoAbreviacion":"` + tipo + `"}}}`
+	return parametroRespuestaConActivo(id, nombre, codigo, tipo, true)
+}
+
+func parametroRespuestaConActivo(id int, nombre, codigo, tipo string, activo bool) string {
+	return fmt.Sprintf(`{"Success":true,"Status":"200","Message":"Request successful","Data":{"Id":%d,"Nombre":%q,"CodigoAbreviacion":%q,"Activo":%t,"TipoParametroId":{"CodigoAbreviacion":%q}}}`,
+		id, nombre, codigo, activo, tipo)
 }
 
 func itoa(n int) string {
@@ -145,8 +149,9 @@ func prepararCRUDDetalle(t *testing.T) *crudRutasFalso {
 func nuevoServicioDetallePrueba(t *testing.T) *SolicitudService {
 	t.Helper()
 	parametros := map[int]string{
-		8194: parametroRespuesta(8194, "Borrador", "BORRADOR", "EST_SOL_COT"),
-		8195: parametroRespuesta(8195, "Publicada", "PUBLICADA", "EST_SOL_COT"),
+		8194: parametroRespuesta(8194, "Borrador", "BORRADOR_COT", "EST_SOL_COT"),
+		8195: parametroRespuesta(8195, "Enviada a proveedores", "ENVIADA_PROV_COT", "EST_SOL_COT"),
+		8196: parametroRespuestaConActivo(8196, "Abierta", "ABIERTA", "EST_SOL_COT", false),
 		8213: parametroRespuesta(8213, "Bien", "BIEN", "TIP_NEC_COT"),
 		8216: parametroRespuesta(8216, "Unidad", "UND", "U_COMERCIO"),
 		8454: parametroRespuesta(8454, "Rectoría", "RECTORIA", "UND_EJEC_COT"),
@@ -168,7 +173,7 @@ func nuevoServicioDetallePrueba(t *testing.T) *SolicitudService {
 	return NewSolicitudService(
 		SolicitudConfig{
 			TipoParametroEstadoSolicitud: "EST_SOL_COT",
-			CodigoEstadoBorrador:         "BORRADOR",
+			CodigoEstadoBorrador:         "BORRADOR_COT",
 		},
 		NewParametroResolver(),
 	)
@@ -193,7 +198,7 @@ func TestObtenerDetalleCompletoYSinEscrituras(t *testing.T) {
 	if detalle.Id != 20 || detalle.SolicitudId != 10 || detalle.VersionId != 20 {
 		t.Fatalf("identificadores inesperados: %+v", detalle)
 	}
-	if detalle.Estado != "PUBLICADA" || detalle.EstadoNombre != "Publicada" {
+	if detalle.Estado != "ENVIADA_PROV_COT" || detalle.EstadoNombre != "Enviada a proveedores" {
 		t.Fatalf("estado = %q/%q", detalle.Estado, detalle.EstadoNombre)
 	}
 	if detalle.Tipo != "BIEN" || detalle.TipoNombre != "Bien" {
@@ -227,9 +232,28 @@ func TestObtenerDetalleCompletoYSinEscrituras(t *testing.T) {
 		*detalle.Documentos[0].Nombre != "Anexo técnico.pdf" {
 		t.Fatalf("referencias documentales = %+v", detalle.Documentos)
 	}
-	if len(detalle.Historial) != 2 || detalle.Historial[1].EstadoHistNombre != "Publicada" ||
+	if len(detalle.Historial) != 2 || detalle.Historial[1].EstadoHistNombre != "Enviada a proveedores" ||
 		detalle.Historial[1].ResponsableTerceroNombre != "Ordenador de Prueba" {
 		t.Fatalf("historial = %+v", detalle.Historial)
+	}
+}
+
+func TestObtenerDetalleEtiquetaEstadoHistoricoInactivo(t *testing.T) {
+	crud := prepararCRUDDetalle(t)
+	version := strings.Replace(versionDetalleJSON(), `"EstadoId":8195`, `"EstadoId":8196`, 1)
+	crud.Responder("GET /v1/hist_mst_solicitud_cotizacion", http.StatusOK, version)
+	servicio := nuevoServicioDetallePrueba(t)
+
+	resultado, err := servicio.Obtener(context.Background(), 20, nil)
+	if err != nil {
+		t.Fatalf("Obtener devolvió error: %v", err)
+	}
+	detalle := resultado.Data.Detalle
+	if detalle == nil || detalle.Estado != "ABIERTA" || detalle.EstadoNombre != "Abierta" {
+		t.Fatalf("detalle = %+v", detalle)
+	}
+	if len(crud.Escrituras()) != 0 {
+		t.Fatalf("una consulta histórica no debe escribir: %v", crud.Escrituras())
 	}
 }
 
@@ -304,12 +328,12 @@ func TestObtenerDetalleErrorCRUDRelacion(t *testing.T) {
 
 func TestResolverPorIdCacheaYPropagaErrores(t *testing.T) {
 	falso := nuevoParametrosPorId(t, map[int]string{
-		8194: parametroRespuesta(8194, "Borrador", "BORRADOR", "EST_SOL_COT"),
+		8194: parametroRespuesta(8194, "Borrador", "BORRADOR_COT", "EST_SOL_COT"),
 	})
 	resolvedor := NewParametroResolver()
 	for i := 0; i < 2; i++ {
 		p, err := resolvedor.ResolverPorId(context.Background(), 8194)
-		if err != nil || p.Nombre != "Borrador" || p.CodigoAbreviacion != "BORRADOR" {
+		if err != nil || p.Nombre != "Borrador" || p.CodigoAbreviacion != "BORRADOR_COT" {
 			t.Fatalf("llamada %d: p=%+v err=%v", i+1, p, err)
 		}
 	}
@@ -318,6 +342,20 @@ func TestResolverPorIdCacheaYPropagaErrores(t *testing.T) {
 	}
 	if _, err := resolvedor.ResolverPorId(context.Background(), 9999); err == nil {
 		t.Fatal("se esperaba errParametroNoEncontrado")
+	}
+}
+
+func TestResolverPorIdHistoricoPermiteInactivo(t *testing.T) {
+	nuevoParametrosPorId(t, map[int]string{
+		8196: parametroRespuestaConActivo(8196, "Abierta", "ABIERTA", "EST_SOL_COT", false),
+	})
+	resolvedor := NewParametroResolver()
+	if _, err := resolvedor.ResolverPorId(context.Background(), 8196); !errors.Is(err, errParametroNoEncontrado) {
+		t.Fatalf("ResolverPorId debía rechazar el inactivo: %v", err)
+	}
+	p, err := resolvedor.ResolverPorIdHistorico(context.Background(), 8196)
+	if err != nil || p.CodigoAbreviacion != "ABIERTA" || p.Nombre != "Abierta" {
+		t.Fatalf("ResolverPorIdHistorico = %+v, err=%v", p, err)
 	}
 }
 
