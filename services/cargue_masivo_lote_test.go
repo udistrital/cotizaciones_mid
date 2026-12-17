@@ -272,3 +272,43 @@ func TestRelacionarItemConReintentosConsultaFallidaCuentaComoIntento(t *testing.
 		t.Fatalf("consultas previas a reintentos = %d, se esperaban 2", n)
 	}
 }
+
+func TestCargueLoteErroresConColumnaYValor(t *testing.T) {
+	prepararLote(t, estadoBorradorPrueba)
+
+	res, err := ejecutarLote(filaCarguePrueba(func(f *filaCargue) {
+		f.Idx, f.Tipo, f.Unidad = 4, "Bienes y servicios", "QUILO"
+	}))
+	if err != nil {
+		t.Fatalf("cargarItemsLote err = %v", err)
+	}
+	if len(res.Erroneos) != 2 {
+		t.Fatalf("erróneos = %+v, se esperaban 2 entradas", res.Erroneos)
+	}
+	tipo, unidad := res.Erroneos[0], res.Erroneos[1]
+	if tipo.Idx != 4 || tipo.Columna != "C" || tipo.Valor == nil || *tipo.Valor != "Bienes y servicios" ||
+		tipo.Error != motivoTipoNoPermitido {
+		t.Fatalf("error de tipo = %+v", tipo)
+	}
+	if unidad.Idx != 4 || unidad.Columna != "F" || unidad.Valor == nil || *unidad.Valor != "QUILO" ||
+		unidad.Error != motivoUnidadNoEncontrada {
+		t.Fatalf("error de unidad = %+v", unidad)
+	}
+}
+
+func TestCargueLoteMotivoDeLoteSinColumnaNiValor(t *testing.T) {
+	crud := prepararLote(t, estadoBorradorPrueba)
+	respuestasRuta(crud, rutaPostItemLote, []int{http.StatusInternalServerError}, []string{`{"Success":false}`})
+
+	res, err := ejecutarLote(filaCarguePrueba(func(f *filaCargue) { f.Idx = 3 }))
+	if err != nil {
+		t.Fatalf("cargarItemsLote err = %v", err)
+	}
+	if len(res.Erroneos) != 1 {
+		t.Fatalf("erróneos = %+v, se esperaba 1", res.Erroneos)
+	}
+	e := res.Erroneos[0]
+	if e.Columna != "" || e.Valor != nil || e.Error != motivoNoRegistrarItem {
+		t.Fatalf("motivo de lote = %+v, se esperaba columna vacía, valor nulo y %q", e, motivoNoRegistrarItem)
+	}
+}

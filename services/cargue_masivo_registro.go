@@ -18,6 +18,16 @@ const (
 	msgEnlaceInvalido  = "enlace_plantilla es obligatorio"
 )
 
+// filasRechazadas cuenta las filas distintas que tienen al menos un error en
+// Erróneos. Una fila con varios errores cuenta una sola vez.
+func filasRechazadas(lote ResultadoLote) int {
+	filas := make(map[int]struct{}, len(lote.Erroneos))
+	for _, e := range lote.Erroneos {
+		filas[e.Idx] = struct{}{}
+	}
+	return len(filas)
+}
+
 // registrarCargue guarda el resumen del lote en cargue_masivo. El resumen va en
 // el campo Respuesta como texto JSON. Intenta hasta intentosRegistroCargue veces
 // y devuelve 502 si todas fallan.
@@ -30,9 +40,9 @@ func registrarCargue(ctx context.Context, versionID int, enlace string, usuarioI
 		"HistMstSolicitudCotizacionId": map[string]any{"Id": versionID},
 		"EnlacePlantilla":              enlace,
 		"CargadoPorTerceroId":          usuarioID,
-		"TotalRegistros":               len(lote.Correctos) + len(lote.Erroneos),
+		"TotalRegistros":               len(lote.Correctos) + filasRechazadas(lote),
 		"Aceptados":                    len(lote.Correctos),
-		"Rechazados":                   len(lote.Erroneos),
+		"Rechazados":                   filasRechazadas(lote),
 		"Respuesta":                    string(resumen),
 		"Activo":                       true,
 		"UsuarioCreacionId":            usuarioID,

@@ -34,7 +34,7 @@ type cuerpoCargueMasivo struct {
 // @Param id path int true "Id de la versión de la solicitud de cotización"
 // @Param body body cuerpoCargueMasivo true "archivo en base64, enlace de la plantilla y usuario"
 // @Success 201 los ítems se crearon y el resultado quedó registrado
-// @Success 206 el lote se procesó con filas rechazadas, y el resultado quedó registrado
+// @Success 206 el lote se procesó con filas rechazadas, y el resultado quedó registrado. Erróneos tiene una entrada por cada error, con Columna (letra de la columna en el archivo, "" en un motivo de lote) y Valor (texto de la celda, o null si no se muestra)
 // @Failure 400 el identificador, el archivo, el enlace o el usuario no cumplen, o la plantilla no se puede leer
 // @Failure 404 la versión o su solicitud no existen o están inactivas
 // @Failure 409 la versión no está en Borrador

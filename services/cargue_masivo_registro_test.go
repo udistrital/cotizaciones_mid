@@ -13,7 +13,7 @@ const rutaCargueMasivoCRUD = "POST /v1/cargue_masivo"
 func loteRegistroPrueba() ResultadoLote {
 	return ResultadoLote{
 		Correctos: []ResultadoCreado{{Idx: 3, DetSolicitudCotizacionId: 1, HistDetSolicitudCotizacionId: 201}},
-		Erroneos:  []ResultadoRechazado{{Idx: 4, Error: motivoCantidadNoValida}},
+		Erroneos:  []ResultadoRechazado{{Idx: 4, Columna: "G", Valor: ptrPrueba("0,001"), Error: motivoCantidadNoValida}},
 	}
 }
 
@@ -66,7 +66,8 @@ func TestRegistroCargueEnviaCamposYResumenComoRespuesta(t *testing.T) {
 		t.Fatalf("Correctos = %v", correcto)
 	}
 	erroneo := resumen["Erróneos"]
-	if len(erroneo) != 1 || erroneo[0]["Idx"] != float64(4) || erroneo[0]["Error"] != motivoCantidadNoValida {
+	if len(erroneo) != 1 || erroneo[0]["Idx"] != float64(4) || erroneo[0]["Error"] != motivoCantidadNoValida ||
+		erroneo[0]["Columna"] != "G" || erroneo[0]["Valor"] != "0,001" {
 		t.Fatalf("Erróneos = %v", erroneo)
 	}
 }
@@ -193,5 +194,77 @@ func TestCargueMasivoVersionInexistenteResponde404SinCrear(t *testing.T) {
 	comprobarStatus(t, err, http.StatusNotFound)
 	if n := crud.Visitas(rutaPostItemLote); n != 0 {
 		t.Fatalf("ítems escritos = %d, se esperaban 0", n)
+	}
+}
+
+func TestRegistroCargueRechazadosCuentaFilasDistintas(t *testing.T) {
+	crud := crudRegistroPrueba(t, []int{http.StatusCreated}, []string{`{"Success":true,"Status":"201","Data":{"Id":77}}`})
+	lote := ResultadoLote{
+		Correctos: []ResultadoCreado{{Idx: 3, DetSolicitudCotizacionId: 1, HistDetSolicitudCotizacionId: 201}},
+		Erroneos: []ResultadoRechazado{
+			{Idx: 4, Error: motivoTipoNoPermitido},
+			{Idx: 4, Error: motivoUnidadNoEncontrada},
+		},
+	}
+
+	if err := registrarCargue(context.Background(), 5, "https://x", 6635, lote); err != nil {
+		t.Fatalf("registrarCargue err = %v", err)
+	}
+	cuerpo := crud.Cuerpo(rutaCargueMasivoCRUD)
+	if cuerpo["Rechazados"] != float64(1) {
+		t.Fatalf("Rechazados = %v, se esperaba 1 fila rechazada con dos errores", cuerpo["Rechazados"])
+	}
+	if cuerpo["TotalRegistros"] != float64(2) {
+		t.Fatalf("TotalRegistros = %v, se esperaban 2 filas", cuerpo["TotalRegistros"])
+	}
+}
+
+func TestRegistroCargueErroneosConColumnaYValorEnElResumen(t *testing.T) {
+	crud := crudRegistroPrueba(t, []int{http.StatusCreated}, []string{`{"Success":true,"Status":"201","Data":{"Id":77}}`})
+	valor := "QUILO"
+	lote := ResultadoLote{
+		Correctos: []ResultadoCreado{},
+		Erroneos:  []ResultadoRechazado{{Idx: 4, Columna: "F", Valor: &valor, Error: motivoUnidadNoEncontrada}},
+	}
+
+	if err := registrarCargue(context.Background(), 5, "https://x", 6635, lote); err != nil {
+		t.Fatalf("registrarCargue err = %v", err)
+	}
+	respuesta, _ := crud.Cuerpo(rutaCargueMasivoCRUD)["Respuesta"].(string)
+	var resumen map[string][]map[string]any
+	if err := json.Unmarshal([]byte(respuesta), &resumen); err != nil {
+		t.Fatalf("Respuesta no es JSON válido: %v", err)
+	}
+	erroneo := resumen["Erróneos"]
+	if len(erroneo) != 1 || erroneo[0]["Columna"] != "F" || erroneo[0]["Valor"] != "QUILO" {
+		t.Fatalf("Erróneos = %v, se esperaban Columna F y Valor QUILO", erroneo)
+	}
+}
+
+func TestResultadoRechazadoJSONConColumnaYValorONulo(t *testing.T) {
+	valor := "QUILO"
+	conValor, err := json.Marshal(ResultadoRechazado{Idx: 4, Columna: "F", Valor: &valor, Error: motivoUnidadNoEncontrada})
+	if err != nil {
+		t.Fatalf("Marshal err = %v", err)
+	}
+	var a map[string]any
+	if err := json.Unmarshal(conValor, &a); err != nil {
+		t.Fatalf("Unmarshal err = %v", err)
+	}
+	if a["Idx"] != float64(4) || a["Columna"] != "F" || a["Valor"] != "QUILO" || a["Error"] != motivoUnidadNoEncontrada {
+		t.Fatalf("entrada con valor = %v", a)
+	}
+
+	sinValor, err := json.Marshal(ResultadoRechazado{Idx: 3, Error: motivoNoRegistrarItem})
+	if err != nil {
+		t.Fatalf("Marshal err = %v", err)
+	}
+	var b map[string]any
+	if err := json.Unmarshal(sinValor, &b); err != nil {
+		t.Fatalf("Unmarshal err = %v", err)
+	}
+	valorPresente, existe := b["Valor"]
+	if !existe || valorPresente != nil || b["Columna"] != "" {
+		t.Fatalf("motivo de lote = %v, se esperaban Columna vacía y Valor null presente", b)
 	}
 }

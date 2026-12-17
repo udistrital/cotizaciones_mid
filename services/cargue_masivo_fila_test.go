@@ -26,6 +26,7 @@ func filaCarguePrueba(cambiar func(*filaCargue)) filaCargue {
 		Descripcion: descripcionValidaPrueba,
 		Unidad:      "UNIDAD",
 		Cantidad:    "454,00",
+		Columnas:    map[string]string{"Tipo": "C", "Nombre": "D", "Descripción": "E", "Unidad": "F", "Cantidad": "G"},
 	}
 	if cambiar != nil {
 		cambiar(&fila)

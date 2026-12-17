@@ -18,16 +18,16 @@
 
 ## 4. Lote y registro
 
-- [ ] 4.1 Escribir las pruebas del lote: una fila con dos errores produce dos entradas en `Erróneos` con el mismo `Idx`; un motivo de lote produce `Columna` "" y `Valor` `nil`; `Rechazados` cuenta filas distintas. Verificar que fallan. Cubre los escenarios "Conteo de filas con varios errores" y "Motivo de lote".
-- [ ] 4.2 Cambiar `cargarItemsLote` para agregar una entrada por error, y `registro` para contar filas distintas en `Rechazados`. Verificar que las pruebas de 4.1 pasan.
-- [ ] 4.3 Actualizar `cargue_masivo_registro_test.go` para la nueva forma de `Erróneos` y verificar que pasa.
-- [ ] 4.4 Escribir la prueba de la forma JSON de `Erróneos` (claves `Idx`, `Columna`, `Valor`, `Error`) y verificar que pasa con la implementación de 4.2.
+- [x] 4.1 Escribir las pruebas del lote: una fila con dos errores produce dos entradas en `Erróneos` con el mismo `Idx`; un motivo de lote produce `Columna` "" y `Valor` `nil`; `Rechazados` cuenta filas distintas. Verificar que fallan. Cubre los escenarios "Conteo de filas con varios errores" y "Motivo de lote".
+- [x] 4.2 Cambiar `cargarItemsLote` para agregar una entrada por error, y `registro` para contar filas distintas en `Rechazados`. Verificar que las pruebas de 4.1 pasan.
+- [x] 4.3 Actualizar `cargue_masivo_registro_test.go` para la nueva forma de `Erróneos` y verificar que pasa.
+- [x] 4.4 Escribir la prueba de la forma JSON de `Erróneos` (claves `Idx`, `Columna`, `Valor`, `Error`) y verificar que pasa con la implementación de 4.2.
 
 ## 5. Documentación del contrato
 
-- [ ] 5.1 Actualizar la anotación de respuesta de `controllers/cargue_masivo.go` con los campos `Columna` y `Valor`, y el conteo de filas en `Rechazados`. Verificar con `go build ./...` que el proyecto compila.
+- [x] 5.1 Actualizar la anotación de respuesta de `controllers/cargue_masivo.go` con los campos `Columna` y `Valor`, y el conteo de filas en `Rechazados`. Verificar con `go build ./...` que el proyecto compila.
 
 ## 6. Verificación
 
-- [ ] 6.1 Ejecutar `go build ./...` y `go test -count=1 ./...` en `cotizaciones_mid`, y verificar que todo el proyecto pasa, no solo los paquetes del cambio.
-- [ ] 6.2 Verificar en vivo con una plantilla que tenga una fila con dos errores, un `Nombre` de más de 300 caracteres y encabezado en una columna distinta de A. Comprobar la respuesta del MID contra el escenario de la especificación. Restaurar o anotar los registros creados en el CRUD local, según la regla de datos del entorno.
+- [x] 6.1 Ejecutar `go build ./...` y `go test -count=1 ./...` en `cotizaciones_mid`, y verificar que todo el proyecto pasa, no solo los paquetes del cambio.
+- [x] 6.2 Verificar en vivo con una plantilla que tenga una fila con dos errores, un `Nombre` de más de 300 caracteres y encabezado en una columna distinta de A. Comprobar la respuesta del MID contra el escenario de la especificación. Restaurar o anotar los registros creados en el CRUD local, según la regla de datos del entorno.
