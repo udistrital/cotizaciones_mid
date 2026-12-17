@@ -21,19 +21,22 @@ const (
 
 // Mensajes públicos del dominio de documentos requeridos.
 const (
-	msgRegistrarDocumento     = "No fue posible registrar el documento requerido"
-	msgTipoDocumentoInvalido  = "TipoDocumentoId debe ser un entero positivo"
-	msgObligatorioObligatorio = "Obligatorio es obligatorio y debe ser true o false"
-	msgSolicitudIDInvalido    = "El identificador de la solicitud debe ser un entero positivo"
-	msgSolicitudSinVersion    = "La solicitud de cotización no tiene una versión vigente"
-	msgSolicitudVariasVersion = "La solicitud de cotización tiene más de una versión vigente"
-	msgDocumentoNoConfigurado = "El servicio de documentos requeridos no está configurado correctamente"
-	msgDocumentoIDInvalido    = "El identificador del documento requerido debe ser un entero positivo"
-	msgDocumentoNoExiste      = "El documento requerido no existe"
-	msgConsultarDocumento     = "No fue posible consultar el documento requerido"
-	msgActualizarDocumento    = "No fue posible actualizar el documento requerido"
-	msgEliminarDocumento      = "No fue posible eliminar el documento requerido"
-	msgConsultarDocumentos    = "No fue posible consultar los documentos requeridos"
+	msgRegistrarDocumento             = "No fue posible registrar el documento requerido"
+	msgTipoDocumentoInvalido          = "TipoDocumentoId debe ser un entero positivo"
+	msgTipoDocumentoNoCorresponde     = "TipoDocumentoId no corresponde a la clasificación del documento"
+	msgCatalogoDocumentoNoConfigurado = "El catálogo de tipos documentales de Cotizaciones no está configurado correctamente"
+	msgConsultarCatalogoDocumento     = "No fue posible consultar el catálogo de tipos documentales de Cotizaciones"
+	msgObligatorioObligatorio         = "Obligatorio es obligatorio y debe ser true o false"
+	msgSolicitudIDInvalido            = "El identificador de la solicitud debe ser un entero positivo"
+	msgSolicitudSinVersion            = "La solicitud de cotización no tiene una versión vigente"
+	msgSolicitudVariasVersion         = "La solicitud de cotización tiene más de una versión vigente"
+	msgDocumentoNoConfigurado         = "El servicio de documentos requeridos no está configurado correctamente"
+	msgDocumentoIDInvalido            = "El identificador del documento requerido debe ser un entero positivo"
+	msgDocumentoNoExiste              = "El documento requerido no existe"
+	msgConsultarDocumento             = "No fue posible consultar el documento requerido"
+	msgActualizarDocumento            = "No fue posible actualizar el documento requerido"
+	msgEliminarDocumento              = "No fue posible eliminar el documento requerido"
+	msgConsultarDocumentos            = "No fue posible consultar los documentos requeridos"
 )
 
 // DocumentoRequeridoError describe un fallo del dominio con el código HTTP que
@@ -56,6 +59,7 @@ func errorDocumento(status int, mensaje string, causa error) *DocumentoRequerido
 // de su tipo. Lo implementa ParametroResolver; es una interfaz para las pruebas.
 type ResolvedorParametros interface {
 	ResolverPorCodigo(ctx context.Context, tipo, codigo string) (int, error)
+	ResolverPorCodigoEnArea(ctx context.Context, tipo, codigo, area string) (int, error)
 }
 
 // DocumentoRequeridoConfig reúne los valores que dependen del ambiente. Son
@@ -122,6 +126,9 @@ func (s *DocumentoRequeridoService) Registrar(
 	if err := s.verificarSolicitudEditable(ctx, solicitudID); err != nil {
 		return models.DocumentoRequerido{}, err
 	}
+	if err := s.validarTipoDocumento(ctx, entrada); err != nil {
+		return models.DocumentoRequerido{}, err
+	}
 
 	// Solo se envían los datos que decide el MID; Id, Activo, fechas y
 	// usuarios los completa el CRUD.
@@ -140,9 +147,12 @@ func (s *DocumentoRequeridoService) Registrar(
 		// creado; el MF debe consultar los documentos activos antes de reintentar.
 		return models.DocumentoRequerido{}, errorDocumento(http.StatusBadGateway, msgRegistrarDocumento, err)
 	}
-	if respuesta.Data.Id <= 0 {
+	if respuesta.Data.Id <= 0 ||
+		respuesta.Data.TipoDocumentoId != entrada.TipoDocumentoId ||
+		respuesta.Data.Descripcion != entrada.Descripcion ||
+		respuesta.Data.Obligatorio != *entrada.Obligatorio {
 		return models.DocumentoRequerido{}, errorDocumento(http.StatusBadGateway, msgRegistrarDocumento,
-			fmt.Errorf("el CRUD respondió sin el Id del documento creado"))
+			fmt.Errorf("el CRUD no confirmó los datos del documento requerido creado"))
 	}
 	return aDocumentoRequerido(respuesta.Data, solicitudID), nil
 }
@@ -173,6 +183,9 @@ func (s *DocumentoRequeridoService) Actualizar(
 	if _, err := consultarDocumentoActivo(ctx, solicitudID, documentoID); err != nil {
 		return models.DocumentoRequerido{}, err
 	}
+	if err := s.validarTipoDocumento(ctx, entrada); err != nil {
+		return models.DocumentoRequerido{}, err
+	}
 
 	// Solo los campos editables: el PUT del CRUD conserva lo que no se envía
 	// (solicitud, Activo, fecha de creación), así que el documento no puede
@@ -192,9 +205,12 @@ func (s *DocumentoRequeridoService) Actualizar(
 		}
 		return models.DocumentoRequerido{}, errorDocumento(http.StatusBadGateway, msgActualizarDocumento, err)
 	}
-	if respuesta.Data.Id != documentoID {
+	if respuesta.Data.Id != documentoID ||
+		respuesta.Data.TipoDocumentoId != entrada.TipoDocumentoId ||
+		respuesta.Data.Descripcion != entrada.Descripcion ||
+		respuesta.Data.Obligatorio != *entrada.Obligatorio {
 		return models.DocumentoRequerido{}, errorDocumento(http.StatusBadGateway, msgActualizarDocumento,
-			fmt.Errorf("el CRUD respondió el Id %d al actualizar el documento %d", respuesta.Data.Id, documentoID))
+			fmt.Errorf("el CRUD no confirmó los datos del documento requerido %d", documentoID))
 	}
 	return aDocumentoRequerido(respuesta.Data, solicitudID), nil
 }
@@ -322,6 +338,51 @@ func validarEntradaDocumento(entrada models.DocumentoRequeridoEntrada) error {
 	}
 	if entrada.Obligatorio == nil {
 		return errorDocumento(http.StatusBadRequest, msgObligatorioObligatorio, nil)
+	}
+	return nil
+}
+
+func (s *DocumentoRequeridoService) validarTipoDocumento(
+	ctx context.Context,
+	entrada models.DocumentoRequeridoEntrada,
+) error {
+	if s.parametros == nil {
+		return errorDocumento(http.StatusInternalServerError,
+			msgCatalogoDocumentoNoConfigurado, fmt.Errorf("el resolvedor de Parámetros no está configurado"))
+	}
+	codigo := "DOC_REQ"
+	if !*entrada.Obligatorio {
+		codigo = "DOC_COMP"
+	}
+	idAutorizado, err := s.parametros.ResolverPorCodigoEnArea(
+		ctx, "TIP_DOC_COT", codigo, "COTIZACIONES")
+	if err != nil {
+		status := http.StatusBadGateway
+		mensaje := msgConsultarCatalogoDocumento
+		if errors.Is(err, errParametroNoEncontrado) || errors.Is(err, errParametroCatalogoAmbiguo) {
+			status = http.StatusInternalServerError
+			mensaje = msgCatalogoDocumentoNoConfigurado
+		} else {
+			var consulta *errorConsultaParametro
+			if errors.As(err, &consulta) {
+				switch consulta.status {
+				case http.StatusUnauthorized:
+					status = http.StatusUnauthorized
+					mensaje = msgAutenticacionRequerida
+				case http.StatusForbidden:
+					status = http.StatusForbidden
+					mensaje = msgSinPermisoParametros
+				}
+			}
+		}
+		return errorDocumento(status, mensaje, err)
+	}
+	if idAutorizado <= 0 {
+		return errorDocumento(http.StatusInternalServerError,
+			msgCatalogoDocumentoNoConfigurado, fmt.Errorf("el catálogo devolvió un Id no válido"))
+	}
+	if entrada.TipoDocumentoId != idAutorizado {
+		return errorDocumento(http.StatusBadRequest, msgTipoDocumentoNoCorresponde, nil)
 	}
 	return nil
 }

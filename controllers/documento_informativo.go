@@ -12,6 +12,7 @@ import (
 
 	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
+	beecontext "github.com/beego/beego/v2/server/web/context"
 
 	"github.com/udistrital/cotizaciones_mid/models"
 	"github.com/udistrital/cotizaciones_mid/services"
@@ -19,6 +20,7 @@ import (
 )
 
 const maxCuerpoCargaInformativa = 8 * 1024 * 1024
+const encabezadoOperacionDocumental = "X-Operacion-Id"
 
 // DocumentoInformativoServicio es la interfaz usada por el controller.
 type DocumentoInformativoServicio interface {
@@ -33,6 +35,21 @@ var documentoInformativoServicio DocumentoInformativoServicio
 // ConfigurarDocumentoInformativoService inyecta el servicio documental.
 func ConfigurarDocumentoInformativoService(servicio DocumentoInformativoServicio) {
 	documentoInformativoServicio = servicio
+}
+
+// LimitarCuerpoCargaDocumentoInformativo acota el cuerpo antes de que Beego lo
+// copie en memoria para el endpoint de carga.
+func LimitarCuerpoCargaDocumentoInformativo(ctx *beecontext.Context) {
+	if ctx.Request == nil || ctx.Request.Method != http.MethodPost ||
+		!strings.HasPrefix(ctx.Request.URL.Path, "/v1/solicitudes/documentos/") ||
+		ctx.Request.Body == nil {
+		return
+	}
+	ctx.Request.Body = http.MaxBytesReader(
+		ctx.ResponseWriter,
+		ctx.Request.Body,
+		maxCuerpoCargaInformativa+1,
+	)
 }
 
 // DocumentoInformativoController gestiona los archivos informativos del solicitante.
@@ -69,6 +86,16 @@ func (c *DocumentoInformativoController) Post() {
 	if !ok {
 		return
 	}
+	operacionID, ok := leerOperacionDocumental(&c.Controller)
+	if !ok {
+		return
+	}
+	c.Ctx.Output.Header(encabezadoOperacionDocumental, operacionID)
+	logs.Info("documento_operacion operacion_id=%s solicitud_id=%d etapa=solicitud estado=recibida", operacionID, solicitudID)
+	defer func() {
+		logs.Info("documento_operacion operacion_id=%s solicitud_id=%d etapa=respuesta status=%d",
+			operacionID, solicitudID, c.Ctx.ResponseWriter.Status)
+	}()
 	tipoDocumentoID, ok := leerTipoDocumentoInformativo(&c.Controller)
 	if !ok {
 		return
@@ -91,6 +118,7 @@ func (c *DocumentoInformativoController) Post() {
 			"La petición debe contener un único objeto JSON", nil)
 		return
 	}
+	entrada.OperacionID = operacionID
 	if !c.servicioDisponible() {
 		return
 	}
@@ -102,6 +130,26 @@ func (c *DocumentoInformativoController) Post() {
 	}
 	utils.WriteSuccess(&c.Controller, http.StatusCreated,
 		"Documento informativo asociado a la solicitud", documento)
+}
+
+func leerOperacionDocumental(c *beego.Controller) (string, bool) {
+	valores := c.Ctx.Request.Header.Values(encabezadoOperacionDocumental)
+	if len(valores) == 0 {
+		id, err := utils.NuevoIDOperacionDocumental()
+		if err != nil {
+			logs.Error("documento_operacion: no se pudo generar identificador: %v", err)
+			utils.WriteError(c, http.StatusInternalServerError,
+				"No fue posible identificar la operación documental", nil)
+			return "", false
+		}
+		return id, true
+	}
+	if len(valores) != 1 || !utils.EsIDOperacionDocumental(valores[0]) {
+		utils.WriteError(c, http.StatusBadRequest,
+			"El identificador de operación documental debe ser un UUID v4 válido", nil)
+		return "", false
+	}
+	return valores[0], true
 }
 
 func (c *DocumentoInformativoController) GetContent() {
@@ -221,7 +269,8 @@ func responderErrorDocumentoInformativo(c *beego.Controller, err error) {
 		}
 	}
 	if documentoErr.Cause != nil {
-		logs.Error("documento_informativo: status=%d etapa=%s mensaje=%s causa=%v",
+		logs.Error("documento_informativo: operacion_id=%s status=%d etapa=%s mensaje=%s causa=%v",
+			c.Ctx.ResponseWriter.Header().Get(encabezadoOperacionDocumental),
 			documentoErr.StatusCode, documentoErr.Etapa,
 			documentoErr.Message, documentoErr.Cause)
 	}

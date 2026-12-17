@@ -9,7 +9,7 @@ import (
 //
 // Prioridad:
 //  1. CORS_ALLOWED_ORIGINS, separada por comas. El valor "*" permite todos.
-//  2. En desarrollo, los orígenes locales del ROOT y del MF.
+//  2. En desarrollo, los orígenes locales del ROOT y del MF Cotizaciones.
 //  3. En otros entornos, los subdominios institucionales.
 func CORSAllowedOrigins(runMode string) []string {
 	if raw := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS")); raw != "" {
@@ -28,8 +28,8 @@ func CORSAllowedOrigins(runMode string) []string {
 		return []string{
 			"http://localhost:4200",
 			"http://127.0.0.1:4200",
-			"http://localhost:4203",
-			"http://127.0.0.1:4203",
+			"http://localhost:4204",
+			"http://127.0.0.1:4204",
 		}
 	}
 

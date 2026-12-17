@@ -6,9 +6,9 @@ import (
 )
 
 func TestCORSAllowedOriginsDesdeEntorno(t *testing.T) {
-	t.Setenv("CORS_ALLOWED_ORIGINS", "http://localhost:4200, http://localhost:4203")
+	t.Setenv("CORS_ALLOWED_ORIGINS", "http://localhost:4200, http://localhost:4204")
 	obtenidos := CORSAllowedOrigins("prod")
-	esperados := []string{"http://localhost:4200", "http://localhost:4203"}
+	esperados := []string{"http://localhost:4200", "http://localhost:4204"}
 	if !reflect.DeepEqual(obtenidos, esperados) {
 		t.Fatalf("orígenes = %v, se esperaban %v", obtenidos, esperados)
 	}
@@ -17,11 +17,14 @@ func TestCORSAllowedOriginsDesdeEntorno(t *testing.T) {
 func TestCORSAllowedOriginsDevPorDefecto(t *testing.T) {
 	t.Setenv("CORS_ALLOWED_ORIGINS", "")
 	obtenidos := CORSAllowedOrigins("dev")
-	if len(obtenidos) != 4 {
-		t.Fatalf("se esperaban 4 orígenes locales, se obtuvieron %d: %v", len(obtenidos), obtenidos)
+	esperados := []string{
+		"http://localhost:4200",
+		"http://127.0.0.1:4200",
+		"http://localhost:4204",
+		"http://127.0.0.1:4204",
 	}
-	if obtenidos[0] != "http://localhost:4200" || obtenidos[2] != "http://localhost:4203" {
-		t.Fatalf("orígenes locales inesperados: %v", obtenidos)
+	if !reflect.DeepEqual(obtenidos, esperados) {
+		t.Fatalf("orígenes locales = %v, se esperaban %v", obtenidos, esperados)
 	}
 }
 

@@ -60,7 +60,7 @@ func main() {
 	))
 
 	controllers.ConfigurarDocumentoInformativoService(
-		services.NewDocumentoInformativoService(),
+		services.NewDocumentoInformativoService(parametros),
 	)
 
 	controllers.ConfigurarSolicitudListadoService(services.NewSolicitudListadoService(
@@ -76,6 +76,7 @@ func main() {
 		beego.BConfig.WebConfig.StaticDir["/swagger"] = "swagger"
 	}
 
+	beego.InsertFilter("*", beego.BeforeStatic, controllers.LimitarCuerpoCargaDocumentoInformativo)
 	configurarCORS()
 	configurarPropagacionAuthorization()
 	apistatus.Init()
@@ -88,8 +89,17 @@ func main() {
 // agrega los encabezados CORS a las respuestas del MID. No se habilita PATCH:
 // las actualizaciones del dominio usan PUT.
 func configurarCORS() {
-	beego.InsertFilter("*", beego.BeforeRouter, cors.Allow(&cors.Options{
-		AllowOrigins: config.CORSAllowedOrigins(beego.BConfig.RunMode),
+	opciones := opcionesCORS(beego.BConfig.RunMode)
+	if len(opciones.AllowOrigins) == 0 {
+		log.Printf("config: CORS sin orígenes permitidos; el acceso cross-origin queda deshabilitado")
+	}
+	beego.InsertFilter("*", beego.BeforeRouter, cors.Allow(opciones))
+}
+
+func opcionesCORS(runMode string) *cors.Options {
+	origenes := config.CORSAllowedOrigins(runMode)
+	return &cors.Options{
+		AllowOrigins: origenes,
 		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowHeaders: []string{
 			"Origin",
@@ -101,11 +111,12 @@ func configurarCORS() {
 			"X-CSRFToken",
 			"X-XSRF-TOKEN",
 			"X-Amzn-Trace-Id",
+			"X-Operacion-Id",
 		},
-		ExposeHeaders:    []string{"Content-Length"},
-		AllowCredentials: true,
+		ExposeHeaders:    []string{"Content-Length", "X-Operacion-Id"},
+		AllowCredentials: false,
 		MaxAge:           12 * time.Hour,
-	}))
+	}
 }
 
 // configurarPropagacionAuthorization registra el contexto compartido que

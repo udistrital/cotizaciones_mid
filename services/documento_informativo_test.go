@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,13 +10,83 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
+	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 
 	"github.com/udistrital/cotizaciones_mid/models"
 )
+
+type resolvedorDocumentoInformativoFalso struct {
+	id       int
+	err      error
+	llamadas int
+	tipo     string
+	codigo   string
+	area     string
+}
+
+type capturaLogOperacion struct {
+	mu       sync.Mutex
+	mensajes []string
+}
+
+func (*capturaLogOperacion) Init(string) error              { return nil }
+func (*capturaLogOperacion) Destroy()                       {}
+func (*capturaLogOperacion) Flush()                         {}
+func (*capturaLogOperacion) SetFormatter(logs.LogFormatter) {}
+func (c *capturaLogOperacion) WriteMsg(msg *logs.LogMsg) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.mensajes = append(c.mensajes, msg.OldStyleFormat())
+	return nil
+}
+
+var capturaOperacion = &capturaLogOperacion{}
+var registrarCapturaOperacion sync.Once
+
+func capturarLogsOperacion(t *testing.T) *capturaLogOperacion {
+	t.Helper()
+	registrarCapturaOperacion.Do(func() {
+		logs.Register("captura_operacion_documental_test", func() logs.Logger {
+			return capturaOperacion
+		})
+	})
+	capturaOperacion.mu.Lock()
+	capturaOperacion.mensajes = nil
+	capturaOperacion.mu.Unlock()
+	logger := logs.GetBeeLogger()
+	nivel := logger.GetLevel()
+	logger.SetLevel(logs.LevelDebug)
+	if err := logger.SetLogger("captura_operacion_documental_test"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := logger.DelLogger("captura_operacion_documental_test"); err != nil {
+			t.Errorf("no se pudo retirar el capturador de logs: %v", err)
+		}
+		logger.SetLevel(nivel)
+	})
+	return capturaOperacion
+}
+
+func (f *resolvedorDocumentoInformativoFalso) ResolverPorCodigoEnArea(
+	_ context.Context,
+	tipo, codigo, area string,
+) (int, error) {
+	f.llamadas++
+	f.tipo = tipo
+	f.codigo = codigo
+	f.area = area
+	return f.id, f.err
+}
+
+func nuevoServicioDocumentoInformativo(id int) *DocumentoInformativoService {
+	return NewDocumentoInformativoService(&resolvedorDocumentoInformativoFalso{id: id})
+}
 
 func TestNombreDocumentoConservaNombreOriginal(t *testing.T) {
 	nombre := "  Cotización Ñandú.pdf  "
@@ -75,7 +146,7 @@ func stringPtr(value string) *string {
 	return &value
 }
 
-func configurarHostsDocumentoInformativo(
+func configurarHostsGestionDocumental(
 	t *testing.T,
 	crudHandler http.Handler,
 	gestorHandler http.Handler,
@@ -102,8 +173,12 @@ func configurarHostsDocumentoInformativo(
 
 func TestCargarSeparaTipoCotizacionesDelTipoGestor(t *testing.T) {
 	const tipoCotizaciones = 73
+	const operacionID = "e72a6e9a-b951-4e51-95bd-68e47f30f308"
+	const uid = "6a9623b8-7655-4d15-9d0b-a755f49aaa45"
+	logsCapturados := capturarLogsOperacion(t)
 	var tipoPersistido int
 	var tipoGestor int
+	var contenidoEnviado string
 
 	crud := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -117,8 +192,12 @@ func TestCargarSeparaTipoCotizacionesDelTipoGestor(t *testing.T) {
 			}
 			tipoPersistido = int(body["TipoDocumentoId"].(float64))
 			_, _ = fmt.Fprintf(w,
-				`{"Success":true,"Status":"201","Data":{"Id":21,"TipoDocumentoId":%d,"Nombre":"anexo.pdf","Enlace":"uid-21","Activo":true}}`,
-				tipoCotizaciones)
+				`{"Success":true,"Status":"201","Data":{"Id":21,"TipoDocumentoId":%d,"Nombre":"Anexo Ñandú.pdf","Enlace":%q,"Activo":true}}`,
+				tipoCotizaciones, uid)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/documento/21":
+			_, _ = fmt.Fprintf(w,
+				`{"Success":true,"Data":{"Id":21,"TipoDocumentoId":%d,"Nombre":"Anexo Ñandú.pdf","Enlace":%q,"Activo":true}}`,
+				tipoCotizaciones, uid)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/rel_mst_solicitud_cotizacion_documento":
 			_, _ = io.WriteString(w, `{"Success":true,"Status":"201","Data":{"Id":31,"MstSolicitudCotizacionId":{"Id":12},"DocumentoId":{"Id":21},"Activo":true}}`)
 		default:
@@ -136,28 +215,188 @@ func TestCargarSeparaTipoCotizacionesDelTipoGestor(t *testing.T) {
 			return
 		}
 		tipoGestor = int(body[0]["IdTipoDocumento"].(float64))
+		if body[0]["nombre"] != "Anexo Ñandú.pdf" {
+			t.Errorf("el gestor recibió un nombre distinto al original: %v", body[0]["nombre"])
+		}
+		contenidoEnviado, _ = body[0]["file"].(string)
+		metadatos, ok := body[0]["metadatos"].(map[string]any)
+		if !ok || metadatos["dato_a"] != operacionID || metadatos["dato_b"] != "12" {
+			t.Errorf("metadatos de operación incorrectos: %v", body[0]["metadatos"])
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"Status":"200","res":{"Enlace":"uid-21"}}`)
+		_, _ = fmt.Fprintf(w, `{"Status":"200","res":{"Enlace":%q}}`, uid)
 	})
-	configurarHostsDocumentoInformativo(t, crud, gestor)
+	configurarHostsGestionDocumental(t, crud, gestor)
 
-	_, err := NewDocumentoInformativoService().Cargar(
+	nombre := "Anexo Ñandú.pdf"
+	contenidoOriginal := base64.StdEncoding.EncodeToString(pdfGestionDocumentalDePrueba())
+	documento, err := nuevoServicioDocumentoInformativo(tipoCotizaciones).Cargar(
 		context.Background(),
 		12,
 		tipoCotizaciones,
 		models.DocumentoInformativoEntrada{
-			Nombre: "anexo.pdf",
-			File:   strings.Repeat("A", 1000),
+			Nombre:      nombre,
+			MimeType:    "application/pdf",
+			File:        contenidoOriginal,
+			OperacionID: operacionID,
 		},
 	)
 	if err != nil {
 		t.Fatalf("Cargar devolvió error: %v", err)
+	}
+	if documento.Nombre != "Anexo Ñandú.pdf" {
+		t.Fatalf("Nombre devuelto = %q; se esperaba preservar el original", documento.Nombre)
 	}
 	if tipoPersistido != tipoCotizaciones {
 		t.Fatalf("TipoDocumentoId persistido = %d, se esperaba %d", tipoPersistido, tipoCotizaciones)
 	}
 	if tipoGestor != tipoDocumentoGestorDocumental {
 		t.Fatalf("IdTipoDocumento del Gestor = %d, se esperaba %d", tipoGestor, tipoDocumentoGestorDocumental)
+	}
+	if contenidoEnviado != contenidoOriginal {
+		t.Fatal("el MID modificó la representación Base64 antes de enviarla al Gestor")
+	}
+	logsCapturados.mu.Lock()
+	eventos := strings.Join(logsCapturados.mensajes, "\n")
+	logsCapturados.mu.Unlock()
+	for _, esperado := range []string{
+		"operacion_id=" + operacionID, "solicitud_id=12",
+		"etapa=carga_gestor estado=confirmada gestor_uid=" + uid,
+		"etapa=referencia_cotizaciones estado=confirmada",
+		"documento_id=21", "etapa=asociacion_solicitud estado=confirmada",
+		"relacion_id=31",
+	} {
+		if !strings.Contains(eventos, esperado) {
+			t.Errorf("falta la trazabilidad %q en los logs", esperado)
+		}
+	}
+	if strings.Contains(eventos, contenidoOriginal) || strings.Contains(eventos, nombre) {
+		t.Fatal("los logs de operación no deben contener el archivo ni su nombre")
+	}
+}
+
+func TestLogOperacionNoExponeUIDNoVerificable(t *testing.T) {
+	captura := capturarLogsOperacion(t)
+	registrarOperacionDocumental(
+		"e72a6e9a-b951-4e51-95bd-68e47f30f308", 12,
+		"carga_gestor", "confirmada", "contenido-inesperado", 0, 0)
+	captura.mu.Lock()
+	eventos := strings.Join(captura.mensajes, "\n")
+	captura.mu.Unlock()
+	if !strings.Contains(eventos, "gestor_uid=no_verificable") ||
+		strings.Contains(eventos, "contenido-inesperado") {
+		t.Fatal("el UID inesperado debe indicarse sin exponer su contenido")
+	}
+}
+
+func TestCargarRechazaOperacionInvalidaAntesDelGestor(t *testing.T) {
+	var llamadas atomic.Int32
+	gestor := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		llamadas.Add(1)
+		http.Error(w, "no esperado", http.StatusInternalServerError)
+	})
+	configurarHostsGestionDocumental(t, http.NotFoundHandler(), gestor)
+	_, err := nuevoServicioDocumentoInformativo(73).Cargar(
+		context.Background(), 12, 73,
+		models.DocumentoInformativoEntrada{OperacionID: "inválido"},
+	)
+	var documentoErr *DocumentoInformativoError
+	if !errors.As(err, &documentoErr) || documentoErr.StatusCode != http.StatusBadRequest {
+		t.Fatalf("se esperaba rechazar el UUID inválido: %v", err)
+	}
+	if llamadas.Load() != 0 {
+		t.Fatal("se llamó al Gestor con una operación inválida")
+	}
+}
+
+func TestCargarInformaEstadosParcialesSinReintentar(t *testing.T) {
+	casos := []struct {
+		fallo, etapa, gestor, referencia, asociacion string
+		post, get, asociar                           int32
+	}{
+		{"gestor", "carga_gestor", "desconocido", "no_creada", "no_creada", 0, 0, 0},
+		{"post", "referencia_cotizaciones", "confirmada", "desconocida", "no_creada", 1, 0, 0},
+		{"get", "referencia_cotizaciones", "confirmada", "desconocida", "no_creada", 1, 1, 0},
+		{"asociar", "asociacion_solicitud", "confirmada", "confirmada", "desconocida", 1, 1, 1},
+		{"asociar_negado", "asociacion_solicitud", "confirmada", "confirmada", "desconocida", 1, 1, 1},
+		{"asociar_sin_estado", "asociacion_solicitud", "confirmada", "confirmada", "desconocida", 1, 1, 1},
+		{"asociar_respuesta_perdida", "asociacion_solicitud", "confirmada", "confirmada", "desconocida", 1, 1, 1},
+	}
+	for _, caso := range casos {
+		t.Run(caso.fallo, func(t *testing.T) {
+			var llamadasGestor, post, get, asociar atomic.Int32
+			crud := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case r.Method == http.MethodGet && r.URL.Path == "/v1/mst_solicitud_cotizacion/12":
+					_, _ = io.WriteString(w, `{"Success":true,"Data":{"Id":12,"Activo":true}}`)
+				case r.Method == http.MethodPost && r.URL.Path == "/v1/documento":
+					post.Add(1)
+					if caso.fallo == "post" {
+						http.Error(w, "fallo", http.StatusBadGateway)
+						return
+					}
+					_, _ = io.WriteString(w, `{"Success":true,"Data":{"Id":21,"TipoDocumentoId":73,"Nombre":"anexo.pdf","Enlace":"uid-21","Activo":true}}`)
+				case r.Method == http.MethodGet && r.URL.Path == "/v1/documento/21":
+					get.Add(1)
+					if caso.fallo == "get" {
+						http.Error(w, "fallo", http.StatusBadGateway)
+						return
+					}
+					_, _ = io.WriteString(w, `{"Success":true,"Data":{"Id":21,"TipoDocumentoId":73,"Nombre":"anexo.pdf","Enlace":"uid-21","Activo":true}}`)
+				case r.Method == http.MethodPost && r.URL.Path == "/v1/rel_mst_solicitud_cotizacion_documento":
+					asociar.Add(1)
+					if caso.fallo == "asociar_negado" {
+						_, _ = io.WriteString(w, `{"Success":false,"Data":{"Id":31,"MstSolicitudCotizacionId":{"Id":12},"DocumentoId":{"Id":21},"Activo":true}}`)
+						return
+					}
+					if caso.fallo == "asociar_sin_estado" {
+						_, _ = io.WriteString(w, `{"Data":{"Id":31,"MstSolicitudCotizacionId":{"Id":12},"DocumentoId":{"Id":21},"Activo":true}}`)
+						return
+					}
+					if caso.fallo == "asociar_respuesta_perdida" {
+						conexion, _, err := w.(http.Hijacker).Hijack()
+						if err != nil {
+							t.Errorf("no se pudo simular la pérdida de respuesta: %v", err)
+							return
+						}
+						_ = conexion.Close()
+						return
+					}
+					http.Error(w, "fallo", http.StatusBadGateway)
+				default:
+					http.NotFound(w, r)
+				}
+			})
+			gestor := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				llamadasGestor.Add(1)
+				if caso.fallo == "gestor" {
+					http.Error(w, "fallo", http.StatusBadGateway)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"Status":"200","res":{"Enlace":"uid-21"}}`)
+			})
+			configurarHostsGestionDocumental(t, crud, gestor)
+			_, err := nuevoServicioDocumentoInformativo(73).Cargar(
+				context.Background(), 12, 73,
+				models.DocumentoInformativoEntrada{
+					Nombre: "anexo.pdf", MimeType: "application/pdf",
+					File: base64.StdEncoding.EncodeToString(pdfGestionDocumentalDePrueba()),
+				},
+			)
+			var parcial *DocumentoInformativoError
+			if !errors.As(err, &parcial) || !parcial.ResultadoParcial ||
+				parcial.Etapa != caso.etapa || parcial.EstadoGestor != caso.gestor ||
+				parcial.EstadoReferencia != caso.referencia || parcial.EstadoAsociacion != caso.asociacion {
+				t.Fatalf("estado parcial inesperado: %+v, error=%v", parcial, err)
+			}
+			if llamadasGestor.Load() != 1 || post.Load() != caso.post ||
+				get.Load() != caso.get || asociar.Load() != caso.asociar {
+				t.Fatalf("llamadas gestor=%d post=%d get=%d asociar=%d",
+					llamadasGestor.Load(), post.Load(), get.Load(), asociar.Load())
+			}
+		})
 	}
 }
 
@@ -171,15 +410,15 @@ func TestListarFiltraConElTipoDinámicoDeCotizaciones(t *testing.T) {
 		case "/v1/rel_mst_solicitud_cotizacion_documento":
 			_, _ = io.WriteString(w, `{"Success":true,"Data":[
 				{"Id":1,"MstSolicitudCotizacionId":{"Id":12},"DocumentoId":{"Id":41,"TipoDocumentoId":73,"Nombre":"informativo.pdf","Enlace":"uid-41","Activo":true},"Activo":true},
-				{"Id":2,"MstSolicitudCotizacionId":{"Id":12},"DocumentoId":{"Id":42,"TipoDocumentoId":208,"Nombre":"otro.pdf","Enlace":"uid-42","Activo":true},"Activo":true}
+				{"Id":2,"MstSolicitudCotizacionId":{"Id":12},"DocumentoId":{"Id":42,"TipoDocumentoId":8501,"Nombre":"otro.pdf","Enlace":"uid-42","Activo":true},"Activo":true}
 			]}`)
 		default:
 			http.NotFound(w, r)
 		}
 	})
-	configurarHostsDocumentoInformativo(t, crud, http.NotFoundHandler())
+	configurarHostsGestionDocumental(t, crud, http.NotFoundHandler())
 
-	documentos, err := NewDocumentoInformativoService().Listar(
+	documentos, err := nuevoServicioDocumentoInformativo(tipoCotizaciones).Listar(
 		context.Background(), 12, tipoCotizaciones)
 	if err != nil {
 		t.Fatalf("Listar devolvió error: %v", err)
@@ -210,9 +449,9 @@ func TestContenidoValidaTipoCotizacionesAntesDeConsultarGestor(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"file":"YQ=="}`)
 	})
-	configurarHostsDocumentoInformativo(t, crud, gestor)
+	configurarHostsGestionDocumental(t, crud, gestor)
 
-	archivo, err := NewDocumentoInformativoService().Contenido(
+	archivo, err := nuevoServicioDocumentoInformativo(tipoCotizaciones).Contenido(
 		context.Background(), 12, 41, tipoCotizaciones)
 	if err != nil {
 		t.Fatalf("Contenido del tipo correcto devolvió error: %v", err)
@@ -221,19 +460,146 @@ func TestContenidoValidaTipoCotizacionesAntesDeConsultarGestor(t *testing.T) {
 		t.Fatalf("archivo=%#v, llamadasGestor=%d", archivo, llamadasGestor.Load())
 	}
 
-	_, err = NewDocumentoInformativoService().Contenido(context.Background(), 12, 41, 74)
+	_, err = nuevoServicioDocumentoInformativo(tipoCotizaciones).Contenido(context.Background(), 12, 41, 74)
 	var documentoErr *DocumentoInformativoError
-	if !errors.As(err, &documentoErr) || documentoErr.StatusCode != http.StatusNotFound {
-		t.Fatalf("tipo distinto produjo error %v; se esperaba 404", err)
+	if !errors.As(err, &documentoErr) || documentoErr.StatusCode != http.StatusBadRequest {
+		t.Fatalf("tipo distinto produjo error %v; se esperaba 400", err)
 	}
 	if llamadasGestor.Load() != 1 {
 		t.Fatalf("el Gestor fue consultado con tipo incorrecto; llamadas=%d", llamadasGestor.Load())
 	}
 }
 
+func TestRetirarDesactivaSoloLaAsociacionDocumentoInformativo(t *testing.T) {
+	const tipoCotizaciones = 73
+	const nombre = "anexo.pdf"
+	contenidoOriginal := base64.StdEncoding.EncodeToString(pdfGestionDocumentalDePrueba())
+	asociacionActiva := false
+	var tipoPersistido int
+	var tipoGestor int
+	var contenidoCargado string
+	var llamadasRetiro int
+	var llamadasCargaGestor int
+	var llamadasContenidoGestor int
+	var llamadasEliminarGestor int
+
+	crud := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/mst_solicitud_cotizacion/12":
+			_, _ = io.WriteString(w, `{"Success":true,"Data":{"Id":12,"Activo":true}}`)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/documento":
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("no se pudo decodificar la referencia: %v", err)
+				return
+			}
+			tipoPersistido = int(body["TipoDocumentoId"].(float64))
+			_, _ = fmt.Fprintf(w,
+				`{"Success":true,"Data":{"Id":41,"TipoDocumentoId":%d,"Nombre":%q,"Enlace":"uid-41","Activo":true}}`,
+				tipoCotizaciones, nombre)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/documento/41":
+			_, _ = fmt.Fprintf(w,
+				`{"Success":true,"Data":{"Id":41,"TipoDocumentoId":%d,"Nombre":%q,"Enlace":"uid-41","Activo":true}}`,
+				tipoCotizaciones, nombre)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/rel_mst_solicitud_cotizacion_documento":
+			asociacionActiva = true
+			_, _ = io.WriteString(w, `{"Success":true,"Data":{"Id":31,"MstSolicitudCotizacionId":{"Id":12},"DocumentoId":{"Id":41},"Activo":true}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/rel_mst_solicitud_cotizacion_documento":
+			if asociacionActiva {
+				_, _ = io.WriteString(w, `{"Success":true,"Data":[
+					{"Id":31,"MstSolicitudCotizacionId":{"Id":12},"DocumentoId":{"Id":41,"TipoDocumentoId":73,"Nombre":"anexo.pdf","Enlace":"uid-41","Activo":true},"Activo":true}
+				]}`)
+			} else {
+				_, _ = io.WriteString(w, `{"Success":true,"Data":[]}`)
+			}
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/rel_mst_solicitud_cotizacion_documento/31":
+			llamadasRetiro++
+			asociacionActiva = false
+			_, _ = io.WriteString(w, `{"Success":true,"Data":{"Id":31,"Activo":false}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	gestor := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/document/uploadAnyFormat":
+			llamadasCargaGestor++
+			var body []map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("no se pudo decodificar la carga del Gestor: %v", err)
+				return
+			}
+			tipoGestor = int(body[0]["IdTipoDocumento"].(float64))
+			contenidoCargado, _ = body[0]["file"].(string)
+			_, _ = io.WriteString(w, `{"Status":"200","res":{"Enlace":"uid-41"}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/document/uid-41":
+			llamadasContenidoGestor++
+			_, _ = fmt.Fprintf(w, `{"file":%q}`, contenidoOriginal)
+		case r.Method == http.MethodDelete:
+			llamadasEliminarGestor++
+			http.Error(w, "no se debe eliminar el binario", http.StatusInternalServerError)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	configurarHostsGestionDocumental(t, crud, gestor)
+
+	servicio := nuevoServicioDocumentoInformativo(tipoCotizaciones)
+	documento, err := servicio.Cargar(context.Background(), 12, tipoCotizaciones,
+		models.DocumentoInformativoEntrada{
+			Nombre: nombre, MimeType: "application/pdf", File: contenidoOriginal,
+			OperacionID: "e72a6e9a-b951-4e51-95bd-68e47f30f308",
+		})
+	if err != nil {
+		t.Fatalf("Cargar devolvió error: %v", err)
+	}
+	if documento.Id != 41 || documento.Nombre != nombre ||
+		tipoPersistido != tipoCotizaciones || tipoGestor != tipoDocumentoGestorDocumental ||
+		contenidoCargado != contenidoOriginal || llamadasCargaGestor != 1 {
+		t.Fatalf("resultado de carga inesperado: documento=%+v tipoPersistido=%d tipoGestor=%d",
+			documento, tipoPersistido, tipoGestor)
+	}
+
+	documentos, err := servicio.Listar(context.Background(), 12, tipoCotizaciones)
+	if err != nil {
+		t.Fatalf("Listar devolvió error: %v", err)
+	}
+	if len(documentos) != 1 || documentos[0].Id != documento.Id {
+		t.Fatalf("listado después de la carga = %#v; se esperaba el documento creado", documentos)
+	}
+
+	archivo, err := servicio.Contenido(context.Background(), 12, documento.Id, tipoCotizaciones)
+	if err != nil {
+		t.Fatalf("Contenido devolvió error: %v", err)
+	}
+	if archivo.Nombre != nombre || archivo.File != contenidoOriginal || llamadasContenidoGestor != 1 {
+		t.Fatalf("contenido inesperado: archivo=%+v llamadasGestor=%d", archivo, llamadasContenidoGestor)
+	}
+
+	if err := servicio.Retirar(context.Background(), 12, 41, tipoCotizaciones); err != nil {
+		t.Fatalf("Retirar devolvió error: %v", err)
+	}
+	if llamadasRetiro != 1 {
+		t.Fatalf("llamadas de retiro = %d; se esperaba una", llamadasRetiro)
+	}
+
+	documentos, err = servicio.Listar(context.Background(), 12, tipoCotizaciones)
+	if err != nil {
+		t.Fatalf("Listar después del retiro devolvió error: %v", err)
+	}
+	if len(documentos) != 0 {
+		t.Fatalf("documentos activos después del retiro = %#v; se esperaba una lista vacía", documentos)
+	}
+	if llamadasEliminarGestor != 0 {
+		t.Fatalf("se intentó eliminar el binario del Gestor %d veces", llamadasEliminarGestor)
+	}
+}
+
 func TestOperacionesRechazanTipoCotizacionesInvalidoSinLlamarServicios(t *testing.T) {
 	var llamadas atomic.Int32
-	servicio := NewDocumentoInformativoService()
+	servicio := nuevoServicioDocumentoInformativo(73)
 	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		llamadas.Add(1)
 		http.Error(w, "unexpected call", http.StatusInternalServerError)
@@ -257,5 +623,111 @@ func TestOperacionesRechazanTipoCotizacionesInvalidoSinLlamarServicios(t *testin
 	}
 	if llamadas.Load() != 0 {
 		t.Fatalf("se hicieron %d llamadas externas con tipo inválido", llamadas.Load())
+	}
+}
+
+func TestTodasLasOperacionesRechazanUnTipoDistintoDeDOCINFOR(t *testing.T) {
+	resolvedor := &resolvedorDocumentoInformativoFalso{id: 73}
+	servicio := NewDocumentoInformativoService(resolvedor)
+	var llamadasCRUD atomic.Int32
+	var llamadasGestor atomic.Int32
+	crud := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		llamadasCRUD.Add(1)
+		http.Error(w, "unexpected call", http.StatusInternalServerError)
+	})
+	gestor := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		llamadasGestor.Add(1)
+		http.Error(w, "unexpected call", http.StatusInternalServerError)
+	})
+	configurarHostsGestionDocumental(t, crud, gestor)
+
+	_, listarErr := servicio.Listar(context.Background(), 12, 74)
+	_, cargarErr := servicio.Cargar(context.Background(), 12, 74, models.DocumentoInformativoEntrada{})
+	_, contenidoErr := servicio.Contenido(context.Background(), 12, 41, 74)
+	retirarErr := servicio.Retirar(context.Background(), 12, 41, 74)
+	for _, err := range []error{listarErr, cargarErr, contenidoErr, retirarErr} {
+		var documentoErr *DocumentoInformativoError
+		if !errors.As(err, &documentoErr) || documentoErr.StatusCode != http.StatusBadRequest {
+			t.Fatalf("tipo distinto produjo error %v; se esperaba 400", err)
+		}
+	}
+	if resolvedor.llamadas != 4 ||
+		resolvedor.tipo != "TIP_DOC_COT" ||
+		resolvedor.codigo != "DOC_INFOR" ||
+		resolvedor.area != "COTIZACIONES" {
+		t.Fatalf("consultas autoritativas inesperadas: %+v", resolvedor)
+	}
+	if llamadasCRUD.Load() != 0 || llamadasGestor.Load() != 0 {
+		t.Fatalf("se invocaron servicios externos: CRUD=%d Gestor=%d",
+			llamadasCRUD.Load(), llamadasGestor.Load())
+	}
+}
+
+func TestFalloDelCatalogoImpideTodasLasOperaciones(t *testing.T) {
+	resolvedor := &resolvedorDocumentoInformativoFalso{err: errors.New("catálogo inaccesible")}
+	servicio := NewDocumentoInformativoService(resolvedor)
+	var llamadas atomic.Int32
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		llamadas.Add(1)
+		http.Error(w, "unexpected call", http.StatusInternalServerError)
+	}))
+	defer servidor.Close()
+	anterior, _ := beego.AppConfig.String(claveHostCotizaciones)
+	if err := beego.AppConfig.Set(claveHostCotizaciones, servidor.URL+"/v1"); err != nil {
+		t.Fatalf("no se pudo configurar Cotizaciones: %v", err)
+	}
+	t.Cleanup(func() { _ = beego.AppConfig.Set(claveHostCotizaciones, anterior) })
+
+	_, listarErr := servicio.Listar(context.Background(), 12, 73)
+	_, cargarErr := servicio.Cargar(context.Background(), 12, 73, models.DocumentoInformativoEntrada{})
+	_, contenidoErr := servicio.Contenido(context.Background(), 12, 41, 73)
+	retirarErr := servicio.Retirar(context.Background(), 12, 41, 73)
+	for _, err := range []error{listarErr, cargarErr, contenidoErr, retirarErr} {
+		var documentoErr *DocumentoInformativoError
+		if !errors.As(err, &documentoErr) || documentoErr.StatusCode != http.StatusBadGateway {
+			t.Fatalf("fallo de catálogo produjo error %v; se esperaba 502", err)
+		}
+	}
+	if resolvedor.llamadas != 4 || llamadas.Load() != 0 {
+		t.Fatalf("resolver=%d llamadas externas=%d", resolvedor.llamadas, llamadas.Load())
+	}
+}
+
+func TestCargaRechazaContenidoAntesDeInvocarServicios(t *testing.T) {
+	var llamadas atomic.Int32
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		llamadas.Add(1)
+		http.Error(w, "unexpected call", http.StatusInternalServerError)
+	}))
+	defer servidor.Close()
+	anteriorCRUD, _ := beego.AppConfig.String(claveHostCotizaciones)
+	anteriorGestor, _ := beego.AppConfig.String(claveHostGestorDocumental)
+	if err := beego.AppConfig.Set(claveHostCotizaciones, servidor.URL+"/v1"); err != nil {
+		t.Fatalf("no se pudo configurar Cotizaciones: %v", err)
+	}
+	if err := beego.AppConfig.Set(claveHostGestorDocumental, servidor.URL+"/v1"); err != nil {
+		t.Fatalf("no se pudo configurar el Gestor Documental: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = beego.AppConfig.Set(claveHostCotizaciones, anteriorCRUD)
+		_ = beego.AppConfig.Set(claveHostGestorDocumental, anteriorGestor)
+	})
+
+	_, err := nuevoServicioDocumentoInformativo(73).Cargar(
+		context.Background(),
+		12,
+		73,
+		models.DocumentoInformativoEntrada{
+			Nombre:   "falso.pdf",
+			MimeType: "application/pdf",
+			File:     base64.StdEncoding.EncodeToString(htmlGestionDocumentalDePrueba()),
+		},
+	)
+	var documentoErr *DocumentoInformativoError
+	if !errors.As(err, &documentoErr) || documentoErr.StatusCode != http.StatusBadRequest {
+		t.Fatalf("contenido incompatible produjo error %v; se esperaba 400", err)
+	}
+	if llamadas.Load() != 0 {
+		t.Fatalf("la carga inválida invocó servicios %d veces", llamadas.Load())
 	}
 }
