@@ -1,9 +1,7 @@
 package controllers
 
 import (
-	"fmt"
 	"net/http"
-	"net/url"
 
 	beego "github.com/beego/beego/v2/server/web"
 
@@ -56,14 +54,9 @@ func (c *FormaPagoController) GetBySolicitud() {
 		return
 	}
 
-	filtros := url.Values{
-		"query": {fmt.Sprintf("Activo:true,MstSolicitudCotizacionId.Id:%d", solicitudID)},
-		"limit": {"0"},
-	}
-
 	response := &utils.APIResponse{}
 	ok, status, err := services.GetAllFormaPago(
-		c.Ctx.Request.Context(), filtros, response,
+		c.Ctx.Request.Context(), solicitudID, response,
 	)
 	responderResultadoFormaPago(&c.Controller, ok, status, response, err,
 		"Formas de pago consultadas correctamente")

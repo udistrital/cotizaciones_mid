@@ -2,14 +2,34 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 )
 
 const endpointFormaPago = "forma_pago/"
 
-// GetAllFormaPago consulta formas de pago con los filtros recibidos.
-func GetAllFormaPago(ctx context.Context, filtros url.Values, target any) (bool, int, error) {
+// GetAllFormaPago valida la solicitud y consulta sus formas de pago activas.
+func GetAllFormaPago(ctx context.Context, solicitudID int, target any) (bool, int, error) {
+	if solicitudID <= 0 {
+		return false, http.StatusBadRequest,
+			errorDocumento(http.StatusBadRequest, msgSolicitudIDInvalido, nil)
+	}
+
+	if err := verificarSolicitudActiva(ctx, solicitudID); err != nil {
+		var docErr *DocumentoRequeridoError
+		if errors.As(err, &docErr) {
+			return false, docErr.StatusCode, err
+		}
+		return false, http.StatusBadGateway, err
+	}
+
+	filtros := url.Values{
+		"query": {"Activo:true,MstSolicitudCotizacionId.Id:" + fmt.Sprint(solicitudID)},
+		"limit": {"0"},
+	}
+
 	return GetAllCotizaciones(ctx, endpointFormaPago, filtros, target)
 }
 
