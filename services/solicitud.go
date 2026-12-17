@@ -425,6 +425,65 @@ func (s *SolicitudService) Obtener(ctx context.Context, id int) (SolicitudResult
 	}, nil
 }
 
+// ObtenerPorNumero resuelve el Id raíz de una solicitud a partir de su
+// NumeroSolicitud, consultando únicamente la versión vigente y activa.
+func (s *SolicitudService) ObtenerPorNumero(ctx context.Context, numero string) (int, error) {
+	numero = strings.TrimSpace(numero)
+	if numero == "" {
+		return 0, errorSolicitud(http.StatusBadRequest,
+			"El número de solicitud es obligatorio", nil)
+	}
+
+	filtros := url.Values{
+		"query": {fmt.Sprintf("NumeroSolicitud:%s,RegistroActual:true,Activo:true", numero)},
+		"limit": {"2"},
+	}
+
+	var raw json.RawMessage
+	ok, status, err := GetAllCotizaciones(ctx, endpointHistSolicitud, filtros, &raw)
+	if !ok {
+		if status == http.StatusNotFound {
+			return 0, errorSolicitud(http.StatusNotFound,
+				"No se encontró una solicitud vigente con ese número", err)
+		}
+		return 0, errorSolicitud(http.StatusBadGateway, msgConsultarSolicitud, err)
+	}
+
+	lista, err := decodeAPIListWithTotal[histSolicitud](raw)
+	if err != nil {
+		return 0, errorSolicitud(http.StatusBadGateway, msgConsultarSolicitud, err)
+	}
+
+	if lista.Total == 0 || len(lista.Data) == 0 {
+		return 0, errorSolicitud(http.StatusNotFound,
+			"No se encontró una solicitud vigente con ese número", nil)
+	}
+
+	if lista.Total > 1 || len(lista.Data) > 1 {
+		return 0, errorSolicitud(http.StatusConflict,
+			"Se encontraron varios registros vigentes para el número de solicitud", nil)
+	}
+
+	hist := lista.Data[0]
+	if hist.NumeroSolicitud == nil || strings.TrimSpace(*hist.NumeroSolicitud) != numero ||
+		!hist.RegistroActual || !hist.Activo {
+		return 0, errorSolicitud(http.StatusNotFound,
+			"No se encontró una solicitud vigente con ese número", nil)
+	}
+
+	if hist.MstSolicitudCotizacionId == nil || hist.MstSolicitudCotizacionId.Id <= 0 {
+		return 0, errorSolicitud(http.StatusBadGateway, msgConsultarSolicitud,
+			fmt.Errorf("la versión vigente no contiene un Id raíz válido"))
+	}
+
+	maestroID := hist.MstSolicitudCotizacionId.Id
+	if err := verificarMaestroActivo(ctx, maestroID); err != nil {
+		return 0, err
+	}
+
+	return maestroID, nil
+}
+
 // resolverBorrador obtiene de Parámetros el Id del estado Borrador.
 func (s *SolicitudService) resolverBorrador(ctx context.Context) (int, string, error) {
 	if s.parametros == nil || strings.TrimSpace(s.config.TipoParametroEstadoSolicitud) == "" ||
