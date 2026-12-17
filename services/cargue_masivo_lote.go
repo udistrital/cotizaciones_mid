@@ -82,9 +82,11 @@ func (s *DetalleSolicitudService) cargarItemsLote(ctx context.Context, versionID
 	fueraDeBorrador := false
 
 	for _, fila := range filas {
-		campos, motivo := validarFilaCargue(fila, cat)
-		if motivo != "" {
-			res.Erroneos = append(res.Erroneos, ResultadoRechazado{Idx: fila.Idx, Error: motivo})
+		campos, errores := validarFilaCargue(fila, cat)
+		if len(errores) > 0 {
+			for _, e := range errores {
+				res.Erroneos = append(res.Erroneos, ResultadoRechazado{Idx: fila.Idx, Error: e.Motivo})
+			}
 			continue
 		}
 		if !fueraDeBorrador {

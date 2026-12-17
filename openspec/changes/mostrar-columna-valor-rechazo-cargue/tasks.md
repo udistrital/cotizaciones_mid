@@ -2,19 +2,19 @@
 
 ## 1. Letra de columna del encabezado
 
-- [ ] 1.1 Escribir la prueba de `leerPlantillaCargue` con el encabezado en las columnas C a G, y verificar que falla porque la fila no expone la letra de cada columna. Cubre el escenario "Letra de columna según el archivo".
-- [ ] 1.2 Guardar en `filaCargue` la letra de cada columna obligatoria, calculada con `excelize.ColumnNumberToName(posición + 1)`, y verificar que la prueba de 1.1 pasa.
-- [ ] 1.3 Verificar que las pruebas existentes de lectura de plantilla siguen pasando con el encabezado en la columna A.
+- [x] 1.1 Escribir la prueba de `leerPlantillaCargue` con el encabezado en las columnas C a G, y verificar que falla porque la fila no expone la letra de cada columna. Cubre el escenario "Letra de columna según el archivo".
+- [x] 1.2 Guardar en `filaCargue` la letra de cada columna obligatoria, calculada con `excelize.ColumnNumberToName(posición + 1)`, y verificar que la prueba de 1.1 pasa.
+- [x] 1.3 Verificar que las pruebas existentes de lectura de plantilla siguen pasando con el encabezado en la columna A.
 
 ## 2. Validación de todos los campos de la fila
 
-- [ ] 2.1 Escribir la prueba de `validarFilaCargue` con `Tipo` inválido y `Unidad` inválida, y verificar que falla porque solo devuelve un motivo. Cubre el escenario "Fila con dos errores de campo".
-- [ ] 2.2 Cambiar `validarFilaCargue` para devolver los campos válidos y una lista de errores por campo, en el orden Tipo, Nombre, Descripción, Unidad, Cantidad. Los campos solo se devuelven si la lista está vacía. Verificar que las pruebas de 2.1 y de la tabla de motivos existente pasan.
+- [x] 2.1 Escribir la prueba de `validarFilaCargue` con `Tipo` inválido y `Unidad` inválida, y verificar que falla porque solo devuelve un motivo. Cubre el escenario "Fila con dos errores de campo".
+- [x] 2.2 Cambiar `validarFilaCargue` para devolver los campos válidos y una lista de errores por campo, en el orden Tipo, Nombre, Descripción, Unidad, Cantidad. Los campos solo se devuelven si la lista está vacía. Verificar que las pruebas de 2.1 y de la tabla de motivos existente pasan.
 
 ## 3. Valor mostrado y recorte
 
-- [ ] 3.1 Escribir las pruebas de `Valor`: texto de 80 caracteres recortado a 50 más "…", texto de exactamente 50 sin recorte, texto con acentos recortado por caracteres y no por bytes, celda vacía o con solo espacios igual a `""`, `Nombre` de 301 caracteres igual a `nil`, y cantidad numérica -5 igual a "-5". Verificar que fallan. Cubre los escenarios "Valor recortado", "Celda vacía", "Nombre demasiado largo" y "Cantidad numérica".
-- [ ] 3.2 Implementar la asignación de `Valor` por campo y el recorte por caracteres, y verificar que las pruebas de 3.1 pasan.
+- [x] 3.1 Escribir las pruebas de `Valor`: texto de 80 caracteres recortado a 50 más "…", texto de exactamente 50 sin recorte, texto con acentos recortado por caracteres y no por bytes, celda vacía o con solo espacios igual a `""`, `Nombre` de 301 caracteres igual a `nil`, y cantidad numérica -5 igual a "-5". Verificar que fallan. Cubre los escenarios "Valor recortado", "Celda vacía", "Nombre demasiado largo" y "Cantidad numérica".
+- [x] 3.2 Implementar la asignación de `Valor` por campo y el recorte por caracteres, y verificar que las pruebas de 3.1 pasan.
 
 ## 4. Lote y registro
 
