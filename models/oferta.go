@@ -1,0 +1,128 @@
+package models
+
+// TotalesOferta son los valores de una versión de la oferta. Los calcula el
+// MID a partir de los ítems cotizados y de las cantidades de la solicitud.
+type TotalesOferta struct {
+	Subtotal float64 `json:"Subtotal"`
+	Iva      float64 `json:"Iva"`
+	Total    float64 `json:"Total"`
+}
+
+// ResumenOferta resume la versión vigente de la oferta de un proveedor, para
+// el tablero de oferentes.
+type ResumenOferta struct {
+	// Id es el de mst_cotizacion.
+	Id int `json:"Id"`
+	// VersionId es el de la versión vigente (hist_mst_cotizacion).
+	VersionId int `json:"VersionId"`
+	// NumeroVersion es la posición de la versión vigente al ordenar las
+	// versiones por fecha de envío (1, 2, …).
+	NumeroVersion     int           `json:"NumeroVersion"`
+	CantidadVersiones int           `json:"CantidadVersiones"`
+	FechaEnvio        string        `json:"FechaEnvio"`
+	FechaVencimiento  string        `json:"FechaVencimiento"`
+	ItemsCotizados    int           `json:"ItemsCotizados"`
+	ItemsSolicitud    int           `json:"ItemsSolicitud"`
+	Documentos        int           `json:"Documentos"`
+	Totales           TotalesOferta `json:"Totales"`
+}
+
+// InvitacionOferta es una fila del listado: un proveedor invitado a la
+// solicitud y, si la envió, su oferta. Antes del cierre (RN-29) TieneOferta y
+// Oferta van en null.
+type InvitacionOferta struct {
+	// InvitacionId es el de rel_solicitud_cotizacion_proveedor.
+	InvitacionId    int            `json:"InvitacionId"`
+	ProveedorId     int            `json:"ProveedorId"`
+	FechaInvitacion string         `json:"FechaInvitacion"`
+	TieneOferta     *bool          `json:"TieneOferta"`
+	Oferta          *ResumenOferta `json:"Oferta"`
+}
+
+// ConteosOfertas resume el listado. ConOferta y SinOferta van en null antes
+// del cierre, porque revelan quién respondió.
+type ConteosOfertas struct {
+	Invitados int  `json:"Invitados"`
+	ConOferta *int `json:"ConOferta"`
+	SinOferta *int `json:"SinOferta"`
+}
+
+// ListadoOfertas es la respuesta de GET /v1/solicitud/:idSolicitud/oferta.
+type ListadoOfertas struct {
+	SolicitudId int `json:"SolicitudId"`
+	// OfertasVisibles es false antes del cierre de la solicitud (RN-29).
+	OfertasVisibles bool               `json:"OfertasVisibles"`
+	Conteos         ConteosOfertas     `json:"Conteos"`
+	Invitaciones    []InvitacionOferta `json:"Invitaciones"`
+}
+
+// VersionOferta es una versión de la oferta (hist_mst_cotizacion).
+type VersionOferta struct {
+	Id int `json:"Id"`
+	// Numero es la posición de la versión al ordenarlas por fecha de envío.
+	Numero             int     `json:"Numero"`
+	Vigente            bool    `json:"Vigente"`
+	AnteriorId         *int    `json:"AnteriorId"`
+	FechaEnvio         string  `json:"FechaEnvio"`
+	FechaVencimiento   string  `json:"FechaVencimiento"`
+	Descripcion        *string `json:"Descripcion"`
+	InformacionEntrega *string `json:"InformacionEntrega"`
+	Descuentos         *string `json:"Descuentos"`
+	Observaciones      *string `json:"Observaciones"`
+	SoporteCotizacion  string  `json:"SoporteCotizacion"`
+}
+
+// VersionResumen identifica una versión en la lista de versiones.
+type VersionResumen struct {
+	Id         int    `json:"Id"`
+	Numero     int    `json:"Numero"`
+	FechaEnvio string `json:"FechaEnvio"`
+	Vigente    bool   `json:"Vigente"`
+}
+
+// ItemOferta es un ítem cotizado, con el nombre y la cantidad del ítem de la
+// solicitud. Cotizado es false cuando el proveedor no le puso valor.
+type ItemOferta struct {
+	Id                       int      `json:"Id"`
+	DetCotizacionId          int      `json:"DetCotizacionId"`
+	DetSolicitudCotizacionId int      `json:"DetSolicitudCotizacionId"`
+	Nombre                   string   `json:"Nombre"`
+	Descripcion              string   `json:"Descripcion"`
+	Cantidad                 float64  `json:"Cantidad"`
+	UnidadMedidaId           int      `json:"UnidadMedidaId"`
+	ValorUnitario            *float64 `json:"ValorUnitario"`
+	Iva                      float64  `json:"Iva"`
+	FichaTecnica             string   `json:"FichaTecnica"`
+	Cotizado                 bool     `json:"Cotizado"`
+	Subtotal                 float64  `json:"Subtotal"`
+	ValorIva                 float64  `json:"ValorIva"`
+	Total                    float64  `json:"Total"`
+}
+
+// DocumentoOferta es un documento aportado con la oferta, con los datos del
+// documento requerido al que responde.
+type DocumentoOferta struct {
+	Id                   int    `json:"Id"`
+	DocumentoRequeridoId int    `json:"DocumentoRequeridoId"`
+	Descripcion          string `json:"Descripcion"`
+	Obligatorio          bool   `json:"Obligatorio"`
+	DocumentoId          int    `json:"DocumentoId"`
+	TipoDocumentoId      int    `json:"TipoDocumentoId"`
+	Enlace               string `json:"Enlace"`
+	FechaCreacion        string `json:"FechaCreacion"`
+}
+
+// OfertaDetalle es la respuesta de
+// GET /v1/solicitud/:idSolicitud/oferta/:idProveedor.
+type OfertaDetalle struct {
+	// Id es el de mst_cotizacion.
+	Id           int               `json:"Id"`
+	SolicitudId  int               `json:"SolicitudId"`
+	ProveedorId  int               `json:"ProveedorId"`
+	InvitacionId int               `json:"InvitacionId"`
+	Version      VersionOferta     `json:"Version"`
+	Versiones    []VersionResumen  `json:"Versiones"`
+	Items        []ItemOferta      `json:"Items"`
+	Totales      TotalesOferta     `json:"Totales"`
+	Documentos   []DocumentoOferta `json:"Documentos"`
+}
