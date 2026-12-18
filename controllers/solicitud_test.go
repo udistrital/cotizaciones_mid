@@ -25,6 +25,7 @@ type servicioSolicitudFalso struct {
 	id        int
 	entrada   models.SolicitudCreacion
 	cuerpo    []byte
+	terceroID *int
 }
 
 func (f *servicioSolicitudFalso) Crear(_ context.Context, entrada models.SolicitudCreacion) (services.SolicitudResultado, error) {
@@ -42,10 +43,19 @@ func (f *servicioSolicitudFalso) Actualizar(_ context.Context, id int, cuerpo []
 	return f.resultado, f.err
 }
 
-func (f *servicioSolicitudFalso) Obtener(_ context.Context, id int) (services.SolicitudResultado, error) {
+func (f *servicioSolicitudFalso) Obtener(_ context.Context, id int, terceroID *int) (services.SolicitudResultado, error) {
 	f.llamado = true
 	f.metodo = "Obtener"
 	f.id = id
+	f.terceroID = terceroID
+	return f.resultado, f.err
+}
+
+func (f *servicioSolicitudFalso) Cancelar(_ context.Context, id int, cuerpo []byte) (services.SolicitudResultado, error) {
+	f.llamado = true
+	f.metodo = "Cancelar"
+	f.id = id
+	f.cuerpo = cuerpo
 	return f.resultado, f.err
 }
 
@@ -83,6 +93,8 @@ func ejecutarSolicitud(
 		c.Put()
 	case "GetOne":
 		c.GetOne()
+	case "Cancelar":
+		c.Cancelar()
 	default:
 		t.Fatalf("acción no soportada: %s", accion)
 	}
@@ -114,7 +126,7 @@ func resultadoExitoso() services.SolicitudResultado {
 			SolicitudId: 10,
 			VersionId:   &versionID,
 			EstadoId:    8194,
-			Estado:      "BORRADOR",
+			Estado:      "BORRADOR_COT",
 			Solicitud:   map[string]any{"Id": 20, "Titulo": "Adquisición de servidores"},
 		},
 	}
@@ -152,7 +164,7 @@ func TestPostSolicitudParcial(t *testing.T) {
 			SolicitudId: 10,
 			VersionId:   &versionID,
 			EstadoId:    8194,
-			Estado:      "BORRADOR",
+			Estado:      "BORRADOR_COT",
 		},
 		Avisos:  []utils.Aviso{{Path: "hist", Service: "cotizaciones", Message: "sin estado", Kind: "partial_creation"}},
 		Parcial: true,
@@ -267,6 +279,34 @@ func TestGetOneSolicitudExitosa(t *testing.T) {
 	}
 }
 
+func TestCancelarSolicitudExitosa(t *testing.T) {
+	servicio := &servicioSolicitudFalso{resultado: resultadoExitoso()}
+	cuerpo := `{"UsuarioModificacionId":100,"Justificacion":"Ya no se requiere"}`
+	rec := ejecutarSolicitud(t, servicio, "Cancelar", map[string]string{":id": "20"}, cuerpo, "application/json")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("código = %d, se esperaba 200\n%s", rec.Code, rec.Body.String())
+	}
+	resp := leerRespuestaSolicitud(t, rec)
+	if !resp.Success || resp.Status != "200" || resp.Message != "Solicitud de cotización cancelada" {
+		t.Fatalf("envelope = %+v", resp)
+	}
+	if !servicio.llamado || servicio.metodo != "Cancelar" || servicio.id != 20 || string(servicio.cuerpo) != cuerpo {
+		t.Fatalf("el service recibió id=%d cuerpo=%s", servicio.id, servicio.cuerpo)
+	}
+}
+
+func TestCancelarSolicitudIDInvalido(t *testing.T) {
+	servicio := &servicioSolicitudFalso{}
+	rec := ejecutarSolicitud(t, servicio, "Cancelar", map[string]string{":id": "abc"}, `{"UsuarioModificacionId":100,"Justificacion":"x"}`, "application/json")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("código = %d, se esperaba 400", rec.Code)
+	}
+	if servicio.llamado {
+		t.Fatal("no se debía llamar al service")
+	}
+}
+
 func TestGetOneSolicitudIDInvalido(t *testing.T) {
 	servicio := &servicioSolicitudFalso{}
 	rec := ejecutarSolicitud(t, servicio, "GetOne", map[string]string{":id": "x"}, "", "")
@@ -275,5 +315,54 @@ func TestGetOneSolicitudIDInvalido(t *testing.T) {
 	}
 	if servicio.llamado {
 		t.Fatal("no se debía llamar al service")
+	}
+}
+
+func ejecutarGetOneConQuery(
+	t *testing.T,
+	servicio SolicitudServicio,
+	id, query string,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	anterior := solicitudServicio
+	ConfigurarSolicitudService(servicio)
+	t.Cleanup(func() { ConfigurarSolicitudService(anterior) })
+
+	rec := httptest.NewRecorder()
+	url := "/v1/solicitud/" + id
+	if query != "" {
+		url += "?" + query
+	}
+	req := httptest.NewRequest(http.MethodGet, url, nil)
+	ctx := beecontext.NewContext()
+	ctx.Reset(rec, req)
+	ctx.Input.SetParam(":id", id)
+	c := &SolicitudController{}
+	c.Init(ctx, "SolicitudController", "GetOne", c)
+	c.GetOne()
+	return rec
+}
+
+func TestGetOneSolicitudConTerceroValido(t *testing.T) {
+	servicio := &servicioSolicitudFalso{resultado: resultadoExitoso()}
+	rec := ejecutarGetOneConQuery(t, servicio, "20", "terceroId=100")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("código = %d, se esperaba 200\n%s", rec.Code, rec.Body.String())
+	}
+	if servicio.terceroID == nil || *servicio.terceroID != 100 {
+		t.Fatalf("terceroID = %v, se esperaba 100", servicio.terceroID)
+	}
+}
+
+func TestGetOneSolicitudTerceroInvalido(t *testing.T) {
+	for _, valor := range []string{"0", "-1", "abc"} {
+		servicio := &servicioSolicitudFalso{}
+		rec := ejecutarGetOneConQuery(t, servicio, "20", "terceroId="+valor)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("terceroId %q: código = %d, se esperaba 400", valor, rec.Code)
+		}
+		if servicio.llamado {
+			t.Fatalf("terceroId %q: no se debía llamar al service", valor)
+		}
 	}
 }

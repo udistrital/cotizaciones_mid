@@ -31,7 +31,7 @@ El sistema SHALL calcular `tipo_bien_servicio_id` de una versión a partir de lo
 
 ### Requirement: Resolución de los valores de clasificación por código
 
-El sistema SHALL resolver los Ids de `BIEN`, `SERVICIO` y `BIENES_SERVICIOS` por `CodigoAbreviacion` en Parámetros, dentro del tipo `TIP_NEC_COT`, con el mismo patrón que el estado `BORRADOR`. No SHALL usar Ids fijos en el código (`design.md`, decisión 1; catálogo confirmado en #90).
+El sistema SHALL resolver los Ids de `BIEN`, `SERVICIO` y `BIENES_SERVICIOS` por `CodigoAbreviacion` en Parámetros, dentro del tipo `TIP_NEC_COT`, con el mismo patrón que el estado `BORRADOR_COT`. No SHALL usar Ids fijos en el código (`design.md`, decisión 1; catálogo confirmado en #90).
 
 #### Scenario: Resolución exitosa
 
