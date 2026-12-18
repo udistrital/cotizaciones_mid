@@ -40,7 +40,7 @@ func main() {
 			TipoParametroEstadoSolicitud: textoEnvODefecto(
 				"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
 			CodigoEstadoBorrador: textoEnvODefecto(
-				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR"),
+				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR_COT"),
 		},
 		parametros,
 	)
@@ -54,7 +54,7 @@ func main() {
 			TipoParametroEstadoSolicitud: textoEnvODefecto(
 				"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
 			CodigoEstadoBorrador: textoEnvODefecto(
-				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR"),
+				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR_COT"),
 		},
 		parametros,
 	))
