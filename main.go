@@ -40,7 +40,7 @@ func main() {
 			TipoParametroEstadoSolicitud: textoEnvODefecto(
 				"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
 			CodigoEstadoBorrador: textoEnvODefecto(
-				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR"),
+				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR_COT"),
 		},
 		parametros,
 	)
@@ -54,9 +54,42 @@ func main() {
 			TipoParametroEstadoSolicitud: textoEnvODefecto(
 				"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
 			CodigoEstadoBorrador: textoEnvODefecto(
-				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR"),
+				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR_COT"),
 		},
 		parametros,
+	))
+
+	tipoEstadoSolicitud := textoEnvODefecto(
+		"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT")
+	// Los grupos de rol y la sesión son los mismos para el cambio de estado y
+	// la consulta de ofertas.
+	roles := map[services.GrupoRol][]string{
+		services.GrupoSolicitante: listaEnvODefecto(
+			"COTIZACIONES_ROLES_SOLICITANTE", "JEFE_DEPENDENCIA,ORDENADOR_DEL_GASTO"),
+		services.GrupoOrdenador: listaEnvODefecto(
+			"COTIZACIONES_ROLES_ORDENADOR", "ORDENADOR_DEL_GASTO"),
+	}
+	sesion := services.NewSesionOAS(textoEnvODefecto(
+		"USERINFO_SERVICE", "https://autenticacion.portaloas.udistrital.edu.co/oauth2/userinfo"))
+	controllers.ConfigurarEstadoSolicitudService(services.NewEstadoSolicitudService(
+		services.EstadoSolicitudConfig{
+			TipoParametroEstadoSolicitud: tipoEstadoSolicitud,
+			Roles:                        roles,
+		},
+		parametros,
+		sesion,
+	))
+	controllers.ConfigurarSolicitudListadoService(services.NewSolicitudListadoService(
+		tipoEstadoSolicitud,
+		parametros,
+	))
+	controllers.ConfigurarOfertaService(services.NewOfertaService(
+		services.OfertaConfig{
+			TipoParametroEstadoSolicitud: tipoEstadoSolicitud,
+			Roles:                        roles,
+		},
+		parametros,
+		sesion,
 	))
 
 	if beego.BConfig.RunMode == "dev" {
@@ -122,4 +155,19 @@ func textoEnvODefecto(nombre, defecto string) string {
 		return defecto
 	}
 	return valor
+}
+
+// listaEnvODefecto lee una variable de entorno con valores separados por
+// comas (por ejemplo, roles) y usa el valor por defecto si no está definida.
+func listaEnvODefecto(nombre, defecto string) []string {
+	var valores []string
+	for _, v := range strings.Split(textoEnvODefecto(nombre, defecto), ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			valores = append(valores, v)
+		}
+	}
+	if len(valores) == 0 {
+		log.Fatalf("la variable de entorno %s debe tener al menos un valor", nombre)
+	}
+	return valores
 }
