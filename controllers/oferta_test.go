@@ -42,7 +42,7 @@ func ejecutarListadoOfertas(t *testing.T, servicio OfertaServicio, idSolicitud s
 	t.Cleanup(func() { ConfigurarOfertaService(anterior) })
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/v1/solicitud/"+idSolicitud+"/oferta", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/solicitud/oferta/"+idSolicitud, nil)
 	ctx := beecontext.NewContext()
 	ctx.Reset(rec, req)
 	ctx.Input.SetParam(":idSolicitud", idSolicitud)
@@ -136,7 +136,7 @@ func ejecutarDetalleOferta(t *testing.T, servicio OfertaServicio, idSolicitud, i
 	t.Cleanup(func() { ConfigurarOfertaService(anterior) })
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/v1/solicitud/"+idSolicitud+"/oferta/"+idProveedor+"?"+consulta, nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/solicitud/oferta/"+idSolicitud+"/"+idProveedor+"?"+consulta, nil)
 	ctx := beecontext.NewContext()
 	ctx.Reset(rec, req)
 	ctx.Input.SetParam(":idSolicitud", idSolicitud)

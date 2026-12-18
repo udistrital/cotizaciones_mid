@@ -47,7 +47,7 @@ type ConteosOfertas struct {
 	SinOferta *int `json:"SinOferta"`
 }
 
-// ListadoOfertas es la respuesta de GET /v1/solicitud/:idSolicitud/oferta.
+// ListadoOfertas es la respuesta de GET /v1/solicitud/oferta/:idSolicitud.
 type ListadoOfertas struct {
 	SolicitudId int `json:"SolicitudId"`
 	// OfertasVisibles es false antes del cierre de la solicitud (RN-29).
@@ -113,7 +113,7 @@ type DocumentoOferta struct {
 }
 
 // OfertaDetalle es la respuesta de
-// GET /v1/solicitud/:idSolicitud/oferta/:idProveedor.
+// GET /v1/solicitud/oferta/:idSolicitud/:idProveedor.
 type OfertaDetalle struct {
 	// Id es el de mst_cotizacion.
 	Id           int               `json:"Id"`

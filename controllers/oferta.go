@@ -41,7 +41,7 @@ type OfertaController struct {
 // @Failure 403 rol no autorizado, o solicitud en Borrador o Cancelada
 // @Failure 404 la solicitud no existe
 // @Failure 502 el CRUD de cotizaciones, Parámetros o el autenticador no respondieron correctamente
-// @router /solicitud/:idSolicitud/oferta [get]
+// @router /solicitud/oferta/:idSolicitud [get]
 func (c *OfertaController) GetAll() {
 	solicitudID, ok := leerIDRuta(&c.Controller, ":idSolicitud",
 		"El identificador de la solicitud debe ser un entero positivo")
@@ -74,7 +74,7 @@ func (c *OfertaController) GetAll() {
 // @Failure 403 rol no autorizado, solicitud en Borrador o Cancelada, o antes del cierre
 // @Failure 404 la solicitud no existe, el proveedor no está invitado, no envió oferta o la versión no es de la oferta
 // @Failure 502 el CRUD de cotizaciones, Parámetros o el autenticador no respondieron correctamente
-// @router /solicitud/:idSolicitud/oferta/:idProveedor [get]
+// @router /solicitud/oferta/:idSolicitud/:idProveedor [get]
 func (c *OfertaController) GetOne() {
 	solicitudID, ok := leerIDRuta(&c.Controller, ":idSolicitud",
 		"El identificador de la solicitud debe ser un entero positivo")
