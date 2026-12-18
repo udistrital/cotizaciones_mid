@@ -72,6 +72,9 @@ func main() {
 		},
 		parametros,
 	))
+	controllers.ConfigurarOferentesSolicitudService(
+		services.NewOferentesSolicitudService(parametros),
+	)
 
 	if beego.BConfig.RunMode == "dev" {
 		beego.BConfig.WebConfig.DirectoryIndex = true
