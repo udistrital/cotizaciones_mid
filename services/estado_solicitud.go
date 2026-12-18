@@ -174,8 +174,14 @@ func (s *EstadoSolicitudService) CambiarEstado(
 // tieneGrupo indica si alguno de los roles del usuario pertenece a alguno de
 // los grupos permitidos.
 func (s *EstadoSolicitudService) tieneGrupo(roles []string, grupos []GrupoRol) bool {
+	return rolEnGrupos(s.config.Roles, roles, grupos)
+}
+
+// rolEnGrupos indica si alguno de los roles del usuario está configurado en
+// alguno de los grupos. La comparación ignora mayúsculas y espacios.
+func rolEnGrupos(config map[GrupoRol][]string, roles []string, grupos []GrupoRol) bool {
 	for _, g := range grupos {
-		for _, permitido := range s.config.Roles[g] {
+		for _, permitido := range config[g] {
 			for _, r := range roles {
 				if strings.EqualFold(strings.TrimSpace(r), strings.TrimSpace(permitido)) {
 					return true
