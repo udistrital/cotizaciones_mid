@@ -61,23 +61,35 @@ func main() {
 
 	tipoEstadoSolicitud := textoEnvODefecto(
 		"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT")
+	// Los grupos de rol y la sesión son los mismos para el cambio de estado y
+	// la consulta de ofertas.
+	roles := map[services.GrupoRol][]string{
+		services.GrupoSolicitante: listaEnvODefecto(
+			"COTIZACIONES_ROLES_SOLICITANTE", "JEFE_DEPENDENCIA,ORDENADOR_DEL_GASTO"),
+		services.GrupoOrdenador: listaEnvODefecto(
+			"COTIZACIONES_ROLES_ORDENADOR", "ORDENADOR_DEL_GASTO"),
+	}
+	sesion := services.NewSesionOAS(textoEnvODefecto(
+		"USERINFO_SERVICE", "https://autenticacion.portaloas.udistrital.edu.co/oauth2/userinfo"))
 	controllers.ConfigurarEstadoSolicitudService(services.NewEstadoSolicitudService(
 		services.EstadoSolicitudConfig{
 			TipoParametroEstadoSolicitud: tipoEstadoSolicitud,
-			Roles: map[services.GrupoRol][]string{
-				services.GrupoSolicitante: listaEnvODefecto(
-					"COTIZACIONES_ROLES_SOLICITANTE", "JEFE_DEPENDENCIA,ORDENADOR_DEL_GASTO"),
-				services.GrupoOrdenador: listaEnvODefecto(
-					"COTIZACIONES_ROLES_ORDENADOR", "ORDENADOR_DEL_GASTO"),
-			},
+			Roles:                        roles,
 		},
 		parametros,
-		services.NewSesionOAS(textoEnvODefecto(
-			"USERINFO_SERVICE", "https://autenticacion.portaloas.udistrital.edu.co/oauth2/userinfo")),
+		sesion,
 	))
 	controllers.ConfigurarSolicitudListadoService(services.NewSolicitudListadoService(
 		tipoEstadoSolicitud,
 		parametros,
+	))
+	controllers.ConfigurarOfertaService(services.NewOfertaService(
+		services.OfertaConfig{
+			TipoParametroEstadoSolicitud: tipoEstadoSolicitud,
+			Roles:                        roles,
+		},
+		parametros,
+		sesion,
 	))
 
 	if beego.BConfig.RunMode == "dev" {
