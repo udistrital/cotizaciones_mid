@@ -35,7 +35,7 @@ type SolicitudListadoController struct {
 // @Title GetAll
 // @Description Lista las solicitudes de cotización (versión vigente) con su estado
 // @Param	vigencia	query	int		false	"Año de la vigencia"
-// @Param	estado		query	string	false	"Código del estado en Parámetros (BORRADOR, PUBLICADA, EN_EVALUACION...)"
+// @Param	estado		query	string	false	"Código del estado en Parámetros (BORRADOR_COT, ENVIADA_PROV_COT, EN_EVALUACION_COT...)"
 // @Param	busqueda	query	string	false	"Texto contenido en el título"
 // @Param	solicitudId	query	int		false	"Id de la solicitud (mst_solicitud_cotizacion.id)"
 // @Param	numero		query	string	false	"Número exacto de la solicitud (SOL-2026-0042)"

@@ -2,39 +2,51 @@ package services
 
 import "strings"
 
-// Estados de la solicitud: solo los que existen a la vez en la documentación
-// (agora_documentacion#34, sección 1) y en Parámetros (tipo EST_SOL_COT).
+// Estados de la solicitud según la máquina de estados aprobada (versión del
+// 16/12/2026). Los códigos son los de Parámetros (tipo EST_SOL_COT), según la
+// propuesta de cargue: terminan en _COT y tienen como máximo 20 caracteres.
 //
-//	#34                                        Parámetros
-//	Borrador                                →  BORRADOR
-//	Enviada a Proveedores                   →  PUBLICADA (mismo significado, otro nombre)
-//	En Evaluación de Ofertas                →  EN_EVALUACION
-//	Desierta                                →  DESIERTA
-//	Cancelada                               →  CANCELADA
-//
-// PENDIENTES: estados de #34 que aún no existen en Parámetros. Cuando se
-// creen, se agregan aquí y en la tabla de transiciones:
-//
-//	En Aprobación                           →  (sin código; se propone EN_APROBACION)
-//	Enviada a Proveedores con Modificaciones →  (sin código; se propone ENVIADA_MODIFICACIONES)
-//	Adjudicada                              →  (sin código; se propone ADJUDICADA)
-//
-// NO SE USAN: códigos de Parámetros que no están en #34 (ABIERTA, CERRADA,
-// SELECCIONADA, VALIDADA). Una solicitud en uno de ellos no admite acciones y
-// el listado la devuelve sin código de estado.
+// IMPORTANTE: el listado y el cambio de estado resuelven en Parámetros TODOS
+// los códigos que aparecen en la tabla de transiciones. Si alguno no existe,
+// ambos responden 500 (configuración incompleta).
 const (
-	EstadoBorrador     = "BORRADOR"
-	EstadoEnviada      = "PUBLICADA"
-	EstadoEnEvaluacion = "EN_EVALUACION"
-	EstadoDesierta     = "DESIERTA"
-	EstadoCancelada    = "CANCELADA"
+	EstadoBorrador                  = "BORRADOR_COT"
+	EstadoEnviada                   = "ENVIADA_PROV_COT"
+	EstadoModificandoSolicitud      = "MODIFICANDO_SOL_COT"
+	EstadoEnRevisionOrdenador       = "EN_REVISION_ORD_COT"
+	EstadoModificacionRechazada     = "MODIF_RECHAZADA_COT"
+	EstadoEnviadaModificada         = "ENVIADA_PROV_MOD_COT"
+	EstadoEnEvaluacion              = "EN_EVALUACION_COT"
+	EstadoAprobacionOrdenador       = "APROBACION_ORD_COT"
+	EstadoAdjudicada                = "ADJUDICADA_COT"
+	EstadoObservacionesAdjudicacion = "OBS_ADJUDICACION_COT"
+	EstadoAdjudicacionConfirmada    = "ADJUDICADA_CONF_COT"
+	EstadoDesierta                  = "DESIERTA_COT"
+	EstadoCancelada                 = "CANCELADA_COT"
 )
 
-// Acciones que el MF puede solicitar sobre una solicitud.
+// Acciones que ejecuta una persona desde el MF.
 const (
-	AccionEnviar           = "ENVIAR"
-	AccionDeclararDesierta = "DECLARAR_DESIERTA"
-	AccionCancelar         = "CANCELAR"
+	AccionEnviar                = "ENVIAR"
+	AccionCancelar              = "CANCELAR"
+	AccionSolicitarModificacion = "SOLICITAR_MODIFICACION"
+	AccionEnviarRevision        = "ENVIAR_A_REVISION"
+	AccionAprobarModificacion   = "APROBAR_MODIFICACION"
+	AccionRechazarModificacion  = "RECHAZAR_MODIFICACION"
+	AccionEnviarSugerencia      = "ENVIAR_SUGERENCIA"
+	AccionAdjudicar             = "ADJUDICAR"
+	AccionRatificarAdjudicacion = "RATIFICAR_ADJUDICACION"
+	AccionRevertirAdjudicacion  = "REVERTIR_ADJUDICACION"
+)
+
+// Acciones que ejecuta el sistema o la funcionalidad dueña del evento. El
+// endpoint de cambio de estado las rechaza (409).
+const (
+	AccionCerrarRecepcion        = "CERRAR_RECEPCION"
+	AccionDeclararDesierta       = "DECLARAR_DESIERTA"
+	AccionRestablecerVersion     = "RESTABLECER_VERSION"
+	AccionRegistrarObservaciones = "REGISTRAR_OBSERVACIONES"
+	AccionConfirmarAdjudicacion  = "CONFIRMAR_ADJUDICACION"
 )
 
 // GrupoRol agrupa los roles que pueden ejecutar una transición. Los literales
@@ -46,8 +58,8 @@ const (
 	// GrupoSolicitante son quienes crean y gestionan la solicitud: jefe de
 	// dependencia y ordenador del gasto.
 	GrupoSolicitante GrupoRol = "SOLICITANTE"
-	// GrupoOrdenador es el ordenador del gasto. Lo usará la transición
-	// ADJUDICAR (pendiente: falta el estado Adjudicada en Parámetros).
+	// GrupoOrdenador es el ordenador del gasto: aprueba o rechaza las
+	// modificaciones, adjudica y responde observaciones.
 	GrupoOrdenador GrupoRol = "ORDENADOR"
 )
 
@@ -63,24 +75,31 @@ type Transicion struct {
 	// MotivoPorDefecto se registra en el historial cuando la transición no
 	// exige motivo y el MF no envía uno (el historial no admite texto vacío).
 	MotivoPorDefecto string
+	// Sistema indica que la transición no la pide una persona desde el MF:
+	// la ejecuta el sistema (vencimiento de plazos) o la funcionalidad dueña
+	// del evento. El endpoint de cambio de estado la rechaza.
+	Sistema bool
 }
 
-// transicionesSolicitud es la tabla de transiciones que ejecuta una persona,
-// según #34 (sección 20), limitada a los estados que existen en Parámetros.
+// transicionesSolicitud es la tabla completa de la máquina de estados.
 //
-// PENDIENTES (faltan estados en Parámetros):
-//   - ADJUDICAR: En Evaluación → Adjudicada. Solo el Ordenador del Gasto
-//     (Fase 4: el JD u OG propone la oferta y el OG aprueba; si no la
-//     aprueba, la solicitud sigue En Evaluación, sin cambio de estado).
-//   - CANCELAR también desde En Aprobación y Enviada con Modificaciones.
-//
-// FUERA DE ALCANCE de #111:
-//   - Modificaciones: Enviada / Enviada con Modificaciones → En Aprobación →
-//     Enviada con Modificaciones o estado anterior. Crean una versión nueva.
-//   - Ampliación de plazo: En Evaluación → Enviada con Modificaciones.
-//   - Cierre por fecha (Enviada → En Evaluación): lo hace el sistema, no una
-//     persona.
+// Alcance de #111: cada transición solo cambia el estado de la versión vigente
+// y deja el historial. Lo que algunas deben hacer además queda en su propio
+// issue, que reutilizará esta tabla y llamará al cambio de estado:
+//   - SOLICITAR_MODIFICACION / APROBAR_MODIFICACION: crear y consolidar la
+//     versión con los cambios; pasar las ofertas a PENDIENTE_AJUSTE.
+//   - RECHAZAR_MODIFICACION + RESTABLECER_VERSION: descartar el borrador de
+//     cambio y volver a la versión vigente anterior.
+//   - ENVIAR_SUGERENCIA / ADJUDICAR: guardar el oferente sugerido o
+//     adjudicado. Cuando exista, hay que exigirlo antes del cambio de estado.
+//   - REGISTRAR_OBSERVACIONES: la radica un oferente.
+//   - CERRAR_RECEPCION / CONFIRMAR_ADJUDICACION: vencimiento de plazos (los
+//     días hábiles de observaciones aún no están definidos).
+//   - DECLARAR_DESIERTA: la ejecuta un job, no un rol (acordado en reunión).
+//     Según el diagrama sale de Aprobación del Ordenador cuando no se cumplen
+//     las condiciones; el criterio exacto del job está por definir.
 var transicionesSolicitud = []Transicion{
+	// Borrador
 	{
 		Origenes:         []string{EstadoBorrador},
 		Accion:           AccionEnviar,
@@ -89,17 +108,105 @@ var transicionesSolicitud = []Transicion{
 		MotivoPorDefecto: "Envío de la solicitud a proveedores",
 	},
 	{
-		Origenes:          []string{EstadoEnEvaluacion},
-		Accion:            AccionDeclararDesierta,
-		Destino:           EstadoDesierta,
+		Origenes:          []string{EstadoBorrador},
+		Accion:            AccionCancelar,
+		Destino:           EstadoCancelada,
+		Grupos:            []GrupoRol{GrupoSolicitante},
+		MotivoObligatorio: true,
+	},
+	// Modificación de la solicitud publicada
+	{
+		Origenes:          []string{EstadoEnviada, EstadoEnviadaModificada},
+		Accion:            AccionSolicitarModificacion,
+		Destino:           EstadoModificandoSolicitud,
 		Grupos:            []GrupoRol{GrupoSolicitante},
 		MotivoObligatorio: true,
 	},
 	{
-		Origenes:          []string{EstadoBorrador, EstadoEnviada, EstadoEnEvaluacion},
-		Accion:            AccionCancelar,
-		Destino:           EstadoCancelada,
-		Grupos:            []GrupoRol{GrupoSolicitante},
+		Origenes:         []string{EstadoModificandoSolicitud},
+		Accion:           AccionEnviarRevision,
+		Destino:          EstadoEnRevisionOrdenador,
+		Grupos:           []GrupoRol{GrupoSolicitante},
+		MotivoPorDefecto: "Envío de la modificación a revisión del ordenador del gasto",
+	},
+	{
+		Origenes:         []string{EstadoEnRevisionOrdenador},
+		Accion:           AccionAprobarModificacion,
+		Destino:          EstadoEnviadaModificada,
+		Grupos:           []GrupoRol{GrupoOrdenador},
+		MotivoPorDefecto: "Modificación aprobada por el ordenador del gasto",
+	},
+	{
+		Origenes:          []string{EstadoEnRevisionOrdenador},
+		Accion:            AccionRechazarModificacion,
+		Destino:           EstadoModificacionRechazada,
+		Grupos:            []GrupoRol{GrupoOrdenador},
+		MotivoObligatorio: true,
+	},
+	{
+		Origenes:         []string{EstadoModificacionRechazada},
+		Accion:           AccionRestablecerVersion,
+		Destino:          EstadoEnviada,
+		MotivoPorDefecto: "Se restablece la versión vigente anterior",
+		Sistema:          true,
+	},
+	// Cierre de la recepción de ofertas
+	{
+		Origenes:         []string{EstadoEnviada, EstadoEnviadaModificada},
+		Accion:           AccionCerrarRecepcion,
+		Destino:          EstadoEnEvaluacion,
+		MotivoPorDefecto: "Vence el plazo de recepción de ofertas",
+		Sistema:          true,
+	},
+	// Evaluación y decisión
+	{
+		Origenes:         []string{EstadoEnEvaluacion},
+		Accion:           AccionEnviarSugerencia,
+		Destino:          EstadoAprobacionOrdenador,
+		Grupos:           []GrupoRol{GrupoSolicitante},
+		MotivoPorDefecto: "Envío de la sugerencia al ordenador del gasto",
+	},
+	{
+		Origenes:         []string{EstadoAprobacionOrdenador},
+		Accion:           AccionDeclararDesierta,
+		Destino:          EstadoDesierta,
+		MotivoPorDefecto: "La solicitud no cumple las condiciones para adjudicarse",
+		Sistema:          true,
+	},
+	{
+		Origenes:          []string{EstadoAprobacionOrdenador},
+		Accion:            AccionAdjudicar,
+		Destino:           EstadoAdjudicada,
+		Grupos:            []GrupoRol{GrupoOrdenador},
+		MotivoObligatorio: true,
+	},
+	// Observaciones a la adjudicación
+	{
+		Origenes:         []string{EstadoAdjudicada},
+		Accion:           AccionRegistrarObservaciones,
+		Destino:          EstadoObservacionesAdjudicacion,
+		MotivoPorDefecto: "Se radican observaciones a la adjudicación",
+		Sistema:          true,
+	},
+	{
+		Origenes:         []string{EstadoAdjudicada},
+		Accion:           AccionConfirmarAdjudicacion,
+		Destino:          EstadoAdjudicacionConfirmada,
+		MotivoPorDefecto: "Vence el plazo de observaciones sin observaciones",
+		Sistema:          true,
+	},
+	{
+		Origenes:          []string{EstadoObservacionesAdjudicacion},
+		Accion:            AccionRatificarAdjudicacion,
+		Destino:           EstadoAdjudicacionConfirmada,
+		Grupos:            []GrupoRol{GrupoOrdenador},
+		MotivoObligatorio: true,
+	},
+	{
+		Origenes:          []string{EstadoObservacionesAdjudicacion},
+		Accion:            AccionRevertirAdjudicacion,
+		Destino:           EstadoEnEvaluacion,
+		Grupos:            []GrupoRol{GrupoOrdenador},
 		MotivoObligatorio: true,
 	},
 }

@@ -3,8 +3,11 @@ package models
 // CambioEstadoEntrada es el cuerpo que el MF envía para cambiar el estado de
 // una solicitud de cotización.
 type CambioEstadoEntrada struct {
-	// Accion es la decisión que se ejecuta (ENVIAR, DECLARAR_DESIERTA o
-	// CANCELAR).
+	// Accion es la decisión que se ejecuta: ENVIAR, CANCELAR,
+	// SOLICITAR_MODIFICACION, ENVIAR_A_REVISION, APROBAR_MODIFICACION,
+	// RECHAZAR_MODIFICACION, ENVIAR_SUGERENCIA, ADJUDICAR,
+	// RATIFICAR_ADJUDICACION o REVERTIR_ADJUDICACION. Las del sistema
+	// (CERRAR_RECEPCION, DECLARAR_DESIERTA...) se rechazan.
 	Accion string `json:"Accion"`
 	// EstadoActualId es el estado que el usuario ve en pantalla. Si en la base
 	// ya es otro, el cambio se rechaza: evita decisiones duplicadas o tomadas

@@ -27,6 +27,7 @@ const (
 	msgEstadoDesactualizado   = "El estado de la solicitud cambió. Actualice la información antes de decidir"
 	msgEstadoSinAcciones      = "El estado actual de la solicitud no admite cambios"
 	msgTransicionNoPermitida  = "La acción no está permitida desde el estado actual de la solicitud"
+	msgTransicionDelSistema   = "Esta acción la ejecuta el sistema y no se puede solicitar directamente"
 	msgRolNoAutorizado        = "No tiene permisos para ejecutar esta acción"
 	msgJustificacionRequerida = "Justificacion es obligatoria para esta acción"
 	msgJustificacionCorta     = "Justificacion debe tener al menos 20 caracteres"
@@ -68,7 +69,8 @@ type estadoHistCRUD struct {
 // CambiarEstado ejecuta la acción sobre la versión vigente de la solicitud.
 //
 // Orden de validación: datos (400), sesión (401), solicitud y versión (404 o
-// 409), estado que ve el usuario (409), transición (409), rol (403) y motivo
+// 409), estado que ve el usuario (409), transición (409; también si la ejecuta
+// el sistema), rol (403) y motivo
 // (400). Luego actualiza el estado y registra el historial; si el historial
 // falla, devuelve la solicitud a su estado anterior.
 func (s *EstadoSolicitudService) CambiarEstado(
@@ -121,6 +123,9 @@ func (s *EstadoSolicitudService) CambiarEstado(
 	transicion, ok := buscarTransicion(origen, accion)
 	if !ok {
 		return models.CambioEstado{}, errorSolicitud(http.StatusConflict, msgTransicionNoPermitida, nil)
+	}
+	if transicion.Sistema {
+		return models.CambioEstado{}, errorSolicitud(http.StatusConflict, msgTransicionDelSistema, nil)
 	}
 	if !s.tieneGrupo(sesion.Roles, transicion.Grupos) {
 		return models.CambioEstado{}, errorSolicitud(http.StatusForbidden, msgRolNoAutorizado, nil)

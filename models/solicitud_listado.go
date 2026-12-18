@@ -38,8 +38,8 @@ type SolicitudResumen struct {
 	FechaApertura *string `json:"FechaApertura"`
 	FechaCierre   *string `json:"FechaCierre"`
 	// EstadoId es el Id del estado en Parámetros y EstadoCodigo su código
-	// (BORRADOR, PUBLICADA...). Solo se listan estados de #34 que existen en
-	// Parámetros.
+	// (BORRADOR_COT, ENVIADA_PROV_COT...). Solo se listan los estados de la
+	// máquina de estados.
 	EstadoId                 int    `json:"EstadoId"`
 	EstadoCodigo             string `json:"EstadoCodigo"`
 	UnidadEjecutoraId        *int   `json:"UnidadEjecutoraId"`
