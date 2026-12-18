@@ -7,6 +7,7 @@ import (
 	beego "github.com/beego/beego/v2/server/web"
 
 	"github.com/udistrital/cotizaciones_mid/models"
+	"github.com/udistrital/cotizaciones_mid/services"
 	"github.com/udistrital/cotizaciones_mid/utils"
 )
 
@@ -23,6 +24,7 @@ type DetalleSolicitudServicio interface {
 	Crear(ctx context.Context, versionID int, cuerpo []byte) (models.DetalleSolicitud, error)
 	Actualizar(ctx context.Context, versionID, detalleID int, cuerpo []byte) (models.DetalleSolicitud, error)
 	Eliminar(ctx context.Context, versionID, detalleID int) error
+	CargueMasivo(ctx context.Context, versionID int, contenido []byte, enlace string, usuarioID int) (services.ResultadoCargue, error)
 }
 
 var detalleSolicitudServicio DetalleSolicitudServicio
@@ -44,6 +46,7 @@ func (c *DetalleSolicitudController) URLMapping() {
 	c.Mapping("Post", c.Post)
 	c.Mapping("Put", c.Put)
 	c.Mapping("Delete", c.Delete)
+	c.Mapping("CargueMasivo", c.CargueMasivo)
 }
 
 // Post registra un ítem nuevo en la versión de la solicitud, que debe estar en
