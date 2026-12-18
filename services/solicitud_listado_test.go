@@ -89,7 +89,7 @@ func TestListarSolicitudesDevuelveVigentesConCodigo(t *testing.T) {
 	}
 
 	q := crud.consulta
-	if q.Get("query") != consultaVersionesVigente+",EstadoId__in:101|102|105|108|109" || q.Get("limit") != "10" || q.Get("offset") != "0" ||
+	if q.Get("query") != consultaVersionesVigente+",EstadoId__in:101|102|103|104|105|106|107|108|109|110|111|112|113" || q.Get("limit") != "10" || q.Get("offset") != "0" ||
 		q.Get("sortby") != "FechaModificacion,Id" || q.Get("order") != "desc,desc" {
 		t.Fatalf("consulta inesperada al CRUD: %v", q)
 	}
@@ -100,7 +100,7 @@ func TestListarSolicitudesAplicaFiltros(t *testing.T) {
 	nuevoCRUDListadoFalso(t, crud)
 
 	listado, err := nuevoListado().Listar(context.Background(), models.FiltroSolicitudes{
-		Vigencia: 2026, Estado: " en_evaluacion ", Busqueda: "  papel, tinta|toner ", Limit: 25, Offset: 50,
+		Vigencia: 2026, Estado: " en_evaluacion_cot ", Busqueda: "  papel, tinta|toner ", Limit: 25, Offset: 50,
 	})
 	if err != nil {
 		t.Fatalf("error inesperado: %v", err)
@@ -132,7 +132,7 @@ func TestListarSolicitudesFiltraPorSolicitudYNumero(t *testing.T) {
 	if len(listado.Solicitudes) != 1 || listado.Solicitudes[0].SolicitudId != 3 {
 		t.Fatalf("listado inesperado: %+v", listado)
 	}
-	espera := consultaVersionesVigente + ",EstadoId__in:101|102|105|108|109,MstSolicitudCotizacionId.Id:3,NumeroSolicitud:SOL-3"
+	espera := consultaVersionesVigente + ",EstadoId__in:101|102|103|104|105|106|107|108|109|110|111|112|113,MstSolicitudCotizacionId.Id:3,NumeroSolicitud:SOL-3"
 	if got := crud.consulta.Get("query"); got != espera {
 		t.Fatalf("query=%q\nespera=%q", got, espera)
 	}
@@ -144,7 +144,7 @@ func TestListarSolicitudesFiltrosInvalidos(t *testing.T) {
 		"limit muy grande":      {Limit: 101},
 		"offset negativo":       {Offset: -5},
 		"vigencia inválida":     {Vigencia: 26},
-		"estado inexistente":    {Estado: "ADJUDICADA"},
+		"estado inexistente":    {Estado: "VALIDADA"},
 		"búsqueda muy larga":    {Busqueda: string(make([]rune, 101))},
 		"solicitudId negativo":  {SolicitudId: -3},
 		"número con coma":       {Numero: "SOL-1,Activo:false"},

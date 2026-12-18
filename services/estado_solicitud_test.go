@@ -19,8 +19,11 @@ import (
 
 // Ids de prueba de los estados (los reales salen de Parámetros).
 var idsEstadoPrueba = map[string]int{
-	EstadoBorrador: 101, EstadoEnviada: 102, EstadoEnEvaluacion: 105,
-	EstadoDesierta: 108, EstadoCancelada: 109,
+	EstadoBorrador: 101, EstadoEnviada: 102, EstadoModificandoSolicitud: 103,
+	EstadoEnRevisionOrdenador: 104, EstadoEnEvaluacion: 105, EstadoModificacionRechazada: 106,
+	EstadoEnviadaModificada: 107, EstadoDesierta: 108, EstadoCancelada: 109,
+	EstadoAprobacionOrdenador: 110, EstadoAdjudicada: 111, EstadoObservacionesAdjudicacion: 112,
+	EstadoAdjudicacionConfirmada: 113,
 }
 
 // parametrosEstadoFalso resuelve los códigos con idsEstadoPrueba.
@@ -151,10 +154,16 @@ func TestCambiarEstadoTransicionesValidas(t *testing.T) {
 		origen, accion, destino, rol, motivo string
 	}{
 		{EstadoBorrador, AccionEnviar, EstadoEnviada, "JEFE_DEPENDENCIA", ""},
-		{EstadoEnEvaluacion, AccionDeclararDesierta, EstadoDesierta, "JEFE_DEPENDENCIA", "No se recibieron ofertas válidas"},
 		{EstadoBorrador, AccionCancelar, EstadoCancelada, "JEFE_DEPENDENCIA", "La compra ya no se requiere este año"},
-		{EstadoEnviada, AccionCancelar, EstadoCancelada, "ORDENADOR_DEL_GASTO", "Cambio en el presupuesto disponible"},
-		{EstadoEnEvaluacion, AccionCancelar, EstadoCancelada, "ORDENADOR_DEL_GASTO", "Error en la definición del objeto"},
+		{EstadoEnviada, AccionSolicitarModificacion, EstadoModificandoSolicitud, "JEFE_DEPENDENCIA", "Se ajustan las cantidades del ítem 2"},
+		{EstadoEnviadaModificada, AccionSolicitarModificacion, EstadoModificandoSolicitud, "ORDENADOR_DEL_GASTO", "Se corrige la fecha de entrega"},
+		{EstadoModificandoSolicitud, AccionEnviarRevision, EstadoEnRevisionOrdenador, "JEFE_DEPENDENCIA", ""},
+		{EstadoEnRevisionOrdenador, AccionAprobarModificacion, EstadoEnviadaModificada, "ORDENADOR_DEL_GASTO", ""},
+		{EstadoEnRevisionOrdenador, AccionRechazarModificacion, EstadoModificacionRechazada, "ORDENADOR_DEL_GASTO", "El cambio altera el objeto de la compra"},
+		{EstadoEnEvaluacion, AccionEnviarSugerencia, EstadoAprobacionOrdenador, "JEFE_DEPENDENCIA", ""},
+		{EstadoAprobacionOrdenador, AccionAdjudicar, EstadoAdjudicada, "ORDENADOR_DEL_GASTO", "Se confirma el oferente sugerido por el jefe"},
+		{EstadoObservacionesAdjudicacion, AccionRatificarAdjudicacion, EstadoAdjudicacionConfirmada, "ORDENADOR_DEL_GASTO", "Las observaciones no cambian la decisión"},
+		{EstadoObservacionesAdjudicacion, AccionRevertirAdjudicacion, EstadoEnEvaluacion, "ORDENADOR_DEL_GASTO", "La observación demuestra un error en la evaluación"},
 	}
 	for _, c := range casos {
 		t.Run(c.accion+"_desde_"+c.origen, func(t *testing.T) {
@@ -216,6 +225,17 @@ func TestCambiarEstadoRechazos(t *testing.T) {
 		{"transición no permitida", 9428, EstadoCancelada, models.CambioEstadoEntrada{Accion: AccionCancelar, EstadoActualId: 109, Justificacion: "Justificación suficientemente larga"}, "JEFE_DEPENDENCIA", 409},
 		{"desierta desde Enviada", 9428, EstadoEnviada, models.CambioEstadoEntrada{Accion: AccionDeclararDesierta, EstadoActualId: 102, Justificacion: "Justificación suficientemente larga"}, "JEFE_DEPENDENCIA", 409},
 		{"acción retirada (APROBAR)", 9428, EstadoEnEvaluacion, models.CambioEstadoEntrada{Accion: "APROBAR", EstadoActualId: 105, Justificacion: "Justificación suficientemente larga"}, "ORDENADOR_DEL_GASTO", 400},
+		{"cancelar desde Enviada", 9428, EstadoEnviada, models.CambioEstadoEntrada{Accion: AccionCancelar, EstadoActualId: 102, Justificacion: "Justificación suficientemente larga"}, "JEFE_DEPENDENCIA", 409},
+		{"cancelar desde En Evaluación", 9428, EstadoEnEvaluacion, models.CambioEstadoEntrada{Accion: AccionCancelar, EstadoActualId: 105, Justificacion: "Justificación suficientemente larga"}, "ORDENADOR_DEL_GASTO", 409},
+		{"desierta desde En Evaluación", 9428, EstadoEnEvaluacion, models.CambioEstadoEntrada{Accion: AccionDeclararDesierta, EstadoActualId: 105, Justificacion: "Justificación suficientemente larga"}, "ORDENADOR_DEL_GASTO", 409},
+		{"desierta por el ordenador (la hace un job)", 9428, EstadoAprobacionOrdenador, models.CambioEstadoEntrada{Accion: AccionDeclararDesierta, EstadoActualId: 110, Justificacion: "Justificación suficientemente larga"}, "ORDENADOR_DEL_GASTO", 409},
+		{"adjudicar por el jefe", 9428, EstadoAprobacionOrdenador, models.CambioEstadoEntrada{Accion: AccionAdjudicar, EstadoActualId: 110, Justificacion: "Justificación suficientemente larga"}, "JEFE_DEPENDENCIA", 403},
+		{"aprobar modificación por el jefe", 9428, EstadoEnRevisionOrdenador, models.CambioEstadoEntrada{Accion: AccionAprobarModificacion, EstadoActualId: 104}, "JEFE_DEPENDENCIA", 403},
+		{"adjudicar sin motivo", 9428, EstadoAprobacionOrdenador, models.CambioEstadoEntrada{Accion: AccionAdjudicar, EstadoActualId: 110}, "ORDENADOR_DEL_GASTO", 400},
+		{"cierre por plazo (sistema)", 9428, EstadoEnviada, models.CambioEstadoEntrada{Accion: AccionCerrarRecepcion, EstadoActualId: 102}, "ORDENADOR_DEL_GASTO", 409},
+		{"restablecer versión (sistema)", 9428, EstadoModificacionRechazada, models.CambioEstadoEntrada{Accion: AccionRestablecerVersion, EstadoActualId: 106}, "ORDENADOR_DEL_GASTO", 409},
+		{"registrar observaciones (sistema)", 9428, EstadoAdjudicada, models.CambioEstadoEntrada{Accion: AccionRegistrarObservaciones, EstadoActualId: 111}, "ORDENADOR_DEL_GASTO", 409},
+		{"confirmar adjudicación (sistema)", 9428, EstadoAdjudicada, models.CambioEstadoEntrada{Accion: AccionConfirmarAdjudicacion, EstadoActualId: 111}, "ORDENADOR_DEL_GASTO", 409},
 		{"rol desconocido", 9428, EstadoBorrador, models.CambioEstadoEntrada{Accion: AccionEnviar, EstadoActualId: 101}, "PROVEEDOR", 403},
 		{"cancelar sin motivo", 9428, EstadoBorrador, models.CambioEstadoEntrada{Accion: AccionCancelar, EstadoActualId: 101, Justificacion: "  "}, "JEFE_DEPENDENCIA", 400},
 		{"cancelar con motivo corto", 9428, EstadoBorrador, models.CambioEstadoEntrada{Accion: AccionCancelar, EstadoActualId: 101, Justificacion: "  Muy corto, sí  "}, "JEFE_DEPENDENCIA", 400},
