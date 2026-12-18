@@ -19,6 +19,8 @@ func init() {
 		beego.NSInclude(&controllers.DetalleSolicitudController{}),
 		beego.NSRouter("/documento/solicitud/:idSolicitud", &controllers.DocumentoRequeridoController{}, "get:GetAll;post:Post"),
 		beego.NSRouter("/documento/solicitud/:idSolicitud/:idDocumento", &controllers.DocumentoRequeridoController{}, "put:Put;delete:Delete"),
+		beego.NSRouter("/solicitud", &controllers.SolicitudListadoController{}, "get:GetAll"),
+		beego.NSRouter("/solicitud/estado/:idSolicitud", &controllers.EstadoSolicitudController{}, "post:Post"),
 	)
 	beego.AddNamespace(ns)
 }
