@@ -106,7 +106,7 @@ Cualquier fallo o respuesta inválida de un CRUD responde `502` con el mensaje p
 
 ## Contrato del listado
 
-`GET /v1/solicitud/:idSolicitud/oferta`
+`GET /v1/solicitud/oferta/:idSolicitud`
 
 Encabezado `Authorization: Bearer …` (lo reenvía el MF).
 
@@ -143,7 +143,7 @@ Errores: `400` (id no positivo), `401`, `403` (rol, `BORRADOR_COT` o `CANCELADA_
 
 ## Contrato del detalle
 
-`GET /v1/solicitud/:idSolicitud/oferta/:idProveedor[?version=:idVersion]`
+`GET /v1/solicitud/oferta/:idSolicitud/:idProveedor[?version=:idVersion]`
 
 Encabezado `Authorization: Bearer …` (lo reenvía el MF).
 

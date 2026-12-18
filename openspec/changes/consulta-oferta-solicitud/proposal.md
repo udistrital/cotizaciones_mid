@@ -8,8 +8,8 @@ El flujo del JD o del OG es: abrir una solicitud propia, ver qué proveedores in
 
 ## What Changes
 
-- Nuevo endpoint de solo lectura `GET /v1/solicitud/:idSolicitud/oferta`. Devuelve todas las invitaciones de la solicitud. Para cada una indica si el proveedor envió oferta y, si la envió, un resumen de la versión vigente: número de versión, fecha de envío, ítems cotizados, totales y cantidad de documentos.
-- Nuevo endpoint de solo lectura `GET /v1/solicitud/:idSolicitud/oferta/:idProveedor`. Devuelve la oferta del proveedor en la solicitud: la versión vigente, o la indicada con `?version=`, junto con sus ítems, sus totales, sus documentos y la lista de versiones.
+- Nuevo endpoint de solo lectura `GET /v1/solicitud/oferta/:idSolicitud`. Devuelve todas las invitaciones de la solicitud. Para cada una indica si el proveedor envió oferta y, si la envió, un resumen de la versión vigente: número de versión, fecha de envío, ítems cotizados, totales y cantidad de documentos.
+- Nuevo endpoint de solo lectura `GET /v1/solicitud/oferta/:idSolicitud/:idProveedor`. Devuelve la oferta del proveedor en la solicitud: la versión vigente, o la indicada con `?version=`, junto con sus ítems, sus totales, sus documentos y la lista de versiones.
 - El MID valida la sesión y el rol del usuario con el mismo mecanismo de #111 (`userinfo` + Terceros). También aplica RN-29: no expone ofertas antes del cierre de la solicitud.
 - Respuestas controladas: `401` sin sesión; `403` sin rol, o en el detalle antes del cierre; `404` si la solicitud no existe, si el proveedor no está invitado o si no envió oferta; y `502` si falla un CRUD. Antes del cierre, el listado responde `200` con las invitaciones pero sin datos de oferta.
 - El acceso se valida solo por rol, igual que en #111. No se valida que la solicitud sea de la dependencia del usuario.

@@ -4,7 +4,7 @@
 
 ### Requirement: Listado de ofertas de una solicitud
 
-El sistema SHALL exponer `GET /v1/solicitud/:idSolicitud/oferta`. SHALL devolver una fila por cada invitación activa de la solicitud (`rel_solicitud_cotizacion_proveedor`). Cada fila SHALL indicar si el proveedor envió oferta y, si la envió, el resumen de la versión vigente. La consulta SHALL ser de solo lectura y SHALL usar un número de lecturas al CRUD que no dependa del número de invitaciones.
+El sistema SHALL exponer `GET /v1/solicitud/oferta/:idSolicitud`. SHALL devolver una fila por cada invitación activa de la solicitud (`rel_solicitud_cotizacion_proveedor`). Cada fila SHALL indicar si el proveedor envió oferta y, si la envió, el resumen de la versión vigente. La consulta SHALL ser de solo lectura y SHALL usar un número de lecturas al CRUD que no dependa del número de invitaciones.
 
 #### Scenario: Solicitud cerrada con ofertas
 
@@ -43,7 +43,7 @@ El sistema SHALL exponer `GET /v1/solicitud/:idSolicitud/oferta`. SHALL devolver
 
 ### Requirement: Consulta de la oferta de un proveedor
 
-El sistema SHALL exponer `GET /v1/solicitud/:idSolicitud/oferta/:idProveedor`. SHALL devolver la oferta (`mst_cotizacion`) asociada a la invitación activa del proveedor en la solicitud, con la versión vigente (`registro_actual=true`), sus ítems, sus totales, sus documentos y la lista de versiones. La consulta SHALL ser de solo lectura: no hace `POST`, `PUT` ni `DELETE` a ningún CRUD.
+El sistema SHALL exponer `GET /v1/solicitud/oferta/:idSolicitud/:idProveedor`. SHALL devolver la oferta (`mst_cotizacion`) asociada a la invitación activa del proveedor en la solicitud, con la versión vigente (`registro_actual=true`), sus ítems, sus totales, sus documentos y la lista de versiones. La consulta SHALL ser de solo lectura: no hace `POST`, `PUT` ni `DELETE` a ningún CRUD.
 
 #### Scenario: Consulta exitosa de la versión vigente
 
