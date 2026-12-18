@@ -42,7 +42,7 @@ type EstadoSolicitudController struct {
 // @Failure 404 la solicitud no existe o está inactiva
 // @Failure 409 el estado cambió, la acción no está permitida desde el estado actual o la solicitud no tiene una versión vigente
 // @Failure 502 el CRUD, Parámetros, Terceros o el autenticador no respondieron correctamente; el estado no cambió
-// @router /solicitud/:idSolicitud/estado [post]
+// @router /solicitud/estado/:idSolicitud [post]
 func (c *EstadoSolicitudController) Post() {
 	solicitudID, ok := leerIDRuta(&c.Controller, ":idSolicitud",
 		"El identificador de la solicitud debe ser un entero positivo")
