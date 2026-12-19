@@ -14,7 +14,7 @@ type CamposDetalleSolicitud struct {
 	Cantidad           json.RawMessage `json:"Cantidad"`
 }
 
-// DetalleSolicitudRegistro es el cuerpo de POST /v1/solicitud/{id}/detalle.
+// DetalleSolicitudRegistro es el cuerpo de POST /v1/solicitud/detalle/{id}.
 // DetSolicitudCotizacionId identifica el ítem dentro de la versión y es
 // obligatorio. UsuarioCreacionId es el usuario de auditoría que se registra en
 // el ítem y en su relación con la versión; es obligatorio y debe ser positivo.
@@ -24,7 +24,7 @@ type DetalleSolicitudRegistro struct {
 	CamposDetalleSolicitud
 }
 
-// DetalleSolicitudEdicion es el cuerpo de PUT /v1/solicitud/{id}/detalle/{detalleId}.
+// DetalleSolicitudEdicion es el cuerpo de PUT /v1/solicitud/detalle/{id}/{detalleId}.
 // No incluye DetSolicitudCotizacionId: el ítem se identifica por la ruta.
 // UsuarioModificacionId es el usuario de auditoría de la edición; es obligatorio
 // y debe ser positivo.

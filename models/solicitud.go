@@ -58,7 +58,7 @@ type SolicitudActualizacion struct {
 	PlazoEjecucion           *string `json:"PlazoEjecucion"`
 }
 
-// SolicitudCancelacion es el cuerpo de POST /v1/solicitud/{id}/cancelar.
+// SolicitudCancelacion es el cuerpo de POST /v1/solicitud/cancelar/{id}.
 // Cancela una versión en estado Borrador y registra la justificación en el
 // historial de estados.
 type SolicitudCancelacion struct {
