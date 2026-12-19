@@ -147,7 +147,7 @@ func TestObtenerIncluyeMaximoDetSolicitudCotizacionId(t *testing.T) {
 	}}
 	nuevoCRUDMaximo(t, crud)
 
-	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20, nil)
 	if err != nil {
 		t.Fatalf("Obtener devolvió error: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestObtenerMaximoCuentaItemsDeOtraVersionDeLaSolicitud(t *testing.T) {
 	}}
 	nuevoCRUDMaximo(t, crud)
 
-	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20, nil)
 	if err != nil {
 		t.Fatalf("Obtener devolvió error: %v", err)
 	}
@@ -191,7 +191,7 @@ func TestObtenerMaximoIgnoraItemsDeOtraSolicitud(t *testing.T) {
 	}}
 	nuevoCRUDMaximo(t, crud)
 
-	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20, nil)
 	if err != nil {
 		t.Fatalf("Obtener devolvió error: %v", err)
 	}
@@ -205,7 +205,7 @@ func TestObtenerMaximoSinItemsEsCero(t *testing.T) {
 	crud := &crudMaximoFalso{}
 	nuevoCRUDMaximo(t, crud)
 
-	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20, nil)
 	if err != nil {
 		t.Fatalf("Obtener devolvió error: %v", err)
 	}
@@ -225,7 +225,7 @@ func TestObtenerMaximoCRUDCaidoResponde502(t *testing.T) {
 	}
 	nuevoCRUDMaximo(t, crud)
 
-	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20, nil)
 	esperarErrorSolicitud(t, err, http.StatusBadGateway, msgConsultarSolicitud)
 }
 
@@ -238,6 +238,6 @@ func TestObtenerMaximoListaTruncadaResponde502(t *testing.T) {
 	}
 	nuevoCRUDMaximo(t, crud)
 
-	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20, nil)
 	esperarErrorSolicitud(t, err, http.StatusBadGateway, msgConsultarSolicitud)
 }
