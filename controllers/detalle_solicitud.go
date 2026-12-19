@@ -60,7 +60,7 @@ func (c *DetalleSolicitudController) URLMapping() {
 // @Failure 404 la versión o su solicitud no existen o están inactivas
 // @Failure 409 la versión no está en Borrador o tiene ítems duplicados
 // @Failure 502 cotizaciones_crud o Parámetros no disponibles, o respuesta inválida
-// @router /solicitud/:id/detalle [post]
+// @router /solicitud/detalle/:id [post]
 func (c *DetalleSolicitudController) Post() {
 	id, ok := leerIDRuta(&c.Controller, ":id", msgIDVersionInvalido)
 	if !ok {
@@ -95,7 +95,7 @@ func (c *DetalleSolicitudController) Post() {
 // @Failure 404 la versión o su solicitud no existen o están inactivas
 // @Failure 409 dos ítems activos comparten el identificador de ítem
 // @Failure 502 cotizaciones_crud no disponible o con respuesta inválida
-// @router /solicitud/:id/detalle [get]
+// @router /solicitud/detalle/:id [get]
 func (c *DetalleSolicitudController) GetAll() {
 	id, ok := leerIDRuta(&c.Controller, ":id", msgIDVersionInvalido)
 	if !ok {
@@ -129,7 +129,7 @@ func (c *DetalleSolicitudController) GetAll() {
 // @Failure 404 el ítem no está relacionado con la versión o está inactivo
 // @Failure 409 la versión no está en Borrador o otra versión activa usa el ítem
 // @Failure 502 cotizaciones_crud o Parámetros no disponibles, o respuesta inválida
-// @router /solicitud/:id/detalle/:detalleId [put]
+// @router /solicitud/detalle/:id/:detalleId [put]
 func (c *DetalleSolicitudController) Put() {
 	id, ok := leerIDRuta(&c.Controller, ":id", msgIDVersionInvalido)
 	if !ok {
@@ -170,7 +170,7 @@ func (c *DetalleSolicitudController) Put() {
 // @Failure 404 el ítem no está relacionado con la versión, por ejemplo en un reintento
 // @Failure 409 la versión no está en Borrador
 // @Failure 502 cotizaciones_crud no disponible o respuesta inválida
-// @router /solicitud/:id/detalle/:detalleId [delete]
+// @router /solicitud/detalle/:id/:detalleId [delete]
 func (c *DetalleSolicitudController) Delete() {
 	id, ok := leerIDRuta(&c.Controller, ":id", msgIDVersionInvalido)
 	if !ok {

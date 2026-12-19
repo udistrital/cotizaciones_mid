@@ -19,7 +19,7 @@ const (
 	msgCargueSinRegistrar = "El cargue se procesó, pero su resultado no quedó registrado. Revise el resumen en Data"
 )
 
-// cuerpoCargueMasivo es el cuerpo de POST /v1/solicitud/{id}/detalle/cargue-masivo.
+// cuerpoCargueMasivo es el cuerpo de POST /v1/solicitud/detalle/cargue-masivo/{id}.
 // Los punteros distinguen un campo ausente de uno vacío o cero.
 type cuerpoCargueMasivo struct {
 	Base64Data        *string `json:"base64data"`
@@ -39,7 +39,7 @@ type cuerpoCargueMasivo struct {
 // @Failure 404 la versión o su solicitud no existen o están inactivas
 // @Failure 409 la versión no está en Borrador
 // @Failure 502 Parámetros o cotizaciones_crud no disponibles, o el resultado no quedó registrado
-// @router /solicitud/:id/detalle/cargue-masivo [post]
+// @router /solicitud/detalle/cargue-masivo/:id [post]
 func (c *DetalleSolicitudController) CargueMasivo() {
 	id, ok := leerIDRuta(&c.Controller, ":id", msgIDVersionInvalido)
 	if !ok {

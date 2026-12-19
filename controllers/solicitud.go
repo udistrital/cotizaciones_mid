@@ -179,7 +179,7 @@ func (c *SolicitudController) GetOne() {
 // @Failure 409 la versión no está en Borrador
 // @Failure 500 configuración incompleta
 // @Failure 502 cotizaciones_crud no disponible
-// @router /solicitud/:id/cancelar [post]
+// @router /solicitud/cancelar/:id [post]
 func (c *SolicitudController) Cancelar() {
 	id, ok := leerIDRuta(&c.Controller, ":id", msgIDVersionInvalido)
 	if !ok {
