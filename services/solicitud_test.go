@@ -1124,6 +1124,97 @@ func TestObtenerSolicitud(t *testing.T) {
 	}
 }
 
+func registroVersionPorNumeroJSON(histID int, numero string, registroActual, activo bool, maestroID int) string {
+	return fmt.Sprintf(`{
+		"Id":%d,
+		"NumeroSolicitud":%q,
+		"MstSolicitudCotizacionId":{"Id":%d},
+		"RegistroActual":%t,
+		"Activo":%t,
+		"EstadoId":%d
+	}`, histID, numero, maestroID, registroActual, activo, estadoBorradorPrueba)
+}
+
+func respuestaListaHistorialJSON(registros ...string) string {
+	return fmt.Sprintf(
+		`{"Success":true,"Status":"200","Data":[%s],"Total":%d}`,
+		strings.Join(registros, ","),
+		len(registros),
+	)
+}
+
+func TestObtenerSolicitudPorNumero(t *testing.T) {
+	const numero = "SOL-2026-001"
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: maestroActivo(),
+		statusHist:    http.StatusOK,
+		cuerpoHist: respuestaListaHistorialJSON(
+			registroVersionPorNumeroJSON(20, numero, true, true, 10),
+		),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	id, err := nuevoServicioPrueba().ObtenerPorNumero(context.Background(), numero)
+	if err != nil {
+		t.Fatalf("ObtenerPorNumero devolvió error: %v", err)
+	}
+	if id != 10 {
+		t.Fatalf("Id raíz = %d, se esperaba 10", id)
+	}
+	if crud.queryHist != "NumeroSolicitud:"+numero+",RegistroActual:true,Activo:true" {
+		t.Fatalf("filtro enviado al CRUD = %q", crud.queryHist)
+	}
+}
+
+func TestObtenerSolicitudPorNumeroNoExiste(t *testing.T) {
+	crud := &crudFalso{
+		statusHist: http.StatusOK,
+		cuerpoHist: `{"Success":true,"Status":"200","Data":[],"Total":0}`,
+	}
+	nuevoCRUDFalso(t, crud)
+
+	_, err := nuevoServicioPrueba().ObtenerPorNumero(context.Background(), "SOL-2026-999")
+	esperarErrorSolicitud(t, err, http.StatusNotFound,
+		"No se encontró una solicitud vigente con ese número")
+}
+
+func TestObtenerSolicitudPorNumeroDuplicado(t *testing.T) {
+	const numero = "SOL-2026-001"
+	registro := registroVersionPorNumeroJSON(20, numero, true, true, 10)
+	crud := &crudFalso{
+		statusHist: http.StatusOK,
+		cuerpoHist: respuestaListaHistorialJSON(registro, registro),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	_, err := nuevoServicioPrueba().ObtenerPorNumero(context.Background(), numero)
+	esperarErrorSolicitud(t, err, http.StatusConflict,
+		"Se encontraron varios registros vigentes para el número de solicitud")
+}
+
+func TestObtenerSolicitudPorNumeroMaestroInactivo(t *testing.T) {
+	const numero = "SOL-2026-001"
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: `{"Success":true,"Status":"200","Data":{"Id":10,"Activo":false}}`,
+		statusHist:    http.StatusOK,
+		cuerpoHist: respuestaListaHistorialJSON(
+			registroVersionPorNumeroJSON(20, numero, true, true, 10),
+		),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	_, err := nuevoServicioPrueba().ObtenerPorNumero(context.Background(), numero)
+	esperarErrorSolicitud(t, err, http.StatusNotFound, msgSolicitudNoExiste)
+}
+
+func TestObtenerSolicitudPorNumeroVacio(t *testing.T) {
+	_, err := nuevoServicioPrueba().ObtenerPorNumero(context.Background(), "  ")
+	esperarErrorSolicitud(t, err, http.StatusBadRequest,
+		"El número de solicitud es obligatorio")
+}
+
 func TestNormalizarNumeroNecesidad(t *testing.T) {
 	casos := []struct {
 		entrada  string
