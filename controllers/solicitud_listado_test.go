@@ -16,12 +16,14 @@ import (
 )
 
 type servicioListadoFalso struct {
-	resultado models.SolicitudListadoData
-	err       error
-	llamado   bool
-	metodo    string
-	tercero   int
-	filtros   services.SolicitudListadoFiltros
+	resultado          models.SolicitudListadoData
+	resultadoProveedor models.SolicitudListadoProveedorData
+	err                error
+	llamado            bool
+	metodo             string
+	tercero            int
+	filtros            services.SolicitudListadoFiltros
+	filtrosProveedor   services.SolicitudProveedorFiltros
 }
 
 func (f *servicioListadoFalso) ListarSolicitante(_ context.Context, terceroID int, filtros services.SolicitudListadoFiltros) (models.SolicitudListadoData, error) {
@@ -40,6 +42,14 @@ func (f *servicioListadoFalso) ListarEncargado(_ context.Context, terceroID int,
 	return f.resultado, f.err
 }
 
+func (f *servicioListadoFalso) ListarProveedor(_ context.Context, terceroID int, filtros services.SolicitudProveedorFiltros) (models.SolicitudListadoProveedorData, error) {
+	f.llamado = true
+	f.metodo = "proveedor"
+	f.tercero = terceroID
+	f.filtrosProveedor = filtros
+	return f.resultadoProveedor, f.err
+}
+
 func ejecutarListado(
 	t *testing.T,
 	servicio SolicitudListadoServicio,
@@ -55,6 +65,9 @@ func ejecutarListado(
 	url := "/v1/solicitudes-cotizacion/solicitante/1"
 	if accion == "GetAllEncargado" {
 		url = "/v1/solicitudes-cotizacion/encargado/1"
+	}
+	if accion == "GetAllProveedor" {
+		url = "/v1/solicitudes-cotizacion/proveedor/1"
 	}
 	if query != "" {
 		url += "?" + query
@@ -72,6 +85,8 @@ func ejecutarListado(
 		c.GetAllSolicitante()
 	case "GetAllEncargado":
 		c.GetAllEncargado()
+	case "GetAllProveedor":
+		c.GetAllProveedor()
 	default:
 		t.Fatalf("acción no soportada: %s", accion)
 	}
@@ -210,6 +225,55 @@ func TestGetAllListadoSinServicioConfigurado(t *testing.T) {
 	c.GetAllSolicitante()
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("código = %d, se esperaba 500", rec.Code)
+	}
+}
+
+func TestGetAllProveedorExitosoYFiltros(t *testing.T) {
+	servicio := &servicioListadoFalso{resultadoProveedor: models.SolicitudListadoProveedorData{
+		Total: 1, Pagina: 1, TamanioPagina: 20,
+		Data: []models.SolicitudListadoProveedorItem{{Id: 15, EstadoPostulacion: "ADJUDICADA"}},
+	}}
+	rec := ejecutarListado(t, servicio, "GetAllProveedor", "100",
+		"vigencia=2026&unidadEjecutora=8454&dependencia=77&estado=ADJUDICADA&tipo=BIEN&busqueda=equipos&grupo=cerradas&orden=asc&pagina=1&tamanio=20")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("código = %d, se esperaba 200\n%s", rec.Code, rec.Body.String())
+	}
+	if servicio.metodo != "proveedor" || servicio.tercero != 100 {
+		t.Fatalf("servicio = %+v", servicio)
+	}
+	filtros := servicio.filtrosProveedor
+	if filtros.Vigencia == nil || *filtros.Vigencia != 2026 ||
+		filtros.UnidadEjecutora == nil || *filtros.UnidadEjecutora != 8454 ||
+		filtros.Dependencia == nil || *filtros.Dependencia != 77 ||
+		filtros.Estado != "ADJUDICADA" || filtros.Tipo != "BIEN" ||
+		filtros.Busqueda != "equipos" || filtros.Grupo != "cerradas" ||
+		filtros.Orden != "asc" || filtros.Pagina != 1 || filtros.Tamanio != 20 {
+		t.Fatalf("filtros = %+v", filtros)
+	}
+}
+
+func TestGetAllProveedorParametrosInvalidos(t *testing.T) {
+	casos := []struct {
+		nombre  string
+		tercero string
+		query   string
+	}{
+		{"tercero inválido", "0", ""},
+		{"dependencia inválida", "100", "dependencia=0"},
+		{"página negativa", "100", "pagina=-1"},
+		{"tamaño excesivo", "100", "tamanio=101"},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			servicio := &servicioListadoFalso{}
+			rec := ejecutarListado(t, servicio, "GetAllProveedor", c.tercero, c.query)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("código = %d, se esperaba 400\n%s", rec.Code, rec.Body.String())
+			}
+			if servicio.llamado {
+				t.Fatal("no se debía llamar al service")
+			}
+		})
 	}
 }
 
