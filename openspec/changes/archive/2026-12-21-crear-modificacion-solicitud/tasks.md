@@ -32,8 +32,8 @@ La verificación en vivo de cada grupo (tareas 2.7 y 3.5) se ejecuta al terminar
 
 ## 5. Integración y documentación
 
-- [ ] 5.1 Documentar la ruta nueva y los códigos de respuesta en los comentarios de Swagger del controlador, siguiendo el formato de los endpoints existentes. Verificar que los comentarios siguen el formato del resto del controlador.
-- [ ] 5.2 Ejecutar `go build ./...`, `go vet ./...` y `go test ./... -count=1`. Verificar que los tres salen con código 0.
+- [x] 5.1 Documentar la ruta nueva y los códigos de respuesta en los comentarios de Swagger del controlador, siguiendo el formato de los endpoints existentes. Verificar que los comentarios siguen el formato del resto del controlador.
+- [x] 5.2 Ejecutar `go build ./...`, `go vet ./...` y `go test ./... -count=1`. Verificar que los tres salen con código 0.
 
 ## Workflow follow-up
 
