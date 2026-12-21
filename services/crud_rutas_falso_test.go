@@ -95,6 +95,14 @@ func (f *crudRutasFalso) Secuencia(clave string, cuerpos ...string) {
 	f.rutas[clave] = &respuestaRuta{estados: estados, cuerpos: cuerpos}
 }
 
+// SecuenciaEstados fija, para una ruta, una secuencia de estados HTTP con su
+// cuerpo. Cada llamada usa la siguiente posición; la última se repite.
+func (f *crudRutasFalso) SecuenciaEstados(clave string, estados []int, cuerpos []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rutas[clave] = &respuestaRuta{estados: estados, cuerpos: cuerpos}
+}
+
 // Bloquear hace que una ruta espere hasta que el cliente cancele.
 func (f *crudRutasFalso) Bloquear(clave string) {
 	f.mu.Lock()

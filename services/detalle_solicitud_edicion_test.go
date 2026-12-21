@@ -87,18 +87,6 @@ func TestActualizarEditaItemEnSuLugarSinCrearNada(t *testing.T) {
 	}
 }
 
-func TestActualizarItemConOtraVersionActivaResponde409SinEscribir(t *testing.T) {
-	crud, _ := prepararItemEditable(t, estadoBorradorPrueba)
-	crud.Responder("GET /v1/rel_hist_mst_det_solicitud_cotizacion", http.StatusOK,
-		listaRelacionesCRUD(relacionJSON(9101, 5, 101, true), relacionJSON(9102, 6, 101, true)))
-
-	_, err := servicioItemsCodigos().Actualizar(context.Background(), 5, 101, edicionValidaJSON(nil))
-	comprobarStatus(t, err, http.StatusConflict)
-	if escrituras := crud.Escrituras(); len(escrituras) != 0 {
-		t.Fatalf("hubo escrituras con el ítem usado por otra versión: %v", escrituras)
-	}
-}
-
 func TestActualizarItemSinRelacionConLaVersionResponde404(t *testing.T) {
 	crud, _ := prepararItemEditable(t, estadoBorradorPrueba)
 	crud.Responder("GET /v1/rel_hist_mst_det_solicitud_cotizacion", http.StatusOK, listaRelacionesCRUD(relacionJSON(9102, 6, 101, true)))

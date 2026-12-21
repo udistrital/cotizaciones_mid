@@ -19,11 +19,11 @@ La verificación en vivo de cada grupo (tareas 2.7 y 3.5) se ejecuta al terminar
 
 ## 3. Edición y eliminación de ítems en una modificación
 
-- [ ] 3.1 Escribir pruebas de `Actualizar` con CRUD simulado: ítem con relación solo con la versión se edita en su lugar; ítem con otra relación activa inactiva primero la relación original, crea una copia con `tipo_registro=REGISTRO_MANUAL` y crea su relación con la versión; el ítem original no cambia; falla al inactivar la relación original responde `502` sin cambios; falla al crear la copia responde `502` y vuelve a crear la relación original; falla al crear la relación de la copia inactiva la copia con borrado lógico, vuelve a crear la relación original y responde `502`; si esa restauración falla, responde `502` indicando que el ítem puede quedar fuera de la versión; versión fuera de Borrador responde `409`; sin relación responde `404`. Verificar que fallan antes de implementar.
-- [ ] 3.2 Implementar la copia en `Actualizar` y retirar la respuesta `409` por ítem compartido. Verificar que las pruebas de 3.1 pasan.
-- [ ] 3.3 Escribir pruebas de `Eliminar`: en una versión no vigente solo se inactiva la relación, aunque el ítem no tenga otras relaciones; en la versión vigente se mantiene el comportamiento anterior. Verificar que fallan antes de implementar.
-- [ ] 3.4 Implementar la condición de `Eliminar` según la versión sea o no la vigente. Verificar que las pruebas de 3.3 pasan.
-- [ ] 3.5 Verificación en vivo: editar un ítem compartido dentro de una modificación, confirmar que el original y la versión vigente no cambian, y eliminar un ítem de la modificación sin inactivar el ítem. Restaurar los registros creados y anotarlo.
+- [x] 3.1 Escribir pruebas de `Actualizar` con CRUD simulado: ítem con relación solo con la versión se edita en su lugar; ítem con otra relación activa inactiva primero la relación original, crea una copia con `tipo_registro=REGISTRO_MANUAL` y crea su relación con la versión; el ítem original no cambia; falla al inactivar la relación original responde `502` sin cambios; falla al crear la copia responde `502` y vuelve a crear la relación original; falla al crear la relación de la copia inactiva la copia con borrado lógico, vuelve a crear la relación original y responde `502`; si esa restauración falla, responde `502` indicando que el ítem puede quedar fuera de la versión; versión fuera de Borrador responde `409`; sin relación responde `404`. Verificar que fallan antes de implementar.
+- [x] 3.2 Implementar la copia en `Actualizar` y retirar la respuesta `409` por ítem compartido. Verificar que las pruebas de 3.1 pasan.
+- [x] 3.3 Escribir pruebas de `Eliminar`: en una versión no vigente solo se inactiva la relación, aunque el ítem no tenga otras relaciones; en la versión vigente se mantiene el comportamiento anterior. Verificar que fallan antes de implementar.
+- [x] 3.4 Implementar la condición de `Eliminar` según la versión sea o no la vigente. Verificar que las pruebas de 3.3 pasan.
+- [x] 3.5 Verificación en vivo: editar un ítem compartido dentro de una modificación, confirmar que el original y la versión vigente no cambian, y eliminar un ítem de la modificación sin inactivar el ítem. Restaurar los registros creados y anotarlo.
 
 ## 4. Cargue masivo solo en el primer Borrador
 

@@ -627,8 +627,9 @@ func textoOVacio(valor *string) string {
 
 // Mensajes públicos de la edición de ítems.
 const (
-	msgItemOtraVersion = "El ítem tiene una relación activa con otra versión de la solicitud; para registrar un ítem nuevo use POST"
-	msgActualizarItem  = "No fue posible actualizar el ítem de la solicitud de cotización"
+	msgItemOtraVersion    = "El ítem tiene una relación activa con otra versión de la solicitud; para registrar un ítem nuevo use POST"
+	msgActualizarItem     = "No fue posible actualizar el ítem de la solicitud de cotización"
+	msgItemFueraDeVersion = "El ítem puede haber quedado fuera de la versión"
 )
 
 // relacionesDelItem devuelve las relaciones activas de un ítem con cualquier
@@ -663,16 +664,13 @@ func tieneOtraVersionActiva(relaciones []relacionDetalle, versionID int) bool {
 	return false
 }
 
-// Actualizar edita un ítem de la versión en su lugar. No crea ítems ni
-// relaciones y no cambia tipo_registro. Después recalcula la clasificación.
-//
-// Secuencia: valida los identificadores y el cuerpo; exige Borrador; exige que
-// el ítem esté activo y relacionado con la versión, y que no lo use otra versión;
-// envía el objeto completo con los campos editados; recalcula la clasificación.
+// Actualizar edita un ítem de la versión. Si otras versiones usan el ítem,
+// reemplaza la relación local por una copia manual y conserva el original.
+// Después recalcula la clasificación.
 //
 // Devuelve 400 si un identificador o el cuerpo no cumplen, 404 si el ítem no
 // está relacionado con la versión o está inactivo, 409 si la versión no está en
-// Borrador o si otra versión activa usa el ítem, y 502 si el CRUD falla.
+// Borrador y 502 si el CRUD falla o no puede restaurar la relación original.
 func (s *DetalleSolicitudService) Actualizar(ctx context.Context, versionID, detalleID int, cuerpo []byte) (models.DetalleSolicitud, error) {
 	if versionID <= 0 {
 		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadRequest, msgIDInvalido, nil)
@@ -684,18 +682,17 @@ func (s *DetalleSolicitudService) Actualizar(ctx context.Context, versionID, det
 	if err != nil {
 		return models.DetalleSolicitud{}, err
 	}
-	if _, err := s.resolverVersionEscribible(ctx, versionID); err != nil {
+	version, err := s.resolverVersionEscribible(ctx, versionID)
+	if err != nil {
 		return models.DetalleSolicitud{}, err
 	}
 	relaciones, err := relacionesDelItem(ctx, detalleID)
 	if err != nil {
 		return models.DetalleSolicitud{}, err
 	}
-	if _, ok := relacionDeVersion(relaciones, versionID); !ok {
+	relacionOriginal, ok := relacionDeVersion(relaciones, versionID)
+	if !ok {
 		return models.DetalleSolicitud{}, errorSolicitud(http.StatusNotFound, msgItemNoExiste, nil)
-	}
-	if tieneOtraVersionActiva(relaciones, versionID) {
-		return models.DetalleSolicitud{}, errorSolicitud(http.StatusConflict, msgItemOtraVersion, nil)
 	}
 	campos, leido, err := leerDetalleRaw(ctx, detalleID)
 	if err != nil {
@@ -703,6 +700,20 @@ func (s *DetalleSolicitudService) Actualizar(ctx context.Context, versionID, det
 	}
 	if !leido.Activo {
 		return models.DetalleSolicitud{}, errorSolicitud(http.StatusNotFound, msgItemNoExiste, nil)
+	}
+	if tieneOtraVersionActiva(relaciones, versionID) {
+		actualizado, err := s.editarItemCompartido(ctx, version, relacionOriginal, leido, entrada)
+		if err != nil {
+			return models.DetalleSolicitud{}, err
+		}
+		ids, err := s.clasificacion.Resolver(ctx)
+		if err != nil {
+			return models.DetalleSolicitud{}, err
+		}
+		if err := s.recalcularClasificacion(ctx, versionID, ids); err != nil {
+			return models.DetalleSolicitud{}, err
+		}
+		return actualizado, nil
 	}
 	actualizado, err := actualizarItemCRUD(ctx, detalleID, campos, entrada)
 	if err != nil {
@@ -717,6 +728,54 @@ func (s *DetalleSolicitudService) Actualizar(ctx context.Context, versionID, det
 		return models.DetalleSolicitud{}, err
 	}
 	return actualizado, nil
+}
+
+// editarItemCompartido reemplaza la relación local con el ítem original por una
+// copia manual y compensa los errores para dejar una relación restaurada cuando
+// sea posible. El original y las relaciones de otras versiones no se modifican.
+func (s *DetalleSolicitudService) editarItemCompartido(
+	ctx context.Context,
+	version versionDetalle,
+	relacionOriginal relacionDetalle,
+	original models.DetalleSolicitud,
+	entrada models.DetalleSolicitudEdicion,
+) (models.DetalleSolicitud, error) {
+	var respuesta respuestaConData
+	ok, _, err := DeleteCotizaciones(ctx,
+		fmt.Sprintf("%s/%d", endpointRelacionDetalle, relacionOriginal.Id), &respuesta)
+	if !ok {
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgActualizarItem, err)
+	}
+
+	usuarioCreacion := *entrada.UsuarioModificacionId
+	detSolicitudID := original.DetSolicitudCotizacionId
+	if detSolicitudID <= 0 {
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgActualizarItem,
+			fmt.Errorf("el ítem %d no tiene DetSolicitudCotizacionId", original.Id))
+	}
+	copiaEntrada := models.DetalleSolicitudRegistro{
+		DetSolicitudCotizacionId: &detSolicitudID,
+		UsuarioCreacionId:        &usuarioCreacion,
+		CamposDetalleSolicitud:   entrada.CamposDetalleSolicitud,
+	}
+
+	copia, err := s.crearItem(ctx, version.mstID, copiaEntrada, models.TipoRegistroManual)
+	if err != nil {
+		if restaurarErr := crearRelacionItem(ctx, version.hist.Id, original.Id, usuarioCreacion); restaurarErr != nil {
+			return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgItemFueraDeVersion, restaurarErr)
+		}
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgActualizarItem, err)
+	}
+
+	if err := crearRelacionItem(ctx, version.hist.Id, copia.Id, usuarioCreacion); err != nil {
+		_, _, _ = DeleteCotizaciones(ctx,
+			fmt.Sprintf("%s/%d", endpointDetalle, copia.Id), &respuesta)
+		if restaurarErr := crearRelacionItem(ctx, version.hist.Id, original.Id, usuarioCreacion); restaurarErr != nil {
+			return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgItemFueraDeVersion, restaurarErr)
+		}
+		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadGateway, msgActualizarItem, err)
+	}
+	return copia, nil
 }
 
 // actualizarItemCRUD envía el objeto completo del ítem con los campos editados
@@ -747,9 +806,8 @@ func actualizarItemCRUD(ctx context.Context, detalleID int, campos map[string]js
 const msgEliminarItem = "No fue posible eliminar el ítem de la solicitud de cotización"
 
 // Eliminar retira un ítem de la versión en Borrador. Inactiva la relación con la
-// versión y, solo si ninguna otra versión activa usa el ítem, lo inactiva
-// también. Después recalcula la clasificación. Ambas bajas son el borrado lógico
-// del CRUD.
+// versión. Si la versión es vigente, también inactiva el ítem cuando ninguna
+// otra versión activa lo usa. Una modificación conserva el ítem.
 //
 // Si la baja del ítem o el recálculo falla, lo ya aplicado no se revierte. Un
 // reintento responde 404, porque la relación ya no está activa.
@@ -768,7 +826,8 @@ func (s *DetalleSolicitudService) Eliminar(ctx context.Context, versionID, detal
 		return errorSolicitud(http.StatusInternalServerError, msgClasificacionNoConfigurada,
 			fmt.Errorf("resolvedor de clasificación no configurado"))
 	}
-	if _, err := s.resolverVersionEscribible(ctx, versionID); err != nil {
+	version, err := s.resolverVersionEscribible(ctx, versionID)
+	if err != nil {
 		return err
 	}
 	relaciones, err := relacionesDelItem(ctx, detalleID)
@@ -782,7 +841,7 @@ func (s *DetalleSolicitudService) Eliminar(ctx context.Context, versionID, detal
 	if err := borrarLogico(ctx, endpointRelacionDetalle, relacion.Id); err != nil {
 		return err
 	}
-	if !tieneOtraVersionActiva(relaciones, versionID) {
+	if version.hist.RegistroActual && !tieneOtraVersionActiva(relaciones, versionID) {
 		if err := borrarLogico(ctx, endpointDetalle, detalleID); err != nil {
 			return err
 		}
