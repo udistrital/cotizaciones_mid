@@ -48,7 +48,7 @@ func nuevoCRUDVersion(t *testing.T, lista ...string) *crudRutasFalso {
 func TestObtenerVersionNoVigenteResponde200(t *testing.T) {
 	nuevoCRUDVersion(t, listaVersionCRUD(versionCRUD(20, estadoBorradorPrueba, false, true, "F0", "obs")))
 
-	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	resultado, err := nuevoServicioPrueba().Obtener(context.Background(), 20, nil)
 	if err != nil {
 		t.Fatalf("una versión activa no vigente debe leerse: %v", err)
 	}
@@ -60,7 +60,7 @@ func TestObtenerVersionNoVigenteResponde200(t *testing.T) {
 func TestObtenerVersionInactivaResponde404(t *testing.T) {
 	nuevoCRUDVersion(t, listaVersionCRUD(versionCRUD(20, estadoBorradorPrueba, true, false, "F0", "obs")))
 
-	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20)
+	_, err := nuevoServicioPrueba().Obtener(context.Background(), 20, nil)
 	esperarErrorSolicitud(t, err, http.StatusNotFound, msgVersionNoExiste)
 }
 

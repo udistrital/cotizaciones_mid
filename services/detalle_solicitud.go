@@ -514,14 +514,8 @@ func (s *DetalleSolicitudService) Crear(ctx context.Context, versionID int, cuer
 	if err := verificarItemsUnicos(activos); err != nil {
 		return models.DetalleSolicitud{}, err
 	}
-	if err := s.inactivarRelacionAnterior(ctx, activos, *entrada.DetSolicitudCotizacionId); err != nil {
-		return models.DetalleSolicitud{}, err
-	}
-	item, err := s.crearItem(ctx, version.mstID, entrada)
+	item, err := s.altaItem(ctx, versionID, version, activos, entrada, models.TipoRegistroManual)
 	if err != nil {
-		return models.DetalleSolicitud{}, err
-	}
-	if err := crearRelacionItem(ctx, versionID, item.Id, *entrada.UsuarioCreacionId); err != nil {
 		return models.DetalleSolicitud{}, err
 	}
 	// validarRegistro ya comprobó que el resolvedor de clasificación existe.
@@ -530,6 +524,25 @@ func (s *DetalleSolicitudService) Crear(ctx context.Context, versionID int, cuer
 		return models.DetalleSolicitud{}, err
 	}
 	if err := s.recalcularClasificacion(ctx, versionID, ids); err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	return item, nil
+}
+
+// altaItem inactiva la relación anterior del mismo DetSolicitudCotizacionId,
+// crea el ítem con el tipo de registro recibido y lo relaciona con la versión.
+// No recalcula la clasificación: el llamador decide cuándo hacerlo, para que un
+// lote la recalcule una sola vez al terminar.
+func (s *DetalleSolicitudService) altaItem(ctx context.Context, versionID int, version versionDetalle,
+	activos []itemVersion, entrada models.DetalleSolicitudRegistro, tipoRegistro string) (models.DetalleSolicitud, error) {
+	if err := s.inactivarRelacionAnterior(ctx, activos, *entrada.DetSolicitudCotizacionId); err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	item, err := s.crearItem(ctx, version.mstID, entrada, tipoRegistro)
+	if err != nil {
+		return models.DetalleSolicitud{}, err
+	}
+	if err := crearRelacionItem(ctx, versionID, item.Id, *entrada.UsuarioCreacionId); err != nil {
 		return models.DetalleSolicitud{}, err
 	}
 	return item, nil
@@ -554,10 +567,10 @@ func (s *DetalleSolicitudService) inactivarRelacionAnterior(ctx context.Context,
 	return nil
 }
 
-// crearItem crea el ítem en el CRUD con registro_actual=true, el tipo_registro
-// manual y el usuario de creación del cuerpo. tipo_registro se envía como texto
+// crearItem crea el ítem en el CRUD con registro_actual=true, el tipo de registro
+// recibido y el usuario de creación del cuerpo. tipo_registro se envía como texto
 // porque así lo declara el CRUD.
-func (s *DetalleSolicitudService) crearItem(ctx context.Context, mstID int, entrada models.DetalleSolicitudRegistro) (models.DetalleSolicitud, error) {
+func (s *DetalleSolicitudService) crearItem(ctx context.Context, mstID int, entrada models.DetalleSolicitudRegistro, tipoRegistro string) (models.DetalleSolicitud, error) {
 	// tipo_registro se envía como texto porque el CRUD declara TipoRegistro como
 	// string. Un cambio de tipo en el CRUD exige ajustar este envío.
 	cuerpo := map[string]any{
@@ -571,7 +584,7 @@ func (s *DetalleSolicitudService) crearItem(ctx context.Context, mstID int, entr
 		"UnidadMedidaId":           *entrada.UnidadMedidaId,
 		"Cantidad":                 entrada.Cantidad,
 		"RegistroActual":           true,
-		"TipoRegistro":             models.TipoRegistroManual,
+		"TipoRegistro":             tipoRegistro,
 		"Activo":                   true,
 	}
 	var respuesta respuestaConData

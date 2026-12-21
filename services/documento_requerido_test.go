@@ -144,7 +144,7 @@ func (r *resolvedorDocumentoFalso) ResolverPorCodigo(_ context.Context, tipo, co
 }
 
 func configPrueba() DocumentoRequeridoConfig {
-	return DocumentoRequeridoConfig{TipoParametroEstadoSolicitud: "EST_SOL_COT", CodigoEstadoBorrador: "BORRADOR"}
+	return DocumentoRequeridoConfig{TipoParametroEstadoSolicitud: "EST_SOL_COT", CodigoEstadoBorrador: "BORRADOR_COT"}
 }
 
 func nuevoServicio() *DocumentoRequeridoService {
@@ -844,7 +844,7 @@ func TestRegistrarConsultaElEstadoBorradorPorCodigo(t *testing.T) {
 	if _, err := servicio.Registrar(context.Background(), 9428, entradaValida()); err != nil {
 		t.Fatalf("error inesperado: %v", err)
 	}
-	if resolvedor.tipo != "EST_SOL_COT" || resolvedor.codigo != "BORRADOR" {
+	if resolvedor.tipo != "EST_SOL_COT" || resolvedor.codigo != "BORRADOR_COT" {
 		t.Fatalf("se consultó tipo=%q código=%q", resolvedor.tipo, resolvedor.codigo)
 	}
 }
@@ -888,7 +888,7 @@ func TestRegistrarErroresDeParametros(t *testing.T) {
 func TestRegistrarSinConfiguracionDeParametros(t *testing.T) {
 	casos := map[string]*DocumentoRequeridoService{
 		"sin resolvedor": NewDocumentoRequeridoService(configPrueba(), nil),
-		"sin tipo": NewDocumentoRequeridoService(DocumentoRequeridoConfig{CodigoEstadoBorrador: "BORRADOR"},
+		"sin tipo": NewDocumentoRequeridoService(DocumentoRequeridoConfig{CodigoEstadoBorrador: "BORRADOR_COT"},
 			&resolvedorDocumentoFalso{id: 1}),
 		"sin código": NewDocumentoRequeridoService(DocumentoRequeridoConfig{TipoParametroEstadoSolicitud: "EST_SOL_COT"},
 			&resolvedorDocumentoFalso{id: 1}),

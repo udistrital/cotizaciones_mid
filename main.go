@@ -36,12 +36,7 @@ func main() {
 
 	parametros := services.NewParametroResolver()
 	solicitud := services.NewSolicitudService(
-		services.SolicitudConfig{
-			TipoParametroEstadoSolicitud: textoEnvODefecto(
-				"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
-			CodigoEstadoBorrador: textoEnvODefecto(
-				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR_COT"),
-		},
+		configuracionSolicitud(),
 		parametros,
 	)
 	controllers.ConfigurarSolicitudService(solicitud)
@@ -50,11 +45,13 @@ func main() {
 		services.NewResolvedorClasificacion(parametros),
 	))
 	controllers.ConfigurarDocumentoRequeridoService(services.NewDocumentoRequeridoService(
-		services.DocumentoRequeridoConfig{
+		configuracionDocumentoRequerido(),
+		parametros,
+	))
+	controllers.ConfigurarSolicitudListadoService(services.NewSolicitudListadoService(
+		services.SolicitudListadoConfig{
 			TipoParametroEstadoSolicitud: textoEnvODefecto(
 				"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
-			CodigoEstadoBorrador: textoEnvODefecto(
-				"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR_COT"),
 		},
 		parametros,
 	))
@@ -75,7 +72,7 @@ func main() {
 		services.NewSesionOAS(textoEnvODefecto(
 			"USERINFO_SERVICE", "https://autenticacion.portaloas.udistrital.edu.co/oauth2/userinfo")),
 	))
-	controllers.ConfigurarSolicitudListadoService(services.NewSolicitudListadoService(
+	controllers.ConfigurarSolicitudConsultaService(services.NewSolicitudConsultaService(
 		tipoEstadoSolicitud,
 		parametros,
 	))
@@ -133,6 +130,26 @@ func configurarPropagacionAuthorization() {
 		)
 		ctx.Request = ctx.Request.WithContext(requestContext)
 	})
+}
+
+func configuracionSolicitud() services.SolicitudConfig {
+	return services.SolicitudConfig{
+		TipoParametroEstadoSolicitud: textoEnvODefecto(
+			"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
+		CodigoEstadoBorrador: textoEnvODefecto(
+			"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR_COT"),
+		CodigoEstadoCancelada: textoEnvODefecto(
+			"COTIZACIONES_CODIGO_ESTADO_CANCELADA", "CANCELADA_COT"),
+	}
+}
+
+func configuracionDocumentoRequerido() services.DocumentoRequeridoConfig {
+	return services.DocumentoRequeridoConfig{
+		TipoParametroEstadoSolicitud: textoEnvODefecto(
+			"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
+		CodigoEstadoBorrador: textoEnvODefecto(
+			"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR_COT"),
+	}
 }
 
 // textoEnvODefecto lee una variable de entorno de texto y usa el valor por
