@@ -68,8 +68,9 @@ type ResultadoCargue struct {
 	Registrado bool
 }
 
-// CargueMasivo procesa una plantilla y crea los ítems válidos de la versión en
-// Borrador. Después registra el resumen en cargue_masivo.
+// CargueMasivo rechaza una modificación antes de leer la plantilla y procesa
+// únicamente la versión vigente en Borrador. Después registra el resumen en
+// cargue_masivo.
 //
 // Los errores de validación, de versión (404 y 409) y de catálogos (502) se
 // devuelven como error, sin crear ítems. Si el registro falla después de crear
@@ -85,6 +86,13 @@ func (s *DetalleSolicitudService) CargueMasivo(ctx context.Context, versionID in
 	}
 	if usuarioID <= 0 {
 		return ResultadoCargue{}, errorSolicitud(http.StatusBadRequest, msgUsuarioCreacion, nil)
+	}
+	version, err := s.resolverVersionEscribible(ctx, versionID)
+	if err != nil {
+		return ResultadoCargue{}, err
+	}
+	if !version.hist.RegistroActual {
+		return ResultadoCargue{}, errorSolicitud(http.StatusConflict, msgSolicitudNoBorrador, nil)
 	}
 	filas, err := leerPlantillaCargue(contenido)
 	if err != nil {

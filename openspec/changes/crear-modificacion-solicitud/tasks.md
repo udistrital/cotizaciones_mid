@@ -27,8 +27,8 @@ La verificación en vivo de cada grupo (tareas 2.7 y 3.5) se ejecuta al terminar
 
 ## 4. Cargue masivo solo en el primer Borrador
 
-- [ ] 4.1 Escribir pruebas de `CargueMasivo`: una versión en Borrador con `RegistroActual=false` responde `409` sin leer el archivo ni crear ítems ni registrar cargue; una versión en Borrador con `RegistroActual=true` sigue procesándose. Verificar que fallan antes de implementar.
-- [ ] 4.2 Implementar la precondición en `CargueMasivo`, antes de leer el archivo, sin cambiar `Crear`. Verificar que las pruebas de 4.1 pasan.
+- [x] 4.1 Escribir pruebas de `CargueMasivo`: una versión en Borrador con `RegistroActual=false` responde `409` sin leer el archivo ni crear ítems ni registrar cargue; una versión en Borrador con `RegistroActual=true` sigue procesándose. Verificar que fallan antes de implementar.
+- [x] 4.2 Implementar la precondición en `CargueMasivo`, antes de leer el archivo, sin cambiar `Crear`. Verificar que las pruebas de 4.1 pasan.
 
 ## 5. Integración y documentación
 
