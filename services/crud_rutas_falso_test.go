@@ -33,6 +33,8 @@ type crudRutasFalso struct {
 	// consultas responde GET según un fragmento del parámetro query. Tiene
 	// prioridad sobre rutas.
 	consultas []consultaFiltro
+	// cuerposTodos guarda cada cuerpo de escritura, en orden, por clave.
+	cuerposTodos map[string][]map[string]any
 }
 
 // consultaFiltro es una respuesta de GET condicionada a un fragmento del query.
@@ -46,9 +48,10 @@ type consultaFiltro struct {
 // nuevoCRUDRutasFalso crea el simulado con respuestas vacías.
 func nuevoCRUDRutasFalso() *crudRutasFalso {
 	return &crudRutasFalso{
-		rutas:   map[string]*respuestaRuta{},
-		visitas: map[string]int{},
-		cuerpos: map[string]map[string]any{},
+		rutas:        map[string]*respuestaRuta{},
+		visitas:      map[string]int{},
+		cuerpos:      map[string]map[string]any{},
+		cuerposTodos: map[string][]map[string]any{},
 	}
 }
 
@@ -64,7 +67,21 @@ func (f *crudRutasFalso) Responder(clave string, estado int, cuerpo string) {
 func (f *crudRutasFalso) ResponderConsulta(clave, fragmento string, estado int, cuerpo string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.consultas = append(f.consultas, consultaFiltro{clave: clave, fragmento: fragmento, estado: estado, cuerpo: cuerpo})
+	nueva := consultaFiltro{clave: clave, fragmento: fragmento, estado: estado, cuerpo: cuerpo}
+	for i, existente := range f.consultas {
+		if existente.clave == clave && existente.fragmento == fragmento {
+			f.consultas[i] = nueva
+			return
+		}
+	}
+	f.consultas = append(f.consultas, nueva)
+}
+
+// CuerposDe devuelve todos los cuerpos recibidos en una escritura, en orden.
+func (f *crudRutasFalso) CuerposDe(clave string) []map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]map[string]any(nil), f.cuerposTodos[clave]...)
 }
 
 // Secuencia fija una secuencia de cuerpos para una ruta GET, con estado 200.
@@ -117,6 +134,7 @@ func (f *crudRutasFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var cuerpo map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&cuerpo)
 		f.cuerpos[clave] = cuerpo
+		f.cuerposTodos[clave] = append(f.cuerposTodos[clave], cuerpo)
 	}
 	for _, consulta := range f.consultas {
 		if consulta.clave == clave && strings.Contains(r.URL.Query().Get("query"), consulta.fragmento) {

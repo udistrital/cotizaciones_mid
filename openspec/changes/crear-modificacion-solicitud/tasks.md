@@ -9,13 +9,13 @@ La verificación en vivo de cada grupo (tareas 2.7 y 3.5) se ejecuta al terminar
 
 ## 2. Creación de la versión de modificación
 
-- [ ] 2.1 Escribir pruebas con CRUD simulado de la versión: se crea activa con `RegistroActual=false`, `EstadoId` de `BORRADOR_COT` y `anterior_id` igual a la vigente; no envía el `Id` ni campos de auditoría de creación de la vigente; se crea el historial `BORRADOR_COT`. Verificar que fallan antes de implementar.
-- [ ] 2.2 Implementar la creación de la versión, su historial y la copia de los datos de negocio. Verificar que las pruebas de 2.1 pasan.
-- [ ] 2.3 Escribir pruebas de la copia de relaciones: una relación activa por cada relación activa de la vigente, sin ítems nuevos y con los ítems originales intactos; versión vigente sin ítems no crea relaciones; falla al crear una relación responde `502` y borra lógicamente la versión con `DELETE`, de modo que un nuevo intento no responde `409`; si el borrado lógico también falla, responde `502` indicando modificación abierta y las nuevas aperturas responden `409`. Verificar que fallan antes de implementar.
-- [ ] 2.4 Implementar la copia de relaciones y la compensación con borrado lógico. Verificar que las pruebas de 2.3 pasan.
-- [ ] 2.5 Escribir pruebas de la clasificación al crear una modificación: con ítems copiados, `tipo_bien_servicio_id` se calcula con esos ítems; sin ítems queda en NULL. Verificar que fallan antes de implementar.
-- [ ] 2.6 Implementar el cálculo de la clasificación en la apertura. Verificar que las pruebas de 2.5 pasan y que `go test ./services/...` sigue en verde.
-- [ ] 2.7 Verificación en vivo contra el CRUD local y el MID en su puerto de desarrollo: abrir una modificación sobre una solicitud enviada; comprobar que la rechaza en Borrador y cuando ya hay una abierta. Registrar los resultados en `docs/integracion-mid/commentarios/verificacion/` y restaurar los registros creados durante la prueba, anotando cada restauración.
+- [x] 2.1 Escribir pruebas con CRUD simulado de la versión: se crea activa con `RegistroActual=false`, `EstadoId` de `BORRADOR_COT` y `anterior_id` igual a la vigente; no envía el `Id` ni campos de auditoría de creación de la vigente; se crea el historial `BORRADOR_COT`. Verificar que fallan antes de implementar.
+- [x] 2.2 Implementar la creación de la versión, su historial y la copia de los datos de negocio. Verificar que las pruebas de 2.1 pasan.
+- [x] 2.3 Escribir pruebas de la copia de relaciones: una relación activa por cada relación activa de la vigente, sin ítems nuevos y con los ítems originales intactos; versión vigente sin ítems no crea relaciones; falla al crear una relación responde `502` y borra lógicamente la versión con `DELETE`, de modo que un nuevo intento no responde `409`; si el borrado lógico también falla, responde `502` indicando modificación abierta y las nuevas aperturas responden `409`. Verificar que fallan antes de implementar.
+- [x] 2.4 Implementar la copia de relaciones y la compensación con borrado lógico. Verificar que las pruebas de 2.3 pasan.
+- [x] 2.5 Escribir pruebas de la clasificación al crear una modificación: con ítems copiados, `tipo_bien_servicio_id` se calcula con esos ítems; sin ítems queda en NULL. Verificar que fallan antes de implementar.
+- [x] 2.6 Implementar el cálculo de la clasificación en la apertura. Verificar que las pruebas de 2.5 pasan y que `go test ./services/...` sigue en verde.
+- [x] 2.7 Verificación en vivo contra el CRUD local y el MID en su puerto de desarrollo: abrir una modificación sobre una solicitud enviada; comprobar que la rechaza en Borrador y cuando ya hay una abierta. Registrar los resultados en `docs/integracion-mid/commentarios/verificacion/` y restaurar los registros creados durante la prueba, anotando cada restauración.
 
 ## 3. Edición y eliminación de ítems en una modificación
 
