@@ -16,12 +16,17 @@ import (
 func init() {
 	ns := beego.NewNamespace("/v1",
 		beego.NSInclude(&controllers.SolicitudController{}),
+		beego.NSRouter("/solicitud/id/:numeroSolicitud", &controllers.SolicitudController{}, "get:GetIdByNumeroSolicitud"),
+		beego.NSRouter("/forma_pago/solicitud/:id", &controllers.FormaPagoController{}, "get:GetBySolicitud"),
+		beego.NSRouter("/forma_pago/", &controllers.FormaPagoController{}, "post:Create"),
+		beego.NSRouter("/forma_pago/:id", &controllers.FormaPagoController{}, "put:Update;delete:Delete"),
 		beego.NSInclude(&controllers.DetalleSolicitudController{}),
 		beego.NSRouter("/documento/solicitud/:idSolicitud", &controllers.DocumentoRequeridoController{}, "get:GetAll;post:Post"),
 		beego.NSRouter("/actividad_economica/solicitud/:idSolicitud", &controllers.ActividadEconomicaController{}, "get:GetAll;post:Post"),
 		beego.NSRouter("/proveedores/actividad_economica/solicitud/:idSolicitud", &controllers.BusquedaProveedoresController{}, "get:GetAll"),
 		beego.NSRouter("/proveedores/actividad_economica/solicitud/:idSolicitud/archivo", &controllers.BusquedaProveedoresController{}, "get:GetArchivo"),
 		beego.NSRouter("/documento/solicitud/:idSolicitud/:idDocumento", &controllers.DocumentoRequeridoController{}, "put:Put;delete:Delete"),
+		beego.NSInclude(&controllers.SolicitudListadoController{}),
 	)
 	beego.AddNamespace(ns)
 }

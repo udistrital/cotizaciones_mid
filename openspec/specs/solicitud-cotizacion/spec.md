@@ -3,7 +3,7 @@
 ## Purpose
 
 Expone el registro base, la actualización del paso 2 y la recarga de una
-solicitud de cotización en estado `BORRADOR`. El MID orquesta
+solicitud de cotización en estado `BORRADOR_COT`. El MID orquesta
 `cotizaciones_crud` y resuelve el estado en Parámetros; no accede directamente
 a PostgreSQL.
 
@@ -21,11 +21,11 @@ El `{id}` de `PUT` y `GET` es `hist_mst_solicitud_cotizacion.id` (la versión).
 
 | Incluido | Detalle |
 |---|---|
-| Registro base | Crea `mst_solicitud_cotizacion`, la versión vigente y el estado `BORRADOR`. |
+| Registro base | Crea `mst_solicitud_cotizacion`, la versión vigente y el estado `BORRADOR_COT`. |
 | Actualización del paso 2 | Actualiza la misma versión vigente con dependencias, fechas, criterio y plan opcional. |
 | Corrección del paso 1 | Permite editar la necesidad, vigencia, unidad y textos sobre la misma versión. |
 | Recarga | Devuelve la versión activa identificada por `{id}` para hidratar el formulario. |
-| Estado Borrador | Se resuelve por `EST_SOL_COT` + `BORRADOR` en Parámetros. |
+| Estado Borrador | Se resuelve por `EST_SOL_COT` + `BORRADOR_COT` en Parámetros. |
 | Unidad ejecutora | Catálogo `UND_EJEC_COT` con `RECTORIA` e `IDEXUD`; el MF envía el Id. |
 | Datos de SICAPITAL | CDP, rubros, sede, justificación, responsable y acuerdo se reconsultan en vivo. |
 | Operación parcial | `206` con `MetaData.Errors` e IDs materializados. |
@@ -100,7 +100,7 @@ tiene. Si ya está almacenado, se conserva cuando el cuerpo lo omite.
     "SolicitudId": 10,
     "VersionId": 20,
     "EstadoId": 8194,
-    "Estado": "BORRADOR",
+    "Estado": "BORRADOR_COT",
     "Solicitud": {
       "Id": 20,
       "MstSolicitudCotizacionId": { "Id": 10 },
@@ -121,10 +121,10 @@ es la raíz (`mst_solicitud_cotizacion.id`), `Data.VersionId` es un alias de
 
 | Catálogo | Código del tipo | Valores | Fuente |
 |---|---|---|---|
-| Estado de solicitud | `EST_SOL_COT` | `BORRADOR` | Parámetros |
+| Estado de solicitud | `EST_SOL_COT` | `BORRADOR_COT` | Parámetros |
 | Unidad ejecutora de cotización | `UND_EJEC_COT` | `RECTORIA`, `IDEXUD` | Parámetros |
 
-El MID resuelve `BORRADOR` por código. El catálogo de unidades ejecutoras lo
+El MID resuelve `BORRADOR_COT` por código. El catálogo de unidades ejecutoras lo
 consume el MF; el MID solo almacena el `UnidadEjecutoraId` que recibe.
 
 ## Datos de SICAPITAL
@@ -166,7 +166,7 @@ El sistema SHALL exponer `POST /v1/solicitud`. El controlador SHALL leer y
 validar el cuerpo, propagar el `context.Context` al servicio y construir la
 respuesta estándar. El servicio SHALL crear el maestro
 `mst_solicitud_cotizacion`, la versión vigente
-`hist_mst_solicitud_cotizacion` con `EstadoId` del estado `BORRADOR` y
+`hist_mst_solicitud_cotizacion` con `EstadoId` del estado `BORRADOR_COT` y
 `RegistroActual=true`, y el registro inicial en
 `hist_mst_solicitud_cotizacion_estado_hist`.
 
@@ -179,7 +179,7 @@ La respuesta SHALL incluir `Data.Id` (versión), `Data.SolicitudId` (maestro),
 - **WHEN** llega un `POST /v1/solicitud` con `UsuarioCreacionId`, `Vigencia`,
   `UnidadEjecutoraId` y `Titulo`
 - **THEN** el MID crea el maestro, la versión vigente y el historial de estado
-- **AND** la versión queda con `EstadoId` de `BORRADOR`, `RegistroActual=true` y
+- **AND** la versión queda con `EstadoId` de `BORRADOR_COT`, `RegistroActual=true` y
   `Activo=true`
 - **AND** responde `201` con `Data.Id` (versión), `Data.SolicitudId` (raíz) y
   `Data.VersionId` (alias de `Id`)
@@ -285,7 +285,7 @@ responde `400` como campo no permitido.
 
 ### Requirement: Actualización de la solicitud existente
 
-El sistema SHALL exponer `PUT /v1/solicitud/{id}`, donde `{id}` es `hist_mst_solicitud_cotizacion.id`, y SHALL actualizar en sitio la versión en estado `BORRADOR`, sea o no la vigente, sin crear otro maestro ni otra versión. El `PUT` SHALL conservar el valor almacenado de `RegistroActual` y SHALL NOT forzarlo a `true`.
+El sistema SHALL exponer `PUT /v1/solicitud/{id}`, donde `{id}` es `hist_mst_solicitud_cotizacion.id`, y SHALL actualizar en sitio la versión en estado `BORRADOR_COT`, sea o no la vigente, sin crear otro maestro ni otra versión. El `PUT` SHALL conservar el valor almacenado de `RegistroActual` y SHALL NOT forzarlo a `true`.
 
 #### Scenario: Actualización del paso 2
 
@@ -302,7 +302,7 @@ El sistema SHALL exponer `PUT /v1/solicitud/{id}`, donde `{id}` es `hist_mst_sol
 
 #### Scenario: Estado distinto de Borrador
 
-- **WHEN** la versión identificada por `{id}` no está en estado `BORRADOR`
+- **WHEN** la versión identificada por `{id}` no está en estado `BORRADOR_COT`
 - **THEN** el MID responde `409` sin escribir en el CRUD
 
 #### Scenario: Versión inexistente
@@ -312,12 +312,12 @@ El sistema SHALL exponer `PUT /v1/solicitud/{id}`, donde `{id}` es `hist_mst_sol
 
 #### Scenario: Versión no vigente
 
-- **WHEN** la versión identificada por `{id}` tiene `RegistroActual=false` y no está en estado `BORRADOR`
+- **WHEN** la versión identificada por `{id}` tiene `RegistroActual=false` y no está en estado `BORRADOR_COT`
 - **THEN** el MID responde `409` sin escribir en el CRUD
 
 #### Scenario: Versión en Borrador que no es la vigente
 
-- **WHEN** la versión está en `BORRADOR`, activa, con `RegistroActual=false` (una modificación propuesta)
+- **WHEN** la versión está en `BORRADOR_COT`, activa, con `RegistroActual=false` (una modificación propuesta)
 - **THEN** el MID la actualiza en sitio
 - **AND** envía al CRUD `RegistroActual=false`
 - **AND** responde `200`
@@ -410,12 +410,12 @@ El sistema SHALL exponer `GET /v1/solicitud/{id}`, donde `{id}` es `hist_mst_sol
 
 ### Requirement: Estado Borrador por catálogo
 
-El sistema SHALL resolver el Id de `BORRADOR` consultando Parámetros por
+El sistema SHALL resolver el Id de `BORRADOR_COT` consultando Parámetros por
 `CodigoAbreviacion` con el tipo `EST_SOL_COT`. No SHALL depender de un Id fijo.
 
 #### Scenario: Resolución exitosa
 
-- **WHEN** Parámetros devuelve el parámetro `BORRADOR` del tipo `EST_SOL_COT`
+- **WHEN** Parámetros devuelve el parámetro `BORRADOR_COT` del tipo `EST_SOL_COT`
 - **THEN** el MID usa ese Id en la versión y en el historial de estado
 
 #### Scenario: Parámetros no disponible
@@ -430,7 +430,7 @@ El sistema SHALL resolver el Id de `BORRADOR` consultando Parámetros por
 
 #### Scenario: Estado inexistente
 
-- **WHEN** Parámetros no contiene `BORRADOR` en `EST_SOL_COT`
+- **WHEN** Parámetros no contiene `BORRADOR_COT` en `EST_SOL_COT`
 - **THEN** el MID responde `500` por configuración incompleta
 
 ### Requirement: Unidad ejecutora desde catálogo
