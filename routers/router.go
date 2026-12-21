@@ -17,6 +17,7 @@ func init() {
 	ns := beego.NewNamespace("/v1",
 		beego.NSInclude(&controllers.SolicitudController{}),
 		beego.NSRouter("/solicitud/id/:numeroSolicitud", &controllers.SolicitudController{}, "get:GetIdByNumeroSolicitud"),
+		beego.NSRouter("/solicitud/modificar/:idMst", &controllers.ModificacionSolicitudController{}, "post:Post"),
 		beego.NSRouter("/forma_pago/solicitud/:id", &controllers.FormaPagoController{}, "get:GetBySolicitud"),
 		beego.NSRouter("/forma_pago/", &controllers.FormaPagoController{}, "post:Create"),
 		beego.NSRouter("/forma_pago/:id", &controllers.FormaPagoController{}, "put:Update;delete:Delete"),

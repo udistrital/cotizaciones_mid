@@ -4,8 +4,8 @@ La verificación en vivo de cada grupo (tareas 2.7 y 3.5) se ejecuta al terminar
 
 ## 1. Apertura de la modificación: entrada y precondiciones
 
-- [ ] 1.1 Escribir pruebas con CRUD simulado de `POST /v1/solicitud/modificar/{idMst}`: `UsuarioCreacionId` ausente o no positivo responde `400`; `{idMst}` no positivo responde `400`; maestro inexistente o inactivo responde `404`; versión vigente en Borrador responde `409`; ya existe una versión activa con `RegistroActual=false` en Borrador responde `409`. Verificar que fallan antes de implementar.
-- [ ] 1.2 Implementar la ruta en el router, el controlador y el servicio de solicitud, con las validaciones de 1.1. Verificar que las pruebas de 1.1 pasan.
+- [x] 1.1 Escribir pruebas con CRUD simulado de `POST /v1/solicitud/modificar/{idMst}`: `UsuarioCreacionId` ausente o no positivo responde `400`; `{idMst}` no positivo responde `400`; maestro inexistente o inactivo responde `404`; versión vigente en Borrador responde `409`; ya existe una versión activa con `RegistroActual=false` en Borrador responde `409`. Verificar que fallan antes de implementar.
+- [x] 1.2 Implementar la ruta en el router, el controlador y el servicio de solicitud, con las validaciones de 1.1. Verificar que las pruebas de 1.1 pasan.
 
 ## 2. Creación de la versión de modificación
 

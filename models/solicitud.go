@@ -61,6 +61,12 @@ type SolicitudActualizacion struct {
 // SolicitudCancelacion es el cuerpo de POST /v1/solicitud/cancelar/{id}.
 // Cancela una versión en estado Borrador y registra la justificación en el
 // historial de estados.
+// SolicitudModificacion es el cuerpo de POST /v1/solicitud/modificar/{idMst}.
+// UsuarioCreacionId es el usuario que abre la modificación y es obligatorio.
+type SolicitudModificacion struct {
+	UsuarioCreacionId *int `json:"UsuarioCreacionId"`
+}
+
 type SolicitudCancelacion struct {
 	UsuarioModificacionId *int    `json:"UsuarioModificacionId"`
 	Justificacion         *string `json:"Justificacion"`

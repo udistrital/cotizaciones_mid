@@ -40,10 +40,12 @@ func main() {
 		parametros,
 	)
 	controllers.ConfigurarSolicitudService(solicitud)
-	controllers.ConfigurarDetalleSolicitudService(services.NewDetalleSolicitudService(
+	detalle := services.NewDetalleSolicitudService(
 		solicitud,
 		services.NewResolvedorClasificacion(parametros),
-	))
+	)
+	controllers.ConfigurarDetalleSolicitudService(detalle)
+	controllers.ConfigurarModificacionService(services.NewModificacionSolicitudService(solicitud, detalle))
 	controllers.ConfigurarDocumentoRequeridoService(services.NewDocumentoRequeridoService(
 		configuracionDocumentoRequerido(),
 		parametros,
