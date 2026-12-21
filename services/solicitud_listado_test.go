@@ -3,197 +3,341 @@ package services
 import (
 	"context"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync"
 	"testing"
 
 	beego "github.com/beego/beego/v2/server/web"
-
-	"github.com/udistrital/cotizaciones_mid/models"
 )
 
-// crudListadoFalso simula el GET de hist_mst_solicitud_cotizacion y guarda
-// la consulta recibida.
-type crudListadoFalso struct {
-	mu       sync.Mutex
-	status   int // 0 = 200
-	cuerpo   string
-	consulta url.Values
-	llamadas int
+type listadoCRUDFalso struct {
+	mu         sync.Mutex
+	status     int
+	body       string
+	llamadas   int
+	parametros url.Values
 }
 
-func (f *crudListadoFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (f *listadoCRUDFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	w.Header().Set("Content-Type", "application/json")
-	if r.Method != http.MethodGet || r.URL.Path != "/v1/hist_mst_solicitud_cotizacion" {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
 	f.llamadas++
-	f.consulta = r.URL.Query()
-	if f.status != 0 {
-		w.WriteHeader(f.status)
+	f.parametros = r.URL.Query()
+	w.Header().Set("Content-Type", "application/json")
+	status := f.status
+	if status == 0 {
+		status = http.StatusOK
 	}
-	_, _ = io.WriteString(w, f.cuerpo)
+	w.WriteHeader(status)
+	_, _ = w.Write([]byte(f.body))
 }
 
-func nuevoCRUDListadoFalso(t *testing.T, f *crudListadoFalso) {
+func nuevoListadoCRUDFalso(t *testing.T, f *listadoCRUDFalso) {
 	t.Helper()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	anterior, _ := beego.AppConfig.String(claveHostCotizaciones)
-	if err := beego.AppConfig.Set(claveHostCotizaciones, srv.URL+"/v1"); err != nil {
-		t.Fatalf("no se pudo configurar el host del CRUD: %v", err)
+	anterior, _ := beego.AppConfig.String("CotizacionesCrudHost")
+	if err := beego.AppConfig.Set("CotizacionesCrudHost", srv.URL+"/v1"); err != nil {
+		t.Fatalf("no se pudo configurar CotizacionesCrudHost: %v", err)
 	}
-	t.Cleanup(func() { _ = beego.AppConfig.Set(claveHostCotizaciones, anterior) })
+	t.Cleanup(func() { _ = beego.AppConfig.Set("CotizacionesCrudHost", anterior) })
 }
 
-// filaVersion arma una versión como la devuelve el CRUD.
-func filaVersion(versionID, mstID, estadoID int, vigente, activa, mstActiva bool) string {
-	return fmt.Sprintf(`{"Id":%d,"MstSolicitudCotizacionId":{"Id":%d,"Activo":%v},"NumeroSolicitud":"SOL-%d",`+
-		`"Vigencia":2026,"Titulo":"Compra %d","FechaApertura":"2026-12-01","FechaCierre":null,"EstadoId":%d,`+
-		`"UnidadEjecutoraId":null,"DependenciaSolicitanteId":7,"OrdenadorGastoId":null,`+
-		`"RegistroActual":%v,"Activo":%v,"FechaModificacion":"2026-12-13T10:00:00-05:00"}`,
-		versionID, mstID, mstActiva, mstID, mstID, estadoID, vigente, activa)
+type resolvedorListadoFalso struct {
+	mu               sync.Mutex
+	porCodigo        map[string]int
+	catalogos        map[string]map[int]string
+	errCodigo        error
+	errCatalogo      error
+	llamadasCodigo   int
+	llamadasCatalogo int
 }
 
-func nuevoListado() *SolicitudListadoService {
-	return NewSolicitudListadoService("EST_SOL_COT", parametrosEstadoFalso{})
+func (r *resolvedorListadoFalso) ResolverPorCodigo(_ context.Context, tipo, codigo string) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.llamadasCodigo++
+	if r.errCodigo != nil {
+		return 0, r.errCodigo
+	}
+	if id, ok := r.porCodigo[tipo+"|"+codigo]; ok {
+		return id, nil
+	}
+	return 0, errParametroNoEncontrado
 }
 
-func TestListarSolicitudesDevuelveVigentesConCodigo(t *testing.T) {
-	crud := &crudListadoFalso{cuerpo: fmt.Sprintf(`{"Success":true,"Data":[%s,%s,%s],"Total":12}`,
-		filaVersion(30, 3, idsEstadoPrueba[EstadoBorrador], true, true, true),
-		filaVersion(31, 4, 2, true, true, true),                               // estado desconocido
-		filaVersion(32, 5, idsEstadoPrueba[EstadoEnviada], false, true, true), // versión no vigente
-	)}
-	nuevoCRUDListadoFalso(t, crud)
-
-	listado, err := nuevoListado().Listar(context.Background(), models.FiltroSolicitudes{})
-	if err != nil {
-		t.Fatalf("error inesperado: %v", err)
+func (r *resolvedorListadoFalso) ResolverCatalogo(_ context.Context, tipo string) (map[int]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.llamadasCatalogo++
+	if r.errCatalogo != nil {
+		return nil, r.errCatalogo
 	}
-	if listado.Total != 12 || len(listado.Solicitudes) != 1 {
-		t.Fatalf("listado inesperado: total=%d filas=%d", listado.Total, len(listado.Solicitudes))
+	if valores, ok := r.catalogos[tipo]; ok {
+		return valores, nil
 	}
-	primera := listado.Solicitudes[0]
-	if primera.SolicitudId != 3 || primera.VersionId != 30 || primera.EstadoCodigo != EstadoBorrador ||
-		primera.EstadoId != idsEstadoPrueba[EstadoBorrador] || *primera.Titulo != "Compra 3" ||
-		*primera.FechaApertura != "2026-12-01" || primera.FechaCierre != nil || *primera.DependenciaSolicitanteId != 7 {
-		t.Fatalf("fila inesperada: %+v", primera)
-	}
-
-	q := crud.consulta
-	if q.Get("query") != consultaVersionesVigente+",EstadoId__in:101|102|103|104|105|106|107|108|109|110|111|112|113" || q.Get("limit") != "10" || q.Get("offset") != "0" ||
-		q.Get("sortby") != "FechaModificacion,Id" || q.Get("order") != "desc,desc" {
-		t.Fatalf("consulta inesperada al CRUD: %v", q)
-	}
+	return nil, errParametroNoEncontrado
 }
 
-func TestListarSolicitudesAplicaFiltros(t *testing.T) {
-	crud := &crudListadoFalso{cuerpo: `{"Success":true,"Data":[],"Total":0}`}
-	nuevoCRUDListadoFalso(t, crud)
+func (r *resolvedorListadoFalso) ResolverCatalogoHistorico(ctx context.Context, tipo string) (map[int]string, error) {
+	return r.ResolverCatalogo(ctx, tipo)
+}
 
-	listado, err := nuevoListado().Listar(context.Background(), models.FiltroSolicitudes{
-		Vigencia: 2026, Estado: " en_evaluacion_cot ", Busqueda: "  papel, tinta|toner ", Limit: 25, Offset: 50,
+func nuevoServicioListadoFalso(parametros ResolvedorCatalogo) *SolicitudListadoService {
+	return NewSolicitudListadoService(SolicitudListadoConfig{
+		TipoParametroEstadoSolicitud: "EST_SOL_COT",
+	}, parametros)
+}
+
+func entero(v int) *int { return &v }
+
+func TestListarSolicitanteConstruyeFiltrosYPaginacion(t *testing.T) {
+	crud := &listadoCRUDFalso{body: `{
+		"Success":true,"Status":"200","Total":42,"Data":[{
+			"Id":15,
+			"MstSolicitudCotizacionId":{"Id":10},
+			"NumeroSolicitud":null,
+			"Vigencia":2026,
+			"UnidadEjecutoraId":8454,
+			"Titulo":"Equipos de red",
+			"FechaApertura":"2026-03-02",
+			"FechaCierre":"2026-03-23",
+			"DependenciaSolicitanteId":10,
+			"TipoBienServicioId":8213,
+			"EstadoId":8194,
+			"FechaModificacion":"2026-02-18T11:40:00-05:00"
+		}]}`}
+	nuevoListadoCRUDFalso(t, crud)
+	resolvedor := &resolvedorListadoFalso{
+		porCodigo: map[string]int{"TIP_NEC_COT|BIEN": 8213},
+		catalogos: map[string]map[int]string{
+			"EST_SOL_COT": {8194: "BORRADOR_COT"},
+			"TIP_NEC_COT": {8213: "BIEN"},
+		},
+	}
+	servicio := nuevoServicioListadoFalso(resolvedor)
+
+	resultado, err := servicio.ListarSolicitante(context.Background(), 100, SolicitudListadoFiltros{
+		Vigencia:        entero(2026),
+		UnidadEjecutora: entero(8454),
+		Estado:          entero(8194),
+		Tipo:            " bien ",
+		Busqueda:        " equipos | red ",
+		Pagina:          2,
+		Tamanio:         25,
 	})
 	if err != nil {
-		t.Fatalf("error inesperado: %v", err)
+		t.Fatalf("ListarSolicitante devolvió error: %v", err)
 	}
-	if listado.Solicitudes == nil || len(listado.Solicitudes) != 0 {
-		t.Fatalf("se esperaba una lista vacía, no nil: %+v", listado)
+
+	query := crud.parametros.Get("query")
+	for _, esperado := range []string{
+		"UsuarioCreacionId:100",
+		"RegistroActual:true",
+		"Activo:true",
+		"MstSolicitudCotizacionId__Activo:true",
+		"Vigencia:2026",
+		"UnidadEjecutoraId:8454",
+		"EstadoId:8194",
+		"TipoBienServicioId:8213",
+		`Titulo__icontains:equipos \| red`,
+	} {
+		if !strings.Contains(query, esperado) {
+			t.Fatalf("query = %q, no contiene %q", query, esperado)
+		}
 	}
-	espera := fmt.Sprintf(`%s,Vigencia:2026,EstadoId:%d,Titulo__icontains:papel tinta\|toner`,
-		consultaVersionesVigente, idsEstadoPrueba[EstadoEnEvaluacion])
-	if got := crud.consulta.Get("query"); got != espera {
-		t.Fatalf("query=%q\nespera=%q", got, espera)
+	if strings.Contains(query, "OrdenadorGastoId") {
+		t.Fatalf("la consulta de solicitante no debe filtrar por OrdenadorGastoId: %q", query)
 	}
-	if crud.consulta.Get("limit") != "25" || crud.consulta.Get("offset") != "50" {
-		t.Fatalf("paginación inesperada: %v", crud.consulta)
+	if crud.parametros.Get("sortby") != "Id" || crud.parametros.Get("order") != "desc" {
+		t.Fatalf("orden = %q %q", crud.parametros.Get("sortby"), crud.parametros.Get("order"))
+	}
+	if crud.parametros.Get("limit") != "25" || crud.parametros.Get("offset") != "50" {
+		t.Fatalf("paginación = limit %q offset %q", crud.parametros.Get("limit"), crud.parametros.Get("offset"))
+	}
+	if resultado.Total != 42 || resultado.Pagina != 2 || resultado.TamanioPagina != 25 {
+		t.Fatalf("resultado = %+v", resultado)
+	}
+	if len(resultado.Data) != 1 {
+		t.Fatalf("filas = %d", len(resultado.Data))
+	}
+	fila := resultado.Data[0]
+	if fila.Id != 15 || fila.SolicitudId != 10 || fila.Tipo != "BIEN" || fila.Estado != "BORRADOR_COT" ||
+		fila.EstadoId != 8194 || fila.TipoBienServicioId == nil || *fila.TipoBienServicioId != 8213 ||
+		fila.Titulo == nil || *fila.Titulo != "Equipos de red" ||
+		fila.FechaApertura == nil || *fila.FechaApertura != "2026-03-02" ||
+		fila.NumeroSolicitud != nil {
+		t.Fatalf("fila = %+v", fila)
 	}
 }
 
-func TestListarSolicitudesFiltraPorSolicitudYNumero(t *testing.T) {
-	crud := &crudListadoFalso{cuerpo: fmt.Sprintf(`{"Success":true,"Data":[%s],"Total":1}`,
-		filaVersion(30, 3, idsEstadoPrueba[EstadoBorrador], true, true, true))}
-	nuevoCRUDListadoFalso(t, crud)
+func TestListarSolicitanteTraduceEstadoHistoricoInactivo(t *testing.T) {
+	crud := &listadoCRUDFalso{body: `{"Success":true,"Status":"200","Total":1,"Data":[{
+		"Id":16,
+		"MstSolicitudCotizacionId":{"Id":11},
+		"Vigencia":2026,
+		"UnidadEjecutoraId":8454,
+		"Titulo":"Registro histórico",
+		"TipoBienServicioId":8213,
+		"EstadoId":8196
+	}]}`}
+	nuevoListadoCRUDFalso(t, crud)
+	resolvedor := &resolvedorListadoFalso{
+		porCodigo: map[string]int{"TIP_NEC_COT|BIEN": 8213},
+		catalogos: map[string]map[int]string{
+			"EST_SOL_COT": {8196: "ABIERTA"},
+			"TIP_NEC_COT": {8213: "BIEN"},
+		},
+	}
+	servicio := nuevoServicioListadoFalso(resolvedor)
 
-	listado, err := nuevoListado().Listar(context.Background(), models.FiltroSolicitudes{
-		SolicitudId: 3, Numero: " SOL-3 ", Limit: 1,
+	resultado, err := servicio.ListarSolicitante(context.Background(), 100, SolicitudListadoFiltros{
+		Estado: entero(8196), Pagina: 0, Tamanio: 10,
 	})
 	if err != nil {
-		t.Fatalf("error inesperado: %v", err)
+		t.Fatalf("ListarSolicitante devolvió error: %v", err)
 	}
-	if len(listado.Solicitudes) != 1 || listado.Solicitudes[0].SolicitudId != 3 {
-		t.Fatalf("listado inesperado: %+v", listado)
+	if len(resultado.Data) != 1 || resultado.Data[0].EstadoId != 8196 ||
+		resultado.Data[0].Estado != "ABIERTA" {
+		t.Fatalf("resultado = %+v", resultado.Data)
 	}
-	espera := consultaVersionesVigente + ",EstadoId__in:101|102|103|104|105|106|107|108|109|110|111|112|113,MstSolicitudCotizacionId.Id:3,NumeroSolicitud:SOL-3"
-	if got := crud.consulta.Get("query"); got != espera {
-		t.Fatalf("query=%q\nespera=%q", got, espera)
+	if !strings.Contains(crud.parametros.Get("query"), "EstadoId:8196") {
+		t.Fatalf("query = %q", crud.parametros.Get("query"))
 	}
 }
 
-func TestListarSolicitudesFiltrosInvalidos(t *testing.T) {
-	casos := map[string]models.FiltroSolicitudes{
-		"limit negativo":        {Limit: -1},
-		"limit muy grande":      {Limit: 101},
-		"offset negativo":       {Offset: -5},
-		"vigencia inválida":     {Vigencia: 26},
-		"estado inexistente":    {Estado: "VALIDADA"},
-		"búsqueda muy larga":    {Busqueda: string(make([]rune, 101))},
-		"solicitudId negativo":  {SolicitudId: -3},
-		"número con coma":       {Numero: "SOL-1,Activo:false"},
-		"número con dos puntos": {Numero: "SOL:1"},
+func TestListarEncargadoFiltraPorOrdenadorGasto(t *testing.T) {
+	crud := &listadoCRUDFalso{body: `{"Success":true,"Status":"200","Total":0,"Data":[]}`}
+	nuevoListadoCRUDFalso(t, crud)
+	resolvedor := &resolvedorListadoFalso{}
+	servicio := nuevoServicioListadoFalso(resolvedor)
+
+	resultado, err := servicio.ListarEncargado(context.Background(), 292829, SolicitudListadoFiltros{
+		Pagina:  0,
+		Tamanio: 10,
+	})
+	if err != nil {
+		t.Fatalf("ListarEncargado devolvió error: %v", err)
 	}
-	for nombre, filtro := range casos {
-		t.Run(nombre, func(t *testing.T) {
-			crud := &crudListadoFalso{cuerpo: `{"Success":true,"Data":[],"Total":0}`}
-			nuevoCRUDListadoFalso(t, crud)
-			_, err := nuevoListado().Listar(context.Background(), filtro)
-			if got := statusDe(t, err); got != http.StatusBadRequest {
-				t.Fatalf("status=%d (%v)", got, err)
+	query := crud.parametros.Get("query")
+	if !strings.Contains(query, "OrdenadorGastoId:292829") {
+		t.Fatalf("query = %q", query)
+	}
+	if strings.Contains(query, "UsuarioCreacionId") {
+		t.Fatalf("la consulta de encargado no debe filtrar por UsuarioCreacionId: %q", query)
+	}
+	if resultado.Total != 0 || resultado.Data == nil || len(resultado.Data) != 0 {
+		t.Fatalf("resultado = %+v", resultado)
+	}
+	if resolvedor.llamadasCatalogo != 0 {
+		t.Fatalf("una lista vacía no debe consultar catálogos (llamadas=%d)", resolvedor.llamadasCatalogo)
+	}
+}
+
+func TestListarSolicitanteValidaParametros(t *testing.T) {
+	casos := []struct {
+		nombre  string
+		tercero int
+		filtros SolicitudListadoFiltros
+	}{
+		{"tercero inválido", 0, SolicitudListadoFiltros{Tamanio: 10}},
+		{"vigencia cero", 100, SolicitudListadoFiltros{Vigencia: entero(0), Tamanio: 10}},
+		{"unidad negativa", 100, SolicitudListadoFiltros{UnidadEjecutora: entero(-1), Tamanio: 10}},
+		{"estado cero", 100, SolicitudListadoFiltros{Estado: entero(0), Tamanio: 10}},
+		{"tipo inválido", 100, SolicitudListadoFiltros{Tipo: "OTRO", Tamanio: 10}},
+		{"página negativa", 100, SolicitudListadoFiltros{Pagina: -1, Tamanio: 10}},
+		{"tamaño excesivo", 100, SolicitudListadoFiltros{Tamanio: 101}},
+		{"búsqueda con coma", 100, SolicitudListadoFiltros{Busqueda: "equipos,red", Tamanio: 10}},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			crud := &listadoCRUDFalso{body: `{"Success":true,"Status":"200","Total":0,"Data":[]}`}
+			nuevoListadoCRUDFalso(t, crud)
+			servicio := nuevoServicioListadoFalso(&resolvedorListadoFalso{})
+			_, err := servicio.ListarSolicitante(context.Background(), c.tercero, c.filtros)
+			if err == nil {
+				t.Fatal("se esperaba error")
+			}
+			var solicitudErr *SolicitudError
+			if !errors.As(err, &solicitudErr) || solicitudErr.StatusCode != http.StatusBadRequest {
+				t.Fatalf("error = %#v, se esperaba 400", err)
 			}
 			if crud.llamadas != 0 {
-				t.Fatalf("no debía consultar el CRUD")
+				t.Fatalf("no se debía consultar el CRUD (llamadas=%d)", crud.llamadas)
 			}
 		})
 	}
 }
 
-func TestListarSolicitudesErrores(t *testing.T) {
-	t.Run("el CRUD falla", func(t *testing.T) {
-		nuevoCRUDListadoFalso(t, &crudListadoFalso{status: http.StatusInternalServerError, cuerpo: `{}`})
-		_, err := nuevoListado().Listar(context.Background(), models.FiltroSolicitudes{})
-		if got := statusDe(t, err); got != http.StatusBadGateway {
-			t.Fatalf("status=%d", got)
-		}
+func TestListarSolicitanteTraduceFalloDelCRUD(t *testing.T) {
+	crud := &listadoCRUDFalso{status: http.StatusInternalServerError, body: `{"Success":false,"Status":"500","Data":null}`}
+	nuevoListadoCRUDFalso(t, crud)
+	servicio := nuevoServicioListadoFalso(&resolvedorListadoFalso{})
+
+	_, err := servicio.ListarSolicitante(context.Background(), 100, SolicitudListadoFiltros{Tamanio: 10})
+	var solicitudErr *SolicitudError
+	if !errors.As(err, &solicitudErr) || solicitudErr.StatusCode != http.StatusBadGateway ||
+		solicitudErr.Message != msgListadoConsultar {
+		t.Fatalf("error = %#v", err)
+	}
+}
+
+func TestListarSolicitanteTraduceFalloDeCatalogo(t *testing.T) {
+	crud := &listadoCRUDFalso{body: `{"Success":true,"Status":"200","Total":1,"Data":[{
+		"Id":15,"MstSolicitudCotizacionId":{"Id":10},"EstadoId":8194
+	}]}`}
+	nuevoListadoCRUDFalso(t, crud)
+
+	casos := []struct {
+		nombre  string
+		err     error
+		status  int
+		mensaje string
+	}{
+		{"catálogo no encontrado", errParametroNoEncontrado, http.StatusInternalServerError, msgListadoCatalogoNoConfigurado},
+		{"parámetros caído", &errorConsultaParametro{status: http.StatusInternalServerError, causa: errors.New("boom")}, http.StatusBadGateway, msgListadoConsultarCatalogo},
+		{"parámetros 401", &errorConsultaParametro{status: http.StatusUnauthorized, causa: errors.New("auth")}, http.StatusUnauthorized, msgAutenticacionRequerida},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			servicio := nuevoServicioListadoFalso(&resolvedorListadoFalso{errCatalogo: c.err})
+			_, err := servicio.ListarSolicitante(context.Background(), 100, SolicitudListadoFiltros{Tamanio: 10})
+			var solicitudErr *SolicitudError
+			if !errors.As(err, &solicitudErr) || solicitudErr.StatusCode != c.status ||
+				solicitudErr.Message != c.mensaje {
+				t.Fatalf("error = %#v, se esperaba %d %q", err, c.status, c.mensaje)
+			}
+		})
+	}
+}
+
+func TestListarSolicitanteTipoSinConfigurar(t *testing.T) {
+	crud := &listadoCRUDFalso{body: `{"Success":true,"Status":"200","Total":0,"Data":[]}`}
+	nuevoListadoCRUDFalso(t, crud)
+	servicio := nuevoServicioListadoFalso(&resolvedorListadoFalso{})
+	_, err := servicio.ListarSolicitante(context.Background(), 100, SolicitudListadoFiltros{
+		Tipo: "BIEN", Tamanio: 10,
 	})
-	t.Run("el CRUD responde 404 sin registros", func(t *testing.T) {
-		nuevoCRUDListadoFalso(t, &crudListadoFalso{status: http.StatusNotFound, cuerpo: `{}`})
-		listado, err := nuevoListado().Listar(context.Background(), models.FiltroSolicitudes{})
-		if err != nil || len(listado.Solicitudes) != 0 || listado.Total != 0 {
-			t.Fatalf("se esperaba lista vacía: %+v %v", listado, err)
-		}
-	})
-	t.Run("Parámetros rechaza el token", func(t *testing.T) {
-		nuevoCRUDListadoFalso(t, &crudListadoFalso{cuerpo: `{"Data":[],"Total":0}`})
-		s := NewSolicitudListadoService("EST_SOL_COT",
-			parametrosEstadoFalso{err: &errorConsultaParametro{status: http.StatusUnauthorized}})
-		_, err := s.Listar(context.Background(), models.FiltroSolicitudes{})
-		if got := statusDe(t, err); got != http.StatusUnauthorized {
-			t.Fatalf("status=%d", got)
-		}
-	})
-	t.Run("sin configurar", func(t *testing.T) {
-		_, err := NewSolicitudListadoService("", nil).Listar(context.Background(), models.FiltroSolicitudes{})
-		var e *SolicitudError
-		if !errors.As(err, &e) || e.StatusCode != http.StatusInternalServerError {
-			t.Fatalf("error inesperado: %v", err)
-		}
-	})
+	var solicitudErr *SolicitudError
+	if !errors.As(err, &solicitudErr) || solicitudErr.StatusCode != http.StatusInternalServerError ||
+		solicitudErr.Message != msgListadoCatalogoNoConfigurado {
+		t.Fatalf("error = %#v", err)
+	}
+	if crud.llamadas != 0 {
+		t.Fatalf("no se debía consultar el CRUD (llamadas=%d)", crud.llamadas)
+	}
+}
+
+func TestListarSolicitanteRespuestaInvalida(t *testing.T) {
+	crud := &listadoCRUDFalso{body: `no es json`}
+	nuevoListadoCRUDFalso(t, crud)
+	servicio := nuevoServicioListadoFalso(&resolvedorListadoFalso{})
+	_, err := servicio.ListarSolicitante(context.Background(), 100, SolicitudListadoFiltros{Tamanio: 10})
+	var solicitudErr *SolicitudError
+	if !errors.As(err, &solicitudErr) || solicitudErr.StatusCode != http.StatusBadGateway {
+		t.Fatalf("error = %#v", err)
+	}
 }

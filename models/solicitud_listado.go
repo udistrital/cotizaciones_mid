@@ -1,58 +1,34 @@
 package models
 
-// FiltroSolicitudes son los filtros opcionales del listado de solicitudes.
-type FiltroSolicitudes struct {
-	// Vigencia filtra por año (0 = todas).
-	Vigencia int
-	// Estado filtra por código del estado en Parámetros, por ejemplo
-	// BORRADOR ("" = todos).
-	Estado string
-	// Busqueda filtra por texto contenido en el título ("" = sin filtro).
-	Busqueda string
-	// SolicitudId filtra por el Id de mst_solicitud_cotizacion (0 = todas).
-	// Lo usa el detalle del MF para cargar una sola solicitud.
-	SolicitudId int
-	// Numero filtra por el número exacto de la solicitud, por ejemplo
-	// SOL-2026-0042 ("" = sin filtro).
-	Numero string
-	// Limit es el tamaño de la página y Offset el número de registros que se
-	// saltan.
-	Limit  int
-	Offset int
+// SolicitudListadoItem es una fila del listado de solicitudes de cotización.
+// Id es el identificador de la versión (hist_mst_solicitud_cotizacion.id) y
+// SolicitudId el de la raíz (mst_solicitud_cotizacion.id). Tipo y Estado son
+// los códigos de los catálogos TIP_NEC_COT y EST_SOL_COT; se incluyen también
+// los Ids crudos para que el MF pueda resolver etiquetas con su copia del
+// catálogo.
+type SolicitudListadoItem struct {
+	Id                       int     `json:"Id"`
+	SolicitudId              int     `json:"SolicitudId"`
+	NumeroSolicitud          *string `json:"NumeroSolicitud"`
+	Vigencia                 *int16  `json:"Vigencia"`
+	UnidadEjecutoraId        *int    `json:"UnidadEjecutoraId"`
+	Titulo                   *string `json:"Titulo"`
+	FechaApertura            *string `json:"FechaApertura"`
+	FechaCierre              *string `json:"FechaCierre"`
+	DependenciaSolicitanteId *int    `json:"DependenciaSolicitanteId"`
+	TipoBienServicioId       *int    `json:"TipoBienServicioId"`
+	Tipo                     string  `json:"Tipo"`
+	EstadoId                 int     `json:"EstadoId"`
+	Estado                   string  `json:"Estado"`
+	FechaModificacion        *string `json:"FechaModificacion,omitempty"`
 }
 
-// SolicitudResumen es una fila del listado: la versión vigente de una
-// solicitud de cotización.
-type SolicitudResumen struct {
-	// SolicitudId es el Id de mst_solicitud_cotizacion: el que usa el cambio
-	// de estado y los documentos requeridos.
-	SolicitudId int `json:"SolicitudId"`
-	// VersionId es el Id de la versión vigente (hist_mst_solicitud_cotizacion):
-	// el que usan los endpoints de la solicitud y de sus ítems.
-	VersionId       int     `json:"VersionId"`
-	NumeroSolicitud *string `json:"NumeroSolicitud"`
-	Vigencia        *int    `json:"Vigencia"`
-	Titulo          *string `json:"Titulo"`
-	// FechaApertura y FechaCierre tienen el formato AAAA-MM-DD; null si aún
-	// no se definen.
-	FechaApertura *string `json:"FechaApertura"`
-	FechaCierre   *string `json:"FechaCierre"`
-	// EstadoId es el Id del estado en Parámetros y EstadoCodigo su código
-	// (BORRADOR_COT, ENVIADA_PROV_COT...). Solo se listan los estados de la
-	// máquina de estados.
-	EstadoId                 int    `json:"EstadoId"`
-	EstadoCodigo             string `json:"EstadoCodigo"`
-	UnidadEjecutoraId        *int   `json:"UnidadEjecutoraId"`
-	DependenciaSolicitanteId *int   `json:"DependenciaSolicitanteId"`
-	OrdenadorGastoId         *int   `json:"OrdenadorGastoId"`
-	// FechaModificacion es la última modificación de la versión, tal como la
-	// devuelve el CRUD.
-	FechaModificacion string `json:"FechaModificacion"`
-}
-
-// ListadoSolicitudes es una página del listado y el total de solicitudes que
-// cumplen los filtros (antes de paginar).
-type ListadoSolicitudes struct {
-	Solicitudes []SolicitudResumen `json:"Solicitudes"`
-	Total       int                `json:"Total"`
+// SolicitudListadoData es el contenido de Data en la respuesta del listado.
+// Data contiene solo la página solicitada; Total es el número de versiones que
+// cumplen la visibilidad y los filtros antes de paginar.
+type SolicitudListadoData struct {
+	Total         int64                  `json:"Total"`
+	Pagina        int                    `json:"Pagina"`
+	TamanioPagina int                    `json:"TamanioPagina"`
+	Data          []SolicitudListadoItem `json:"Data"`
 }

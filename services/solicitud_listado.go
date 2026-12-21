@@ -7,215 +7,279 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/udistrital/cotizaciones_mid/models"
 )
 
+// Campos de visibilidad del listado de solicitudes.
+const (
+	campoVisibilidadSolicitante = "UsuarioCreacionId"
+	campoVisibilidadEncargado   = "OrdenadorGastoId"
+)
+
 // Límites de la paginación del listado.
 const (
-	LimiteSolicitudesPorDefecto = 10
-	LimiteSolicitudesMaximo     = 100
-	largoMaximoBusqueda         = 100
+	tamanioListadoPorDefecto = 10
+	tamanioListadoMaximo     = 100
 )
 
-// patronNumeroSolicitud limita el filtro numero a caracteres que no alteran
-// la sintaxis de query del CRUD (la coma, los dos puntos y | sí la alteran).
-var patronNumeroSolicitud = regexp.MustCompile(`^[A-Za-z0-9_-]{1,50}$`)
-
-// Mensajes públicos del listado de solicitudes.
+// Mensajes públicos del listado de solicitudes. No revelan host, puerto ni URL.
 const (
-	msgListarSolicitudes       = "No fue posible consultar las solicitudes de cotización"
-	msgLimiteInvalido          = "limit debe ser un entero entre 1 y 100"
-	msgOffsetInvalido          = "offset debe ser un entero mayor o igual a 0"
-	msgVigenciaListadoInvalida = "vigencia debe ser un año válido"
-	msgEstadoFiltroInvalido    = "estado no es un código de estado válido"
-	msgBusquedaMuyLarga        = "busqueda no puede superar 100 caracteres"
-	msgSolicitudIDFiltro       = "solicitudId debe ser un entero positivo"
-	msgNumeroFiltroInvalido    = "numero solo admite letras, dígitos, guiones y guiones bajos (máximo 50)"
-	msgListadoSinParametros    = "faltan Parámetros o el tipo de parámetro del estado"
-	consultaVersionesVigente   = "RegistroActual:true,Activo:true,MstSolicitudCotizacionId.Activo:true"
+	msgListadoTerceroInvalido       = "El identificador del tercero debe ser un entero positivo"
+	msgListadoVigenciaInvalida      = "El parámetro vigencia debe ser un entero positivo"
+	msgListadoUnidadInvalida        = "El parámetro unidadEjecutora debe ser un entero positivo"
+	msgListadoEstadoInvalido        = "El parámetro estado debe ser un entero positivo"
+	msgListadoTipoInvalido          = "El parámetro tipo debe ser BIEN, SERVICIO o BIENES_SERVICIOS"
+	msgListadoPaginaInvalida        = "El parámetro pagina debe ser un entero no negativo"
+	msgListadoTamanioInvalido       = "El parámetro tamanio debe ser un entero entre 1 y 100"
+	msgListadoBusquedaInvalida      = "La búsqueda no puede contener comas"
+	msgListadoConsultar             = "No fue posible consultar las solicitudes de cotización"
+	msgListadoConsultarCatalogo     = "No fue posible consultar los catálogos de la solicitud"
+	msgListadoCatalogoNoConfigurado = "Los catálogos de la solicitud no están configurados correctamente"
 )
 
-// SolicitudListadoService lista las solicitudes de cotización (su versión
-// vigente) con el código de su estado.
+// ResolvedorCatalogo resuelve parámetros por código y el catálogo completo de
+// un tipo. Lo implementa ParametroResolver.
+type ResolvedorCatalogo interface {
+	ResolverPorCodigo(ctx context.Context, tipo, codigo string) (int, error)
+	ResolverCatalogo(ctx context.Context, tipo string) (map[int]string, error)
+}
+
+// SolicitudListadoConfig reúne el tipo de Parámetros del estado de solicitud.
+type SolicitudListadoConfig struct {
+	TipoParametroEstadoSolicitud string
+}
+
+// SolicitudListadoFiltros contiene los filtros y la paginación ya normalizados
+// que el controller recibe de la consulta HTTP.
+type SolicitudListadoFiltros struct {
+	Vigencia        *int
+	UnidadEjecutora *int
+	Estado          *int
+	Tipo            string
+	Busqueda        string
+	Pagina          int
+	Tamanio         int
+}
+
+// SolicitudListadoService consulta el listado de solicitudes de cotización
+// sobre el CRUD y resuelve los códigos de los catálogos en Parámetros.
 type SolicitudListadoService struct {
-	tipoParametroEstado string
-	parametros          ResolvedorParametros
+	config     SolicitudListadoConfig
+	parametros ResolvedorCatalogo
 }
 
-// NewSolicitudListadoService crea el service del listado. tipoParametroEstado
-// es el código del tipo de parámetro de los estados (EST_SOL_COT).
-func NewSolicitudListadoService(tipoParametroEstado string, parametros ResolvedorParametros) *SolicitudListadoService {
-	return &SolicitudListadoService{tipoParametroEstado: tipoParametroEstado, parametros: parametros}
+// NewSolicitudListadoService crea el service del listado.
+func NewSolicitudListadoService(config SolicitudListadoConfig, parametros ResolvedorCatalogo) *SolicitudListadoService {
+	return &SolicitudListadoService{config: config, parametros: parametros}
 }
 
-// versionListadoCRUD es la porción de hist_mst_solicitud_cotizacion que usa
-// el listado.
-type versionListadoCRUD struct {
-	Id                       int `json:"Id"`
-	MstSolicitudCotizacionId *struct {
-		Id     int  `json:"Id"`
-		Activo bool `json:"Activo"`
-	} `json:"MstSolicitudCotizacionId"`
-	NumeroSolicitud          *string `json:"NumeroSolicitud"`
-	Vigencia                 *int    `json:"Vigencia"`
-	Titulo                   *string `json:"Titulo"`
-	FechaApertura            *string `json:"FechaApertura"`
-	FechaCierre              *string `json:"FechaCierre"`
-	EstadoId                 int     `json:"EstadoId"`
-	UnidadEjecutoraId        *int    `json:"UnidadEjecutoraId"`
-	DependenciaSolicitanteId *int    `json:"DependenciaSolicitanteId"`
-	OrdenadorGastoId         *int    `json:"OrdenadorGastoId"`
-	RegistroActual           bool    `json:"RegistroActual"`
-	Activo                   bool    `json:"Activo"`
-	FechaModificacion        string  `json:"FechaModificacion"`
+// ListarSolicitante lista las versiones vigentes creadas por el tercero.
+func (s *SolicitudListadoService) ListarSolicitante(ctx context.Context, terceroID int, filtros SolicitudListadoFiltros) (models.SolicitudListadoData, error) {
+	return s.listar(ctx, campoVisibilidadSolicitante, terceroID, filtros)
 }
 
-// Listar devuelve una página de solicitudes activas (su versión vigente),
-// de la más reciente a la más antigua, con el código de su estado.
-func (s *SolicitudListadoService) Listar(ctx context.Context, filtro models.FiltroSolicitudes) (models.ListadoSolicitudes, error) {
-	filtro.Estado = strings.ToUpper(strings.TrimSpace(filtro.Estado))
-	filtro.Busqueda = strings.TrimSpace(filtro.Busqueda)
-	filtro.Numero = strings.TrimSpace(filtro.Numero)
-	if err := validarFiltroSolicitudes(&filtro); err != nil {
-		return models.ListadoSolicitudes{}, err
+// ListarEncargado lista las versiones vigentes asignadas al tercero como
+// ordenador del gasto encargado.
+func (s *SolicitudListadoService) ListarEncargado(ctx context.Context, terceroID int, filtros SolicitudListadoFiltros) (models.SolicitudListadoData, error) {
+	return s.listar(ctx, campoVisibilidadEncargado, terceroID, filtros)
+}
+
+func (s *SolicitudListadoService) listar(ctx context.Context, campoVisibilidad string, terceroID int, filtros SolicitudListadoFiltros) (models.SolicitudListadoData, error) {
+	if terceroID <= 0 {
+		return models.SolicitudListadoData{}, errorSolicitud(http.StatusBadRequest, msgListadoTerceroInvalido, nil)
 	}
-	if s.parametros == nil || s.tipoParametroEstado == "" {
-		return models.ListadoSolicitudes{}, errorSolicitud(http.StatusInternalServerError, msgSolicitudNoConfigurada,
-			errors.New(msgListadoSinParametros))
+	filtros.Tipo = strings.TrimSpace(strings.ToUpper(filtros.Tipo))
+	filtros.Busqueda = strings.TrimSpace(filtros.Busqueda)
+	if err := s.validarFiltros(filtros); err != nil {
+		return models.SolicitudListadoData{}, err
+	}
+	if filtros.Tamanio == 0 {
+		filtros.Tamanio = tamanioListadoPorDefecto
 	}
 
-	estados, err := resolverEstadosSolicitud(ctx, s.parametros, s.tipoParametroEstado)
+	tipoID, err := s.resolverTipoFiltro(ctx, filtros.Tipo)
 	if err != nil {
-		return models.ListadoSolicitudes{}, err
+		return models.SolicitudListadoData{}, err
 	}
 
-	condiciones := []string{consultaVersionesVigente}
-	if filtro.Vigencia > 0 {
-		condiciones = append(condiciones, fmt.Sprintf("Vigencia:%d", filtro.Vigencia))
+	query := []string{
+		fmt.Sprintf("%s:%d", campoVisibilidad, terceroID),
+		"RegistroActual:true",
+		"Activo:true",
+		"MstSolicitudCotizacionId__Activo:true",
 	}
-	if filtro.Estado != "" {
-		estadoID, ok := estados[filtro.Estado]
-		if !ok {
-			return models.ListadoSolicitudes{}, errorSolicitud(http.StatusBadRequest, msgEstadoFiltroInvalido, nil)
+	if filtros.Vigencia != nil {
+		query = append(query, fmt.Sprintf("Vigencia:%d", *filtros.Vigencia))
+	}
+	if filtros.UnidadEjecutora != nil {
+		query = append(query, fmt.Sprintf("UnidadEjecutoraId:%d", *filtros.UnidadEjecutora))
+	}
+	if filtros.Estado != nil {
+		query = append(query, fmt.Sprintf("EstadoId:%d", *filtros.Estado))
+	}
+	if tipoID > 0 {
+		query = append(query, fmt.Sprintf("TipoBienServicioId:%d", tipoID))
+	}
+	if filtros.Busqueda != "" {
+		// El parser de query del CRUD separa condiciones por comas y usa | como
+		// alternativa dentro de __icontains. Se rechaza la coma y se escapa el |
+		// para buscar el texto de forma literal.
+		if strings.Contains(filtros.Busqueda, ",") {
+			return models.SolicitudListadoData{}, errorSolicitud(http.StatusBadRequest, msgListadoBusquedaInvalida, nil)
 		}
-		condiciones = append(condiciones, fmt.Sprintf("EstadoId:%d", estadoID))
-	} else {
-		// Solo estados de la documentación (#34) que existen en Parámetros: las
-		// solicitudes en otros estados (ABIERTA, CERRADA...) no se listan.
-		condiciones = append(condiciones, "EstadoId__in:"+idsEstadosOrdenados(estados))
-	}
-	if texto := textoBusquedaCRUD(filtro.Busqueda); texto != "" {
-		condiciones = append(condiciones, "Titulo__icontains:"+texto)
-	}
-	if filtro.SolicitudId > 0 {
-		condiciones = append(condiciones, fmt.Sprintf("MstSolicitudCotizacionId.Id:%d", filtro.SolicitudId))
-	}
-	if filtro.Numero != "" {
-		condiciones = append(condiciones, "NumeroSolicitud:"+filtro.Numero)
+		texto := strings.ReplaceAll(filtros.Busqueda, "|", `\|`)
+		query = append(query, fmt.Sprintf("Titulo__icontains:%s", texto))
 	}
 
-	consulta := url.Values{
-		"query":  {strings.Join(condiciones, ",")},
-		"sortby": {"FechaModificacion,Id"},
-		"order":  {"desc,desc"},
-		"limit":  {strconv.Itoa(filtro.Limit)},
-		"offset": {strconv.Itoa(filtro.Offset)},
+	parametrosCRUD := url.Values{
+		"query":  {strings.Join(query, ",")},
+		"sortby": {"Id"},
+		"order":  {"desc"},
+		"limit":  {strconv.Itoa(filtros.Tamanio)},
+		"offset": {strconv.Itoa(filtros.Pagina * filtros.Tamanio)},
 	}
 	var raw json.RawMessage
-	ok, status, err := GetAllCotizaciones(ctx, endpointCabeceraSolicitud, consulta, &raw)
+	ok, _, err := GetAllCotizaciones(ctx, endpointHistSolicitud, parametrosCRUD, &raw)
 	if !ok {
-		// Versiones anteriores del CRUD responden 404 cuando no hay registros.
-		if status == http.StatusNotFound {
-			return models.ListadoSolicitudes{Solicitudes: []models.SolicitudResumen{}}, nil
-		}
-		return models.ListadoSolicitudes{}, errorSolicitud(http.StatusBadGateway, msgListarSolicitudes, err)
+		return models.SolicitudListadoData{}, errorSolicitud(http.StatusBadGateway, msgListadoConsultar, err)
 	}
-	lista, err := decodeAPIListWithTotal[versionListadoCRUD](raw)
+	lista, err := decodeAPIListWithTotal[histSolicitud](raw)
 	if err != nil {
-		return models.ListadoSolicitudes{}, errorSolicitud(http.StatusBadGateway, msgListarSolicitudes, err)
+		return models.SolicitudListadoData{}, errorSolicitud(http.StatusBadGateway, msgListadoConsultar, err)
 	}
 
-	solicitudes := make([]models.SolicitudResumen, 0, len(lista.Data))
-	for _, v := range lista.Data {
-		// Defensa ante un filtro no aplicado por el CRUD: solo versiones
-		// vigentes de solicitudes activas.
-		if !v.RegistroActual || !v.Activo || v.MstSolicitudCotizacionId == nil ||
-			v.MstSolicitudCotizacionId.Id <= 0 || !v.MstSolicitudCotizacionId.Activo {
-			continue
-		}
-		codigo, conocido := codigoDeEstado(estados, v.EstadoId)
-		if !conocido {
-			continue
-		}
-		solicitudes = append(solicitudes, models.SolicitudResumen{
-			SolicitudId:              v.MstSolicitudCotizacionId.Id,
-			VersionId:                v.Id,
-			NumeroSolicitud:          v.NumeroSolicitud,
-			Vigencia:                 v.Vigencia,
-			Titulo:                   v.Titulo,
-			FechaApertura:            v.FechaApertura,
-			FechaCierre:              v.FechaCierre,
-			EstadoId:                 v.EstadoId,
-			EstadoCodigo:             codigo,
-			UnidadEjecutoraId:        v.UnidadEjecutoraId,
-			DependenciaSolicitanteId: v.DependenciaSolicitanteId,
-			OrdenadorGastoId:         v.OrdenadorGastoId,
-			FechaModificacion:        v.FechaModificacion,
-		})
+	resultado := models.SolicitudListadoData{
+		Total:         int64(lista.Total),
+		Pagina:        filtros.Pagina,
+		TamanioPagina: filtros.Tamanio,
+		Data:          make([]models.SolicitudListadoItem, 0, len(lista.Data)),
 	}
-	return models.ListadoSolicitudes{Solicitudes: solicitudes, Total: lista.Total}, nil
+	if len(lista.Data) == 0 {
+		return resultado, nil
+	}
+
+	estados, err := s.resolverCatalogo(ctx, strings.TrimSpace(s.config.TipoParametroEstadoSolicitud))
+	if err != nil {
+		return models.SolicitudListadoData{}, err
+	}
+	tipos, err := s.resolverCatalogo(ctx, tipoCatalogoClasificacion)
+	if err != nil {
+		return models.SolicitudListadoData{}, err
+	}
+
+	for _, hist := range lista.Data {
+		solicitudID := 0
+		if hist.MstSolicitudCotizacionId != nil {
+			solicitudID = hist.MstSolicitudCotizacionId.Id
+		}
+		item := models.SolicitudListadoItem{
+			Id:                       hist.Id,
+			SolicitudId:              solicitudID,
+			NumeroSolicitud:          hist.NumeroSolicitud,
+			Vigencia:                 hist.Vigencia,
+			UnidadEjecutoraId:        hist.UnidadEjecutoraId,
+			Titulo:                   hist.Titulo,
+			FechaApertura:            hist.FechaApertura,
+			FechaCierre:              hist.FechaCierre,
+			DependenciaSolicitanteId: hist.DependenciaSolicitanteId,
+			TipoBienServicioId:       hist.TipoBienServicioId,
+			Tipo:                     tipoDeCatalogo(tipos, hist.TipoBienServicioId),
+			EstadoId:                 hist.EstadoId,
+			Estado:                   estados[hist.EstadoId],
+			FechaModificacion:        hist.FechaModificacion,
+		}
+		resultado.Data = append(resultado.Data, item)
+	}
+	return resultado, nil
 }
 
-// validarFiltroSolicitudes aplica los valores por defecto y los límites.
-func validarFiltroSolicitudes(filtro *models.FiltroSolicitudes) error {
-	if filtro.Limit == 0 {
-		filtro.Limit = LimiteSolicitudesPorDefecto
+func (s *SolicitudListadoService) validarFiltros(filtros SolicitudListadoFiltros) error {
+	if filtros.Vigencia != nil && *filtros.Vigencia <= 0 {
+		return errorSolicitud(http.StatusBadRequest, msgListadoVigenciaInvalida, nil)
 	}
-	if filtro.Limit < 1 || filtro.Limit > LimiteSolicitudesMaximo {
-		return errorSolicitud(http.StatusBadRequest, msgLimiteInvalido, nil)
+	if filtros.UnidadEjecutora != nil && *filtros.UnidadEjecutora <= 0 {
+		return errorSolicitud(http.StatusBadRequest, msgListadoUnidadInvalida, nil)
 	}
-	if filtro.Offset < 0 {
-		return errorSolicitud(http.StatusBadRequest, msgOffsetInvalido, nil)
+	if filtros.Estado != nil && *filtros.Estado <= 0 {
+		return errorSolicitud(http.StatusBadRequest, msgListadoEstadoInvalido, nil)
 	}
-	if filtro.Vigencia < 0 || (filtro.Vigencia > 0 && (filtro.Vigencia < 1900 || filtro.Vigencia > 9999)) {
-		return errorSolicitud(http.StatusBadRequest, msgVigenciaListadoInvalida, nil)
+	if filtros.Tipo != "" && filtros.Tipo != codigoClasificacionBien &&
+		filtros.Tipo != codigoClasificacionServicio && filtros.Tipo != codigoClasificacionMixta {
+		return errorSolicitud(http.StatusBadRequest, msgListadoTipoInvalido, nil)
 	}
-	if len([]rune(filtro.Busqueda)) > largoMaximoBusqueda {
-		return errorSolicitud(http.StatusBadRequest, msgBusquedaMuyLarga, nil)
+	if filtros.Pagina < 0 {
+		return errorSolicitud(http.StatusBadRequest, msgListadoPaginaInvalida, nil)
 	}
-	if filtro.SolicitudId < 0 {
-		return errorSolicitud(http.StatusBadRequest, msgSolicitudIDFiltro, nil)
+	if filtros.Tamanio < 0 || filtros.Tamanio > tamanioListadoMaximo {
+		return errorSolicitud(http.StatusBadRequest, msgListadoTamanioInvalido, nil)
 	}
-	if filtro.Numero != "" && !patronNumeroSolicitud.MatchString(filtro.Numero) {
-		return errorSolicitud(http.StatusBadRequest, msgNumeroFiltroInvalido, nil)
+	if strings.Contains(filtros.Busqueda, ",") {
+		return errorSolicitud(http.StatusBadRequest, msgListadoBusquedaInvalida, nil)
 	}
 	return nil
 }
 
-// textoBusquedaCRUD adapta el texto a la sintaxis de query del CRUD: la coma
-// separa condiciones (se cambia por espacio) y | separa valores (se escapa).
-func textoBusquedaCRUD(texto string) string {
-	texto = strings.ReplaceAll(texto, ",", " ")
-	texto = strings.ReplaceAll(texto, "|", `\|`)
-	return strings.Join(strings.Fields(texto), " ")
+func (s *SolicitudListadoService) resolverTipoFiltro(ctx context.Context, tipo string) (int, error) {
+	if tipo == "" {
+		return 0, nil
+	}
+	if s.parametros == nil {
+		return 0, errorSolicitud(http.StatusInternalServerError, msgListadoCatalogoNoConfigurado,
+			errors.New("resolvedor de Parámetros no configurado"))
+	}
+	id, err := s.parametros.ResolverPorCodigo(ctx, tipoCatalogoClasificacion, tipo)
+	if err == nil {
+		return id, nil
+	}
+	if errors.Is(err, errParametroNoEncontrado) {
+		return 0, errorSolicitud(http.StatusInternalServerError, msgListadoCatalogoNoConfigurado, err)
+	}
+	return 0, traducirErrorParametro(err, msgListadoConsultarCatalogo, msgListadoCatalogoNoConfigurado)
 }
 
-// idsEstadosOrdenados arma la lista de Ids para el filtro EstadoId__in del
-// CRUD (separados por |), en orden para que la consulta sea estable.
-func idsEstadosOrdenados(estados map[string]int) string {
-	ids := make([]int, 0, len(estados))
-	for _, id := range estados {
-		ids = append(ids, id)
+func (s *SolicitudListadoService) resolverCatalogo(ctx context.Context, tipo string) (map[int]string, error) {
+	if s.parametros == nil || tipo == "" {
+		return nil, errorSolicitud(http.StatusInternalServerError, msgListadoCatalogoNoConfigurado,
+			errors.New("resolvedor de Parámetros no configurado"))
 	}
-	sort.Ints(ids)
-	partes := make([]string, len(ids))
-	for i, id := range ids {
-		partes[i] = strconv.Itoa(id)
+	var valores map[int]string
+	var err error
+	if historico, ok := s.parametros.(interface {
+		ResolverCatalogoHistorico(context.Context, string) (map[int]string, error)
+	}); ok {
+		valores, err = historico.ResolverCatalogoHistorico(ctx, tipo)
+	} else {
+		valores, err = s.parametros.ResolverCatalogo(ctx, tipo)
 	}
-	return strings.Join(partes, "|")
+	if err == nil {
+		return valores, nil
+	}
+	if errors.Is(err, errParametroNoEncontrado) {
+		return nil, errorSolicitud(http.StatusInternalServerError, msgListadoCatalogoNoConfigurado, err)
+	}
+	return nil, traducirErrorParametro(err, msgListadoConsultarCatalogo, msgListadoCatalogoNoConfigurado)
+}
+
+func traducirErrorParametro(err error, msgConsulta, msgConfiguracion string) error {
+	var consulta *errorConsultaParametro
+	if errors.As(err, &consulta) {
+		switch consulta.status {
+		case http.StatusUnauthorized:
+			return errorSolicitud(http.StatusUnauthorized, msgAutenticacionRequerida, err)
+		case http.StatusForbidden:
+			return errorSolicitud(http.StatusForbidden, msgSinPermisoParametros, err)
+		}
+		return errorSolicitud(http.StatusBadGateway, msgConsulta, err)
+	}
+	return errorSolicitud(http.StatusInternalServerError, msgConfiguracion, err)
+}
+
+func tipoDeCatalogo(tipos map[int]string, tipoID *int) string {
+	if tipoID == nil {
+		return ""
+	}
+	return tipos[*tipoID]
 }
