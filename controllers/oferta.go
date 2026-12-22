@@ -15,6 +15,7 @@ import (
 type OfertaServicio interface {
 	Listar(ctx context.Context, solicitudID int) (models.ListadoOfertas, error)
 	Obtener(ctx context.Context, solicitudID, proveedorID, versionID int) (models.OfertaDetalle, error)
+	Registrar(ctx context.Context, solicitudID int, entrada models.OfertaRegistro) (models.OfertaDetalle, error)
 }
 
 var ofertaServicio OfertaServicio
@@ -24,8 +25,8 @@ func ConfigurarOfertaService(servicio OfertaServicio) {
 	ofertaServicio = servicio
 }
 
-// OfertaController consulta, sin escribir, las ofertas que los proveedores
-// enviaron a una solicitud de cotización.
+// OfertaController consulta las ofertas que los proveedores enviaron a una
+// solicitud de cotización y registra la oferta del proveedor de la sesión.
 type OfertaController struct {
 	beego.Controller
 }
@@ -101,4 +102,41 @@ func (c *OfertaController) GetOne() {
 		return
 	}
 	utils.WriteSuccess(&c.Controller, http.StatusOK, "Oferta consultada", oferta)
+}
+
+// Post registra la oferta del proveedor de la sesión en la solicitud. El
+// proveedor no viaja en la ruta ni en el cuerpo: se toma del token.
+// @Title Post
+// @Description Registra la oferta del proveedor invitado: primera versión, ítems cotizados (puede ser parcial) y referencias a los documentos requeridos. Solo mientras la solicitud está Enviada a proveedores y antes de la fecha de cierre.
+// @Param	idSolicitud	path	int						true	"Id de la solicitud (mst_solicitud_cotizacion.id)"
+// @Param	body		body	models.OfertaRegistro	true	"Datos de la oferta, ítems cotizados y documentos"
+// @Success 201 {object} models.OfertaDetalle
+// @Failure 400 identificador o cuerpo inválido, ítem o documento que no es de la solicitud, o falta un documento obligatorio
+// @Failure 401 sin sesión o token rechazado
+// @Failure 403 rol no autorizado, el usuario no es proveedor o no está invitado a la solicitud
+// @Failure 404 la solicitud no existe
+// @Failure 409 la solicitud no recibe ofertas en su estado, la fecha de cierre pasó o el proveedor ya registró su oferta
+// @Failure 502 el CRUD de cotizaciones, Gestión de Proveedores, Parámetros o el autenticador no respondieron correctamente; no queda nada registrado
+// @router /solicitud/oferta/:idSolicitud [post]
+func (c *OfertaController) Post() {
+	solicitudID, ok := leerIDRuta(&c.Controller, ":idSolicitud",
+		"El identificador de la solicitud debe ser un entero positivo")
+	if !ok {
+		return
+	}
+	var entrada models.OfertaRegistro
+	if !decodificarCuerpo(&c.Controller, &entrada) {
+		return
+	}
+	if ofertaServicio == nil {
+		utils.WriteError(&c.Controller, http.StatusInternalServerError,
+			"El servicio de ofertas no está configurado", nil)
+		return
+	}
+	oferta, err := ofertaServicio.Registrar(c.Ctx.Request.Context(), solicitudID, entrada)
+	if err != nil {
+		responderErrorSolicitud(&c.Controller, err)
+		return
+	}
+	utils.WriteSuccess(&c.Controller, http.StatusCreated, "Oferta registrada", oferta)
 }

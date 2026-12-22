@@ -126,3 +126,42 @@ type OfertaDetalle struct {
 	Totales      TotalesOferta     `json:"Totales"`
 	Documentos   []DocumentoOferta `json:"Documentos"`
 }
+
+// OfertaRegistro es el cuerpo de POST /v1/solicitud/oferta/:idSolicitud. El
+// proveedor no viaja en el cuerpo: se toma de la sesión. Los campos son
+// punteros para distinguir "no enviado" de un valor vacío.
+type OfertaRegistro struct {
+	// FechaVencimiento es el último día de validez de la oferta (AAAA-MM-DD).
+	FechaVencimiento   *string `json:"FechaVencimiento"`
+	Descripcion        *string `json:"Descripcion"`
+	InformacionEntrega *string `json:"InformacionEntrega"`
+	Descuentos         *string `json:"Descuentos"`
+	Observaciones      *string `json:"Observaciones"`
+	// SoporteCotizacion es el uuid del documento de soporte, ya cargado en el
+	// gestor documental.
+	SoporteCotizacion *string `json:"SoporteCotizacion"`
+	// Items son los ítems cotizados. Los ítems de la solicitud que no vienen
+	// quedan sin cotizar (oferta parcial).
+	Items []ItemOfertaRegistro `json:"Items"`
+	// Documentos son las referencias a los documentos requeridos, ya cargados
+	// en el gestor documental.
+	Documentos []DocumentoOfertaRegistro `json:"Documentos"`
+}
+
+// ItemOfertaRegistro es un ítem cotizado de la oferta.
+type ItemOfertaRegistro struct {
+	// DetSolicitudCotizacionId es el ítem de la solicitud que se cotiza.
+	DetSolicitudCotizacionId *int     `json:"DetSolicitudCotizacionId"`
+	ValorUnitario            *float64 `json:"ValorUnitario"`
+	// Iva es la tasa entre 0 y 1 (0.19 = 19 %).
+	Iva          *float64 `json:"Iva"`
+	FichaTecnica *string  `json:"FichaTecnica"`
+}
+
+// DocumentoOfertaRegistro es la referencia a un documento que responde a un
+// documento requerido de la solicitud. El archivo se carga aparte; aquí solo
+// se guarda su enlace.
+type DocumentoOfertaRegistro struct {
+	DocumentoRequeridoId *int    `json:"DocumentoRequeridoId"`
+	Enlace               *string `json:"Enlace"`
+}
