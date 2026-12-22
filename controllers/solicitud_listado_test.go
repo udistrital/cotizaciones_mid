@@ -231,10 +231,10 @@ func TestGetAllListadoSinServicioConfigurado(t *testing.T) {
 func TestGetAllProveedorExitosoYFiltros(t *testing.T) {
 	servicio := &servicioListadoFalso{resultadoProveedor: models.SolicitudListadoProveedorData{
 		Total: 1, Pagina: 1, TamanioPagina: 20,
-		Data: []models.SolicitudListadoProveedorItem{{Id: 15, EstadoPostulacion: "ADJUDICADA"}},
+		Data: []models.SolicitudListadoProveedorItem{{Id: 15, EstadoPostulacion: "ADJUDICADA_POST"}},
 	}}
 	rec := ejecutarListado(t, servicio, "GetAllProveedor", "100",
-		"vigencia=2026&unidadEjecutora=8454&dependencia=77&estado=ADJUDICADA&tipo=BIEN&busqueda=equipos&grupo=cerradas&orden=asc&pagina=1&tamanio=20")
+		"vigencia=2026&unidadEjecutora=8454&dependencia=77&estado=ADJUDICADA_POST&tipo=BIEN&busqueda=equipos&grupo=cerradas&orden=asc&pagina=1&tamanio=20")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("código = %d, se esperaba 200\n%s", rec.Code, rec.Body.String())
 	}
@@ -245,7 +245,7 @@ func TestGetAllProveedorExitosoYFiltros(t *testing.T) {
 	if filtros.Vigencia == nil || *filtros.Vigencia != 2026 ||
 		filtros.UnidadEjecutora == nil || *filtros.UnidadEjecutora != 8454 ||
 		filtros.Dependencia == nil || *filtros.Dependencia != 77 ||
-		filtros.Estado != "ADJUDICADA" || filtros.Tipo != "BIEN" ||
+		filtros.Estado != "ADJUDICADA_POST" || filtros.Tipo != "BIEN" ||
 		filtros.Busqueda != "equipos" || filtros.Grupo != "cerradas" ||
 		filtros.Orden != "asc" || filtros.Pagina != 1 || filtros.Tamanio != 20 {
 		t.Fatalf("filtros = %+v", filtros)

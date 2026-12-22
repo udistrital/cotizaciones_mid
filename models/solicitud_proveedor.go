@@ -3,9 +3,8 @@ package models
 // SolicitudListadoProveedorItem es una fila de la bandeja del proveedor.
 // Id es el de la versión vigente de la solicitud y SolicitudId el de la raíz.
 // EstadoId/Estado corresponden a la solicitud (EST_SOL_COT); EstadoPostulacionId
-// y EstadoPostulacion corresponden al estado de participación del proveedor,
-// con el catálogo EST_POST_COT cuando esté disponible o con el código
-// provisional de la máquina de estados.
+// y EstadoPostulacion corresponden al estado de participación del proveedor
+// en el catálogo EST_POST_COT.
 type SolicitudListadoProveedorItem struct {
 	Id                       int     `json:"Id"`
 	SolicitudId              int     `json:"SolicitudId"`
