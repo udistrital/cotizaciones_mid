@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	endpointFormaPago          = "forma_pago"
+	endpointFormaPagoDetalle   = "forma_pago"
 	endpointActividadEconomica = "solicitud_cotizacion_actividad_economica"
 	endpointNucleoBasico       = "solicitud_cotizacion_nucleo_basico"
 	endpointRelacionDocumento  = "rel_mst_solicitud_cotizacion_documento"
@@ -344,7 +344,7 @@ func (s *SolicitudService) completarDetalleRelaciones(
 		PorcentajePago  float64 `json:"PorcentajePago"`
 		Activo          bool    `json:"Activo"`
 	}
-	formas, err := listarRelacionDetalle[formaPagoCRUD](ctx, endpointFormaPago, url.Values{
+	formas, err := listarRelacionDetalle[formaPagoCRUD](ctx, endpointFormaPagoDetalle, url.Values{
 		"query":  {fmt.Sprintf("MstSolicitudCotizacionId.Id:%d,Activo:true", mstID)},
 		"sortby": {"Id"},
 		"order":  {"asc"},

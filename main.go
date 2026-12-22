@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,10 +50,7 @@ func main() {
 		parametros,
 	))
 	controllers.ConfigurarSolicitudListadoService(services.NewSolicitudListadoService(
-		services.SolicitudListadoConfig{
-			TipoParametroEstadoSolicitud: textoEnvODefecto(
-				"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
-		},
+		configuracionListadoSolicitudes(),
 		parametros,
 	))
 
@@ -129,6 +127,35 @@ func configuracionDocumentoRequerido() services.DocumentoRequeridoConfig {
 		CodigoEstadoBorrador: textoEnvODefecto(
 			"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR_COT"),
 	}
+}
+
+func configuracionListadoSolicitudes() services.SolicitudListadoConfig {
+	return services.SolicitudListadoConfig{
+		TipoParametroEstadoSolicitud: textoEnvODefecto(
+			"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
+		TipoParametroEstadoPostulacion: textoEnvODefecto(
+			"COTIZACIONES_TIPO_PARAMETRO_ESTADO_POSTULACION", "EST_POST_COT"),
+		DiasObservacionNoAdjudicada: enteroEnvODefecto(
+			"COTIZACIONES_DIAS_OBSERVACION_NO_ADJUDICADA", 0),
+		DiasHabilesObservacionAdjudicada: enteroEnvODefecto(
+			"COTIZACIONES_DIAS_HABILES_OBSERVACION_ADJUDICADA", 0),
+		CalendarioFestivosURL: textoEnvODefecto(
+			"CALENDARIO_FESTIVOS_URL", ""),
+	}
+}
+
+// enteroEnvODefecto lee una variable de entorno entera no negativa. Si no
+// existe o no es válida usa el valor por defecto.
+func enteroEnvODefecto(nombre string, defecto int) int {
+	texto := strings.TrimSpace(os.Getenv(nombre))
+	if texto == "" {
+		return defecto
+	}
+	valor, err := strconv.Atoi(texto)
+	if err != nil || valor < 0 {
+		return defecto
+	}
+	return valor
 }
 
 // textoEnvODefecto lee una variable de entorno de texto y usa el valor por
