@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	beecontext "github.com/beego/beego/v2/server/web/context"
@@ -21,6 +22,13 @@ type servicioOfertaFalso struct {
 	solicitudID int
 	proveedorID int
 	versionID   int
+	registro    models.OfertaRegistro
+}
+
+func (f *servicioOfertaFalso) Registrar(_ context.Context, solicitudID int, entrada models.OfertaRegistro) (models.OfertaDetalle, error) {
+	f.llamado = true
+	f.solicitudID, f.registro = solicitudID, entrada
+	return f.detalle, f.err
 }
 
 func (f *servicioOfertaFalso) Obtener(_ context.Context, solicitudID, proveedorID, versionID int) (models.OfertaDetalle, error) {
@@ -184,6 +192,75 @@ func TestDetalleOfertaPropagaErroresDelServicio(t *testing.T) {
 	for _, estado := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusBadGateway} {
 		f := &servicioOfertaFalso{err: &services.SolicitudError{StatusCode: estado, Message: "mensaje"}}
 		if rec := ejecutarDetalleOferta(t, f, "35", "1001", ""); rec.Code != estado {
+			t.Fatalf("se esperaba %d, llegó %d", estado, rec.Code)
+		}
+	}
+}
+
+func ejecutarRegistroOferta(t *testing.T, servicio OfertaServicio, idSolicitud, contentType, cuerpo string) *httptest.ResponseRecorder {
+	t.Helper()
+	anterior := ofertaServicio
+	ConfigurarOfertaService(servicio)
+	t.Cleanup(func() { ConfigurarOfertaService(anterior) })
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/solicitud/oferta/"+idSolicitud, strings.NewReader(cuerpo))
+	req.Header.Set("Content-Type", contentType)
+	ctx := beecontext.NewContext()
+	ctx.Reset(rec, req)
+	ctx.Input.SetParam(":idSolicitud", idSolicitud)
+	ctx.Input.RequestBody = []byte(cuerpo)
+	c := &OfertaController{}
+	c.Init(ctx, "OfertaController", "Post", c)
+	c.Post()
+	return rec
+}
+
+const cuerpoOfertaPrueba = `{"FechaVencimiento":"2027-01-31","SoporteCotizacion":"6f1c0000-0000-4000-8000-000000000001",` +
+	`"Items":[{"DetSolicitudCotizacionId":1,"ValorUnitario":1000,"Iva":0.19,"FichaTecnica":"Ficha"}],` +
+	`"Documentos":[{"DocumentoRequeridoId":3,"Enlace":"gestor/abc"}]}`
+
+func TestRegistroOfertaRespondeCreado(t *testing.T) {
+	f := &servicioOfertaFalso{detalle: models.OfertaDetalle{Id: 7, SolicitudId: 35}}
+	rec := ejecutarRegistroOferta(t, f, "35", "application/json", cuerpoOfertaPrueba)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("se esperaba 201, llegó %d: %s", rec.Code, rec.Body.String())
+	}
+	if f.solicitudID != 35 || len(f.registro.Items) != 1 || *f.registro.Items[0].DetSolicitudCotizacionId != 1 ||
+		len(f.registro.Documentos) != 1 || *f.registro.Documentos[0].DocumentoRequeridoId != 3 {
+		t.Fatalf("el servicio no recibió la ruta y el cuerpo: %d %+v", f.solicitudID, f.registro)
+	}
+	if !strings.Contains(rec.Body.String(), `"Id":7`) {
+		t.Fatalf("la respuesta no trae la oferta: %s", rec.Body.String())
+	}
+}
+
+func TestRegistroOfertaRechazaEntradaInvalida(t *testing.T) {
+	casos := map[string]struct{ id, tipo, cuerpo string }{
+		"id no numérico":   {"abc", "application/json", cuerpoOfertaPrueba},
+		"id cero":          {"0", "application/json", cuerpoOfertaPrueba},
+		"JSON inválido":    {"35", "application/json", `{"Items":`},
+		"campo no válido":  {"35", "application/json", `{"ProveedorId":1001}`},
+		"no es JSON":       {"35", "text/plain", cuerpoOfertaPrueba},
+		"dos objetos JSON": {"35", "application/json", `{} {}`},
+	}
+	for nombre, caso := range casos {
+		t.Run(nombre, func(t *testing.T) {
+			f := &servicioOfertaFalso{}
+			rec := ejecutarRegistroOferta(t, f, caso.id, caso.tipo, caso.cuerpo)
+			if rec.Code != http.StatusBadRequest || f.llamado {
+				t.Fatalf("se esperaba 400 sin llamar al servicio, llegó %d (llamado=%t)", rec.Code, f.llamado)
+			}
+		})
+	}
+}
+
+func TestRegistroOfertaPropagaErroresDelServicio(t *testing.T) {
+	for _, estado := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
+		http.StatusNotFound, http.StatusConflict, http.StatusBadGateway} {
+		f := &servicioOfertaFalso{err: &services.SolicitudError{StatusCode: estado, Message: "mensaje"}}
+		rec := ejecutarRegistroOferta(t, f, "35", "application/json", cuerpoOfertaPrueba)
+		if rec.Code != estado {
 			t.Fatalf("se esperaba %d, llegó %d", estado, rec.Code)
 		}
 	}
