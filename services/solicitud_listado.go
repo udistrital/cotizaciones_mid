@@ -245,7 +245,15 @@ func (s *SolicitudListadoService) resolverCatalogo(ctx context.Context, tipo str
 		return nil, errorSolicitud(http.StatusInternalServerError, msgListadoCatalogoNoConfigurado,
 			errors.New("resolvedor de Parámetros no configurado"))
 	}
-	valores, err := s.parametros.ResolverCatalogo(ctx, tipo)
+	var valores map[int]string
+	var err error
+	if historico, ok := s.parametros.(interface {
+		ResolverCatalogoHistorico(context.Context, string) (map[int]string, error)
+	}); ok {
+		valores, err = historico.ResolverCatalogoHistorico(ctx, tipo)
+	} else {
+		valores, err = s.parametros.ResolverCatalogo(ctx, tipo)
+	}
 	if err == nil {
 		return valores, nil
 	}

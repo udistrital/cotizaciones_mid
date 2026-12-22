@@ -68,7 +68,7 @@ type DocumentoRequeridoConfig struct {
 	// TipoParametroEstadoSolicitud es el código del tipo de parámetro de los
 	// estados de la solicitud de cotización (EST_SOL_COT).
 	TipoParametroEstadoSolicitud string
-	// CodigoEstadoBorrador es el código del estado Borrador (BORRADOR).
+	// CodigoEstadoBorrador es el código del estado Borrador (BORRADOR_COT).
 	CodigoEstadoBorrador string
 }
 
@@ -435,7 +435,7 @@ func (s *DocumentoRequeridoService) verificarSolicitudEditable(ctx context.Conte
 }
 
 // resolverEstado obtiene de Parámetros el Id del estado de solicitud con el
-// código dado (por ejemplo BORRADOR). Si Parámetros rechaza el token responde
+// código dado (por ejemplo BORRADOR_COT). Si Parámetros rechaza el token responde
 // 401/403 para que el MF lo renueve; si el estado no existe es un error de
 // configuración (500).
 func (s *DocumentoRequeridoService) resolverEstado(ctx context.Context, codigo string) (int, error) {

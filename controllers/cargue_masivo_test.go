@@ -59,7 +59,7 @@ func ejecutarCargue(t *testing.T, servicio *servicioCargueFalso, params map[stri
 	t.Cleanup(func() { ConfigurarDetalleSolicitudService(anterior) })
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/v1/solicitud/5/detalle/cargue-masivo", strings.NewReader(cuerpo))
+	req := httptest.NewRequest(http.MethodPost, "/v1/solicitud/detalle/cargue-masivo/5", strings.NewReader(cuerpo))
 	req.Header.Set("Content-Type", "application/json")
 
 	ctx := beecontext.NewContext()

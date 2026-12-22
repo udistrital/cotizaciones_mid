@@ -82,6 +82,10 @@ func (r *resolvedorListadoFalso) ResolverCatalogo(_ context.Context, tipo string
 	return nil, errParametroNoEncontrado
 }
 
+func (r *resolvedorListadoFalso) ResolverCatalogoHistorico(ctx context.Context, tipo string) (map[int]string, error) {
+	return r.ResolverCatalogo(ctx, tipo)
+}
+
 func nuevoServicioListadoFalso(parametros ResolvedorCatalogo) *SolicitudListadoService {
 	return NewSolicitudListadoService(SolicitudListadoConfig{
 		TipoParametroEstadoSolicitud: "EST_SOL_COT",
@@ -110,7 +114,7 @@ func TestListarSolicitanteConstruyeFiltrosYPaginacion(t *testing.T) {
 	resolvedor := &resolvedorListadoFalso{
 		porCodigo: map[string]int{"TIP_NEC_COT|BIEN": 8213},
 		catalogos: map[string]map[int]string{
-			"EST_SOL_COT": {8194: "BORRADOR"},
+			"EST_SOL_COT": {8194: "BORRADOR_COT"},
 			"TIP_NEC_COT": {8213: "BIEN"},
 		},
 	}
@@ -161,12 +165,47 @@ func TestListarSolicitanteConstruyeFiltrosYPaginacion(t *testing.T) {
 		t.Fatalf("filas = %d", len(resultado.Data))
 	}
 	fila := resultado.Data[0]
-	if fila.Id != 15 || fila.SolicitudId != 10 || fila.Tipo != "BIEN" || fila.Estado != "BORRADOR" ||
+	if fila.Id != 15 || fila.SolicitudId != 10 || fila.Tipo != "BIEN" || fila.Estado != "BORRADOR_COT" ||
 		fila.EstadoId != 8194 || fila.TipoBienServicioId == nil || *fila.TipoBienServicioId != 8213 ||
 		fila.Titulo == nil || *fila.Titulo != "Equipos de red" ||
 		fila.FechaApertura == nil || *fila.FechaApertura != "2026-03-02" ||
 		fila.NumeroSolicitud != nil {
 		t.Fatalf("fila = %+v", fila)
+	}
+}
+
+func TestListarSolicitanteTraduceEstadoHistoricoInactivo(t *testing.T) {
+	crud := &listadoCRUDFalso{body: `{"Success":true,"Status":"200","Total":1,"Data":[{
+		"Id":16,
+		"MstSolicitudCotizacionId":{"Id":11},
+		"Vigencia":2026,
+		"UnidadEjecutoraId":8454,
+		"Titulo":"Registro histórico",
+		"TipoBienServicioId":8213,
+		"EstadoId":8196
+	}]}`}
+	nuevoListadoCRUDFalso(t, crud)
+	resolvedor := &resolvedorListadoFalso{
+		porCodigo: map[string]int{"TIP_NEC_COT|BIEN": 8213},
+		catalogos: map[string]map[int]string{
+			"EST_SOL_COT": {8196: "ABIERTA"},
+			"TIP_NEC_COT": {8213: "BIEN"},
+		},
+	}
+	servicio := nuevoServicioListadoFalso(resolvedor)
+
+	resultado, err := servicio.ListarSolicitante(context.Background(), 100, SolicitudListadoFiltros{
+		Estado: entero(8196), Pagina: 0, Tamanio: 10,
+	})
+	if err != nil {
+		t.Fatalf("ListarSolicitante devolvió error: %v", err)
+	}
+	if len(resultado.Data) != 1 || resultado.Data[0].EstadoId != 8196 ||
+		resultado.Data[0].Estado != "ABIERTA" {
+		t.Fatalf("resultado = %+v", resultado.Data)
+	}
+	if !strings.Contains(crud.parametros.Get("query"), "EstadoId:8196") {
+		t.Fatalf("query = %q", crud.parametros.Get("query"))
 	}
 }
 

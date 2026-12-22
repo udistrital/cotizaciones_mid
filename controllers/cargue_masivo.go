@@ -19,7 +19,7 @@ const (
 	msgCargueSinRegistrar = "El cargue se procesó, pero su resultado no quedó registrado. Revise el resumen en Data"
 )
 
-// cuerpoCargueMasivo es el cuerpo de POST /v1/solicitud/{id}/detalle/cargue-masivo.
+// cuerpoCargueMasivo es el cuerpo de POST /v1/solicitud/detalle/cargue-masivo/{id}.
 // Los punteros distinguen un campo ausente de uno vacío o cero.
 type cuerpoCargueMasivo struct {
 	Base64Data        *string `json:"base64data"`
@@ -34,12 +34,12 @@ type cuerpoCargueMasivo struct {
 // @Param id path int true "Id de la versión de la solicitud de cotización"
 // @Param body body cuerpoCargueMasivo true "archivo en base64, enlace de la plantilla y usuario"
 // @Success 201 los ítems se crearon y el resultado quedó registrado
-// @Success 206 el lote se procesó con filas rechazadas, y el resultado quedó registrado
+// @Success 206 el lote se procesó con filas rechazadas, y el resultado quedó registrado. Erróneos tiene una entrada por cada error, con Columna (letra de la columna en el archivo, "" en un motivo de lote) y Valor (texto de la celda, o null si no se muestra)
 // @Failure 400 el identificador, el archivo, el enlace o el usuario no cumplen, o la plantilla no se puede leer
 // @Failure 404 la versión o su solicitud no existen o están inactivas
 // @Failure 409 la versión no está en Borrador
 // @Failure 502 Parámetros o cotizaciones_crud no disponibles, o el resultado no quedó registrado
-// @router /solicitud/:id/detalle/cargue-masivo [post]
+// @router /solicitud/detalle/cargue-masivo/:id [post]
 func (c *DetalleSolicitudController) CargueMasivo() {
 	id, ok := leerIDRuta(&c.Controller, ":id", msgIDVersionInvalido)
 	if !ok {

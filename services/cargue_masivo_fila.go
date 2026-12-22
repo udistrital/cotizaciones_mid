@@ -21,37 +21,75 @@ const (
 const (
 	maxCaracteresNombreCargue      = 300
 	minCaracteresDescripcionCargue = 15
+	// maxCaracteresValorError es el largo máximo del texto de una celda en un error.
+	maxCaracteresValorError = 50
 )
 
-// validarFilaCargue aplica las reglas de una fila con los catálogos ya cargados.
-// Devuelve los campos del ítem, o el motivo del primer campo que no cumple.
+// valorCampo devuelve el texto original de una celda para mostrarlo en un error.
+// Una celda vacía o con solo espacios devuelve "". Un texto de más de
+// maxCaracteresValorError caracteres se recorta y termina en "…".
+func valorCampo(texto string) *string {
+	if strings.TrimSpace(texto) == "" {
+		vacio := ""
+		return &vacio
+	}
+	if runas := []rune(texto); len(runas) > maxCaracteresValorError {
+		recortado := string(runas[:maxCaracteresValorError]) + "…"
+		return &recortado
+	}
+	return &texto
+}
+
+// errorCampo es un campo de la fila que no cumple su regla.
+type errorCampo struct {
+	// Campo es el nombre del encabezado de la columna, como "Unidad".
+	Campo string
+	// Motivo es el texto que ve el usuario.
+	Motivo string
+	// Valor es el texto de la celda para mostrar. Nil si no se muestra.
+	Valor *string
+}
+
+// validarFilaCargue aplica las reglas de todos los campos de una fila con los
+// catálogos ya cargados. Devuelve los campos del ítem solo si la fila no tiene
+// errores; si los tiene, devuelve un error por campo en el orden de las columnas.
 // No consulta Parámetros ni el CRUD.
-func validarFilaCargue(fila filaCargue, cat catalogosCargue) (models.CamposDetalleSolicitud, string) {
+func validarFilaCargue(fila filaCargue, cat catalogosCargue) (models.CamposDetalleSolicitud, []errorCampo) {
+	var errores []errorCampo
+	agregar := func(campo, motivo string, valor *string) {
+		errores = append(errores, errorCampo{Campo: campo, Motivo: motivo, Valor: valor})
+	}
+
 	tipo, ok := tipoCargue(fila.Tipo, cat.tipos)
 	if !ok {
-		return models.CamposDetalleSolicitud{}, motivoTipoNoPermitido
+		agregar("Tipo", motivoTipoNoPermitido, valorCampo(fila.Tipo))
 	}
 	nombre := strings.TrimSpace(fila.Nombre)
-	if nombre == "" {
-		return models.CamposDetalleSolicitud{}, motivoNombreObligatorio
-	}
-	if utf8.RuneCountInString(nombre) > maxCaracteresNombreCargue {
-		return models.CamposDetalleSolicitud{}, motivoNombreLargo
+	switch {
+	case nombre == "":
+		agregar("Nombre", motivoNombreObligatorio, valorCampo(fila.Nombre))
+	case utf8.RuneCountInString(nombre) > maxCaracteresNombreCargue:
+		// El nombre largo no muestra su texto, solo el motivo con la longitud.
+		agregar("Nombre", motivoNombreLargo, nil)
 	}
 	descripcion := strings.TrimSpace(fila.Descripcion)
 	if utf8.RuneCountInString(descripcion) < minCaracteresDescripcionCargue {
-		return models.CamposDetalleSolicitud{}, motivoDescripcionCorta
+		agregar("Descripción", motivoDescripcionCorta, valorCampo(fila.Descripcion))
 	}
 	unidad, ok := cat.unidades[normalizarCatalogo(fila.Unidad)]
 	if !ok {
-		return models.CamposDetalleSolicitud{}, motivoUnidadNoEncontrada
+		agregar("Unidad", motivoUnidadNoEncontrada, valorCampo(fila.Unidad))
 	}
 	cantidad, err := parsearCantidadCargue(fila.Cantidad, fila.CantidadNumerica)
-	if err != nil {
-		return models.CamposDetalleSolicitud{}, motivoCantidadNoValida
+	if err == nil {
+		err = validarCantidad(cantidad)
 	}
-	if err := validarCantidad(cantidad); err != nil {
-		return models.CamposDetalleSolicitud{}, motivoCantidadNoValida
+	if err != nil {
+		agregar("Cantidad", motivoCantidadNoValida, valorCampo(fila.Cantidad))
+	}
+
+	if len(errores) > 0 {
+		return models.CamposDetalleSolicitud{}, errores
 	}
 	return models.CamposDetalleSolicitud{
 		Nombre:             &nombre,
@@ -59,7 +97,7 @@ func validarFilaCargue(fila filaCargue, cat catalogosCargue) (models.CamposDetal
 		TipoBienServicioId: &tipo,
 		UnidadMedidaId:     &unidad,
 		Cantidad:           cantidad,
-	}, ""
+	}, nil
 }
 
 // tipoCargue traduce la columna Tipo al Id de TIP_NEC_COT. Solo BIEN y SERVICIO

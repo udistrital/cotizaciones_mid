@@ -109,3 +109,24 @@ func TestLeerPlantillaCargueNoXlsxResponde400(t *testing.T) {
 	_, err := leerPlantillaCargue([]byte("Tipo,Nombre,Descripción,Unidad,Cantidad\n"))
 	comprobarStatus(t, err, http.StatusBadRequest)
 }
+
+func TestLeerPlantillaCargueLetraDeCadaColumna(t *testing.T) {
+	// Encabezado en las columnas C a G, para que la letra no coincida con la posición base.
+	celdas := map[string]any{
+		"C2": "Tipo", "D2": "Nombre", "E2": "Descripción", "F2": "Unidad", "G2": "Cantidad",
+		"C3": "Bien", "D3": "Bien 1", "E3": descripcionValidaPrueba, "F3": "UNIDAD", "G3": "2",
+	}
+
+	filas, err := leerPlantillaCargue(crearXlsxPrueba(t, celdas))
+	if err != nil {
+		t.Fatalf("leerPlantillaCargue err = %v", err)
+	}
+	esperadas := map[string]string{
+		"Tipo": "C", "Nombre": "D", "Descripción": "E", "Unidad": "F", "Cantidad": "G",
+	}
+	for columna, letra := range esperadas {
+		if filas[0].Columnas[columna] != letra {
+			t.Fatalf("letra de %s = %q, se esperaba %q", columna, filas[0].Columnas[columna], letra)
+		}
+	}
+}

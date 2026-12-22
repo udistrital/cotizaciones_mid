@@ -26,10 +26,14 @@ type ResultadoCreado struct {
 	HistDetSolicitudCotizacionId int `json:"HistDetSolicitudCotizacionId"`
 }
 
-// ResultadoRechazado es una fila que no se creó, con el motivo.
+// ResultadoRechazado es una entrada de Erróneos: un error de una fila que no se
+// creó. Columna es la letra del archivo, o "" en un motivo de lote. Valor es el
+// texto de la celda, o nil si no se muestra.
 type ResultadoRechazado struct {
-	Idx   int    `json:"Idx"`
-	Error string `json:"Error"`
+	Idx     int     `json:"Idx"`
+	Columna string  `json:"Columna"`
+	Valor   *string `json:"Valor"`
+	Error   string  `json:"Error"`
 }
 
 // ResultadoLote es el resumen de un lote. Su forma JSON es la que se guarda en
@@ -82,9 +86,16 @@ func (s *DetalleSolicitudService) cargarItemsLote(ctx context.Context, versionID
 	fueraDeBorrador := false
 
 	for _, fila := range filas {
-		campos, motivo := validarFilaCargue(fila, cat)
-		if motivo != "" {
-			res.Erroneos = append(res.Erroneos, ResultadoRechazado{Idx: fila.Idx, Error: motivo})
+		campos, errores := validarFilaCargue(fila, cat)
+		if len(errores) > 0 {
+			for _, e := range errores {
+				res.Erroneos = append(res.Erroneos, ResultadoRechazado{
+					Idx:     fila.Idx,
+					Columna: fila.Columnas[e.Campo],
+					Valor:   e.Valor,
+					Error:   e.Motivo,
+				})
+			}
 			continue
 		}
 		if !fueraDeBorrador {

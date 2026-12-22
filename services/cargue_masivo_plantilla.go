@@ -29,6 +29,9 @@ type filaCargue struct {
 	Unidad           string
 	Cantidad         string
 	CantidadNumerica bool
+	// Columnas es la letra del archivo de cada columna de columnasCargue, por su
+	// nombre de encabezado.
+	Columnas map[string]string
 }
 
 // leerPlantillaCargue lee la primera hoja del libro, busca el encabezado en las
@@ -50,6 +53,10 @@ func leerPlantillaCargue(contenido []byte) ([]filaCargue, error) {
 	if err != nil {
 		return nil, err
 	}
+	letras, err := letrasColumnasCargue(posiciones)
+	if err != nil {
+		return nil, err
+	}
 
 	var filas []filaCargue
 	for i := numeroEncabezado; i < len(matriz); i++ {
@@ -68,6 +75,7 @@ func leerPlantillaCargue(contenido []byte) ([]filaCargue, error) {
 			Descripcion: celda("Descripción"),
 			Unidad:      celda("Unidad"),
 			Cantidad:    celda("Cantidad"),
+			Columnas:    letras,
 		}
 		if strings.TrimSpace(fila.Tipo+fila.Nombre+fila.Descripcion+fila.Unidad+fila.Cantidad) == "" {
 			continue
@@ -90,6 +98,20 @@ func leerPlantillaCargue(contenido []byte) ([]filaCargue, error) {
 		return nil, errorSolicitud(http.StatusBadRequest, msgSinFilasCargue, nil)
 	}
 	return filas, nil
+}
+
+// letrasColumnasCargue devuelve la letra del archivo de cada columna obligatoria,
+// a partir de su posición base cero en la fila del encabezado.
+func letrasColumnasCargue(posiciones map[string]int) (map[string]string, error) {
+	letras := make(map[string]string, len(columnasCargue))
+	for _, columna := range columnasCargue {
+		letra, err := excelize.ColumnNumberToName(posiciones[columna] + 1)
+		if err != nil {
+			return nil, errorSolicitud(http.StatusBadRequest, msgPlantillaNoLegible, err)
+		}
+		letras[columna] = letra
+	}
+	return letras, nil
 }
 
 // ubicarEncabezadoCargue busca la fila que contiene las cinco columnas en las

@@ -37,6 +37,13 @@ type resolvedorParametrosDetalle interface {
 	ResolverPorId(ctx context.Context, id int) (ParametroResumen, error)
 }
 
+// resolvedorParametrosDetalleHistorico extiende al resolvedor con la lectura de
+// parámetros inactivos para etiquetas históricas. Los resolvedores mínimos de
+// pruebas pueden implementar solo la interfaz anterior.
+type resolvedorParametrosDetalleHistorico interface {
+	ResolverPorIdHistorico(ctx context.Context, id int) (ParametroResumen, error)
+}
+
 // listarRelacionDetalle consulta una colección del CRUD y devuelve sus filas.
 // Un 404 del CRUD se interpreta como colección vacía, porque algunos recursos
 // responden así cuando no hay registros.
@@ -87,7 +94,13 @@ func resolverParametroDetalle(ctx context.Context, s *SolicitudService, id int) 
 	if !ok {
 		return "", "", nil
 	}
-	parametro, err := resolvedor.ResolverPorId(ctx, id)
+	var parametro ParametroResumen
+	var err error
+	if historico, ok := resolvedor.(resolvedorParametrosDetalleHistorico); ok {
+		parametro, err = historico.ResolverPorIdHistorico(ctx, id)
+	} else {
+		parametro, err = resolvedor.ResolverPorId(ctx, id)
+	}
 	if err == nil {
 		return strings.TrimSpace(parametro.CodigoAbreviacion), strings.TrimSpace(parametro.Nombre), nil
 	}

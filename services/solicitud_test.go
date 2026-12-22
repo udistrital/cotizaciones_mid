@@ -169,14 +169,14 @@ func nuevoServicioPrueba() *SolicitudService {
 	return NewSolicitudService(
 		SolicitudConfig{
 			TipoParametroEstadoSolicitud: "EST_SOL_COT",
-			CodigoEstadoBorrador:         "BORRADOR",
-			CodigoEstadoCancelada:        "CANCELADA",
+			CodigoEstadoBorrador:         "BORRADOR_COT",
+			CodigoEstadoCancelada:        "CANCELADA_COT",
 		},
 		&resolvedorFalso{
 			id: estadoBorradorPrueba,
 			porCodigo: map[string]int{
-				"BORRADOR":  estadoBorradorPrueba,
-				"CANCELADA": estadoCanceladaPrueba,
+				"BORRADOR_COT":  estadoBorradorPrueba,
+				"CANCELADA_COT": estadoCanceladaPrueba,
 			},
 		},
 	)
@@ -322,7 +322,7 @@ func TestCrearSolicitudExitosa(t *testing.T) {
 		resultado.Data.VersionId == nil || *resultado.Data.VersionId != 20 {
 		t.Fatalf("Data = %+v, se esperaban Id=20, SolicitudId=10 y VersionId=20", resultado.Data)
 	}
-	if resultado.Data.EstadoId != estadoBorradorPrueba || resultado.Data.Estado != "BORRADOR" {
+	if resultado.Data.EstadoId != estadoBorradorPrueba || resultado.Data.Estado != "BORRADOR_COT" {
 		t.Fatalf("estado = (%d, %q)", resultado.Data.EstadoId, resultado.Data.Estado)
 	}
 	if crud.llamadasPostMaestro != 1 || crud.llamadasPostHist != 1 || crud.llamadasPostEstado != 1 {
@@ -984,7 +984,7 @@ func TestActualizarSolicitudPaso2ParcialPermitido(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Actualizar parcial devolvió error: %v", err)
 	}
-	if resultado.Data.Estado != "BORRADOR" {
+	if resultado.Data.Estado != "BORRADOR_COT" {
 		t.Fatalf("Estado = %q", resultado.Data.Estado)
 	}
 	if crud.llamadasPut != 1 {
@@ -1019,7 +1019,7 @@ func TestCancelarSolicitudExitosa(t *testing.T) {
 	}
 	if resultado.Data.Id != 20 || resultado.Data.SolicitudId != 10 ||
 		resultado.Data.EstadoId != estadoCanceladaPrueba ||
-		resultado.Data.Estado != "CANCELADA" {
+		resultado.Data.Estado != "CANCELADA_COT" {
 		t.Fatalf("Data = %+v", resultado.Data)
 	}
 	if crud.llamadasPut != 1 || crud.rutaPut != "/v1/hist_mst_solicitud_cotizacion/20" {
@@ -1052,7 +1052,7 @@ func TestCancelarSolicitudPorOrdenador(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Cancelar devolvió error: %v", err)
 	}
-	if resultado.Data.Estado != "CANCELADA" {
+	if resultado.Data.Estado != "CANCELADA_COT" {
 		t.Fatalf("Estado = %q", resultado.Data.Estado)
 	}
 }
@@ -1119,9 +1119,100 @@ func TestObtenerSolicitud(t *testing.T) {
 		resultado.Data.VersionId == nil || *resultado.Data.VersionId != 20 {
 		t.Fatalf("Data = %+v, se esperaban Id=20, SolicitudId=10 y VersionId=20", resultado.Data)
 	}
-	if resultado.Data.Estado != "BORRADOR" {
+	if resultado.Data.Estado != "BORRADOR_COT" {
 		t.Fatalf("Estado = %q", resultado.Data.Estado)
 	}
+}
+
+func registroVersionPorNumeroJSON(histID int, numero string, registroActual, activo bool, maestroID int) string {
+	return fmt.Sprintf(`{
+		"Id":%d,
+		"NumeroSolicitud":%q,
+		"MstSolicitudCotizacionId":{"Id":%d},
+		"RegistroActual":%t,
+		"Activo":%t,
+		"EstadoId":%d
+	}`, histID, numero, maestroID, registroActual, activo, estadoBorradorPrueba)
+}
+
+func respuestaListaHistorialJSON(registros ...string) string {
+	return fmt.Sprintf(
+		`{"Success":true,"Status":"200","Data":[%s],"Total":%d}`,
+		strings.Join(registros, ","),
+		len(registros),
+	)
+}
+
+func TestObtenerSolicitudPorNumero(t *testing.T) {
+	const numero = "SOL-2026-001"
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: maestroActivo(),
+		statusHist:    http.StatusOK,
+		cuerpoHist: respuestaListaHistorialJSON(
+			registroVersionPorNumeroJSON(20, numero, true, true, 10),
+		),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	id, err := nuevoServicioPrueba().ObtenerPorNumero(context.Background(), numero)
+	if err != nil {
+		t.Fatalf("ObtenerPorNumero devolvió error: %v", err)
+	}
+	if id != 10 {
+		t.Fatalf("Id raíz = %d, se esperaba 10", id)
+	}
+	if crud.queryHist != "NumeroSolicitud:"+numero+",RegistroActual:true,Activo:true" {
+		t.Fatalf("filtro enviado al CRUD = %q", crud.queryHist)
+	}
+}
+
+func TestObtenerSolicitudPorNumeroNoExiste(t *testing.T) {
+	crud := &crudFalso{
+		statusHist: http.StatusOK,
+		cuerpoHist: `{"Success":true,"Status":"200","Data":[],"Total":0}`,
+	}
+	nuevoCRUDFalso(t, crud)
+
+	_, err := nuevoServicioPrueba().ObtenerPorNumero(context.Background(), "SOL-2026-999")
+	esperarErrorSolicitud(t, err, http.StatusNotFound,
+		"No se encontró una solicitud vigente con ese número")
+}
+
+func TestObtenerSolicitudPorNumeroDuplicado(t *testing.T) {
+	const numero = "SOL-2026-001"
+	registro := registroVersionPorNumeroJSON(20, numero, true, true, 10)
+	crud := &crudFalso{
+		statusHist: http.StatusOK,
+		cuerpoHist: respuestaListaHistorialJSON(registro, registro),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	_, err := nuevoServicioPrueba().ObtenerPorNumero(context.Background(), numero)
+	esperarErrorSolicitud(t, err, http.StatusConflict,
+		"Se encontraron varios registros vigentes para el número de solicitud")
+}
+
+func TestObtenerSolicitudPorNumeroMaestroInactivo(t *testing.T) {
+	const numero = "SOL-2026-001"
+	crud := &crudFalso{
+		statusMaestro: http.StatusOK,
+		cuerpoMaestro: `{"Success":true,"Status":"200","Data":{"Id":10,"Activo":false}}`,
+		statusHist:    http.StatusOK,
+		cuerpoHist: respuestaListaHistorialJSON(
+			registroVersionPorNumeroJSON(20, numero, true, true, 10),
+		),
+	}
+	nuevoCRUDFalso(t, crud)
+
+	_, err := nuevoServicioPrueba().ObtenerPorNumero(context.Background(), numero)
+	esperarErrorSolicitud(t, err, http.StatusNotFound, msgSolicitudNoExiste)
+}
+
+func TestObtenerSolicitudPorNumeroVacio(t *testing.T) {
+	_, err := nuevoServicioPrueba().ObtenerPorNumero(context.Background(), "  ")
+	esperarErrorSolicitud(t, err, http.StatusBadRequest,
+		"El número de solicitud es obligatorio")
 }
 
 func TestNormalizarNumeroNecesidad(t *testing.T) {

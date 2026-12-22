@@ -8,7 +8,7 @@ Permite registrar un lote de ítems en una versión de solicitud de cotización 
 
 ### Requirement: Identificadores y precondiciones del cargue
 
-El sistema SHALL exponer `POST /v1/solicitud/{id}/detalle/cargue-masivo`, donde `{id}` es `hist_mst_solicitud_cotizacion.id`. Un `{id}` que no sea entero positivo SHALL responder `400` sin consultar el CRUD. El cuerpo SHALL incluir `base64data` (texto no vacío), `enlace_plantilla` (texto no vacío) y `UsuarioCreacionId` (entero positivo). El `enlace_plantilla` SHALL guardarse tal como llega, sin validarlo contra la plantilla oficial (decisión del 16 de diciembre).
+El sistema SHALL exponer `POST /v1/solicitud/detalle/cargue-masivo/{id}`, donde `{id}` es `hist_mst_solicitud_cotizacion.id`. Un `{id}` que no sea entero positivo SHALL responder `400` sin consultar el CRUD. El cuerpo SHALL incluir `base64data` (texto no vacío), `enlace_plantilla` (texto no vacío) y `UsuarioCreacionId` (entero positivo). El `enlace_plantilla` SHALL guardarse tal como llega, sin validarlo contra la plantilla oficial (decisión del 16 de diciembre).
 
 #### Scenario: Identificador de versión no positivo
 
@@ -24,6 +24,11 @@ El sistema SHALL exponer `POST /v1/solicitud/{id}/detalle/cargue-masivo`, donde 
 
 - **WHEN** `UsuarioCreacionId` es nulo, cero o negativo
 - **THEN** el MID responde `400` sin leer el archivo
+
+#### Scenario: Ruta anterior sin uso
+
+- **WHEN** el cliente llama a `POST /v1/solicitud/{id}/detalle/cargue-masivo`
+- **THEN** el MID responde `404` porque esa ruta ya no existe
 
 ### Requirement: Estado de la versión
 
@@ -205,7 +210,7 @@ El sistema SHALL interpretar `Cantidad` así: una celda numérica se acepta tal 
 
 ### Requirement: Alta de los ítems válidos
 
-El sistema SHALL crear cada fila válida como ítem de la versión, con `tipo_registro` igual a `CARGUE_MASIVO`, con `DetSolicitudCotizacionId` asignado en el servidor como el máximo de la solicitud más uno, y con `UsuarioCreacionId` del cuerpo. Cada fila SHALL procesarse de forma independiente: una fila rechazada, o cuya escritura falle, no impide crear las demás.
+El sistema SHALL crear cada fila válida como ítem de la versión, con `tipo_registro` igual a `CARGUE_MASIVO`, con `DetSolicitudCotizacionId` asignado en el servidor como el máximo de la solicitud más uno, y con `UsuarioCreacionId` del cuerpo. Cada fila SHALL procesarse de forma independiente: una fila rechazada, o cuya escritura falle, no impide crear las demás. Cada error de una fila rechazada SHALL aparecer en `Erróneos`.
 
 #### Scenario: Lote con todas las filas válidas
 
@@ -215,7 +220,7 @@ El sistema SHALL crear cada fila válida como ítem de la versión, con `tipo_re
 #### Scenario: Lote con filas rechazadas
 
 - **WHEN** algunas filas son válidas y otras no
-- **THEN** el MID crea los ítems válidos, lista cada fila rechazada con su motivo y responde `206`
+- **THEN** el MID crea los ítems válidos, lista cada error de cada fila rechazada con su `Columna`, `Valor` y motivo, y responde `206`
 
 #### Scenario: Fallo al escribir el ítem
 
@@ -238,12 +243,12 @@ La escritura de la relación del ítem con la versión SHALL repetirse hasta com
 
 ### Requirement: Registro del resultado
 
-El sistema SHALL registrar el resultado de cada lote procesado en `cargue_masivo` del CRUD, con los totales de filas, aceptadas y rechazadas, el `persona_id` como tercero que carga, el `enlace_plantilla` recibido y la `respuesta` con la forma del requisito "Forma de la respuesta del lote". El registro SHALL escribirse al terminar el lote. Si la escritura falla, el MID SHALL repetirla hasta completar tres intentos en total, sin esperas entre ellos.
+El sistema SHALL registrar el resultado de cada lote procesado en `cargue_masivo` del CRUD, con los totales de filas, aceptadas y rechazadas, el `persona_id` como tercero que carga, el `enlace_plantilla` recibido y la `respuesta` con la forma del requisito "Forma de la respuesta del lote". `Rechazados` SHALL contar filas rechazadas, no errores. El registro SHALL escribirse al terminar el lote. Si la escritura falla, el MID SHALL repetirla hasta completar tres intentos en total, sin esperas entre ellos.
 
 #### Scenario: Respuesta con filas aceptadas y rechazadas
 
 - **WHEN** el lote tiene filas aceptadas y filas rechazadas
-- **THEN** `Correctos` lista cada fila aceptada con `Idx`, `DetSolicitudCotizacionId` y `HistDetSolicitudCotizacionId`, y `Erróneos` lista cada fila rechazada con `Idx` y su motivo
+- **THEN** `Correctos` lista cada fila aceptada con `Idx`, `DetSolicitudCotizacionId` y `HistDetSolicitudCotizacionId`, y `Erróneos` lista cada error de cada fila rechazada con `Idx`, `Columna`, `Valor` y `Error`
 
 #### Scenario: Registro con ítems creados
 
@@ -272,7 +277,7 @@ El sistema SHALL registrar el resultado de cada lote procesado en `cargue_masivo
 
 ### Requirement: Forma de la respuesta del lote
 
-El sistema SHALL devolver en `Data` la misma forma que guarda en `cargue_masivo.respuesta`: `Correctos` con una entrada por fila aceptada, y `Erróneos` con una entrada por fila rechazada.
+El sistema SHALL devolver en `Data` la misma forma que guarda en `cargue_masivo.respuesta`: `Correctos` con una entrada por fila aceptada, y `Erróneos` con una entrada por cada error de cada fila rechazada.
 
 #### Scenario: Entrada de fila aceptada
 
@@ -281,10 +286,58 @@ El sistema SHALL devolver en `Data` la misma forma que guarda en `cargue_masivo.
 
 #### Scenario: Entrada de fila rechazada
 
-- **WHEN** una fila no se crea
-- **THEN** su entrada en `Erróneos` incluye `Idx` y `Error` con el motivo
+- **WHEN** una fila tiene un error de campo o un motivo de lote
+- **THEN** la entrada en `Erróneos` incluye `Idx`, `Columna`, `Valor` y `Error` con el motivo
 
 #### Scenario: Índice de fila en Excel
 
 - **WHEN** la plantilla tiene un título en la fila 1 y el encabezado en la fila 2
 - **THEN** la primera fila de datos tiene `Idx` igual a 3
+
+### Requirement: Reporte de errores por campo
+
+El sistema SHALL reportar cada error de una fila rechazada como una entrada de `Erróneos` con `Idx`, `Columna`, `Valor` y `Error`. `Columna` SHALL ser la letra de la columna del archivo donde está la celda con el error. Los errores de una misma fila SHALL validarse todos, no solo el primero.
+
+#### Scenario: Fila con dos errores de campo
+
+- **WHEN** la fila 5 tiene `Tipo` igual a `Mixto` y `Unidad` igual a `QUILO`
+- **THEN** `Erróneos` contiene dos entradas con `Idx` igual a 5: una con `Columna` igual a la letra de `Tipo` y `Error` "tipo no permitido para un ítem", y otra con `Columna` igual a la letra de `Unidad` y `Error` "valor no encontrado en el catálogo"
+
+#### Scenario: Conteo de filas con varios errores
+
+- **WHEN** un lote tiene una fila con dos errores y una fila válida
+- **THEN** `Rechazados` es 1, `Aceptados` es 1 y `TotalRegistros` es 2
+
+#### Scenario: Letra de columna según el archivo
+
+- **WHEN** el encabezado de la plantilla está en las columnas C a G y `Unidad` está en la columna F
+- **THEN** la entrada del error de `Unidad` tiene `Columna` igual a "F"
+
+#### Scenario: Motivo de lote
+
+- **WHEN** una fila válida no se crea por un fallo del CRUD
+- **THEN** la entrada en `Erróneos` tiene `Columna` igual a `""` y `Valor` igual a `null`
+
+### Requirement: Valor mostrado en los errores
+
+El sistema SHALL informar en `Valor` el texto original de la celda, sin normalizar, recortado a 50 caracteres. Si el texto se recorta, SHALL terminar en "…". Una celda vacía o con solo espacios SHALL tener `Valor` igual a `""`. Para un error de `Nombre` con más de 300 caracteres, `Valor` SHALL ser `null` y el motivo SHALL indicar la longitud.
+
+#### Scenario: Valor recortado
+
+- **WHEN** la celda `Unidad` tiene 80 caracteres y no existe en el catálogo
+- **THEN** `Valor` contiene los primeros 50 caracteres seguidos de "…"
+
+#### Scenario: Celda vacía
+
+- **WHEN** la celda `Cantidad` está vacía
+- **THEN** la entrada tiene `Valor` igual a `""` y `Error` "cantidad no válida"
+
+#### Scenario: Nombre demasiado largo
+
+- **WHEN** la celda `Nombre` tiene 301 caracteres
+- **THEN** la entrada tiene `Columna` igual a la letra de `Nombre`, `Valor` igual a `null` y `Error` "nombre de más de 300 caracteres"
+
+#### Scenario: Cantidad numérica
+
+- **WHEN** la celda `Cantidad` es un número negativo, con valor -5
+- **THEN** la entrada tiene `Valor` igual a "-5" y `Error` "cantidad no válida"
