@@ -26,15 +26,6 @@ Los contratos de los CRUD consumidos están en `docs/contratos/`:
 - `gestion_proveedores_crud/swagger.yml`
 - `terceros_crud/swagger.yml`
 
-## Consulta de proveedores asociados (S-07)
-
-`GET /v1/solicitudes-cotizacion/oferentes/{solicitudId}` consulta, por el
-identificador raíz de `mst_solicitud_cotizacion`, las asociaciones activas de
-proveedores. El contrato HTTP canónico —incluidos el envelope, los códigos de
-respuesta y la diferencia entre solicitud inexistente y solicitud sin
-asociaciones— está en
-[`openspec/specs/consulta-oferentes-solicitud/spec.md`](openspec/specs/consulta-oferentes-solicitud/spec.md).
-
 ## Configuración
 
 Las URL base de los CRUD se resuelven desde variables de entorno (ver
