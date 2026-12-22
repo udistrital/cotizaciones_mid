@@ -28,14 +28,15 @@ Los contratos de los CRUD consumidos están en `docs/contratos/`:
 
 ## Consulta de proveedores asociados (S-07)
 
-`GET /v1/solicitudes-cotizacion/{solicitudId}/oferentes` consulta, por el
+`GET /v1/solicitudes-cotizacion/oferentes/{solicitudId}` consulta, por el
 identificador raíz de `mst_solicitud_cotizacion`, las asociaciones activas de
 `rel_solicitud_cotizacion_proveedor`. La respuesta `Data` contiene ese
 `SolicitudId`, una lista `Proveedores` de identificadores numéricos únicos y
 `IdentidadProveedores`, con documento NIT, nombre completo y tipo de persona
 vinculados por `ProveedorId`. Los datos ausentes o ambiguos se indican mediante
 un estado explícito. La asociación no demuestra que se haya presentado una
-cotización.
+cotización. Una solicitud activa sin asociaciones responde `200 OK` con listas
+vacías; una solicitud inexistente o inactiva responde `404 Not Found`.
 
 ## Configuración
 

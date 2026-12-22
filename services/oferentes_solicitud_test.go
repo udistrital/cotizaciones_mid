@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,14 +18,32 @@ import (
 )
 
 type crudOferentesSolicitudFalso struct {
-	cuerpo string
-	query  string
-	status int
+	cuerpo                string
+	query                 string
+	status                int
+	maestroCuerpo         string
+	maestroStatus         int
+	consultasAsociaciones int
 }
 
 func (f *crudOferentesSolicitudFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	f.query = r.URL.Query().Get("query")
 	w.Header().Set("Content-Type", "application/json")
+	if strings.HasPrefix(r.URL.Path, "/v1/mst_solicitud_cotizacion/") {
+		status := f.maestroStatus
+		if status == 0 {
+			status = http.StatusOK
+		}
+		cuerpo := f.maestroCuerpo
+		if cuerpo == "" {
+			id := strings.TrimPrefix(r.URL.Path, "/v1/mst_solicitud_cotizacion/")
+			cuerpo = fmt.Sprintf(`{"Data":{"Id":%s,"Activo":true}}`, id)
+		}
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, cuerpo)
+		return
+	}
+	f.query = r.URL.Query().Get("query")
+	f.consultasAsociaciones++
 	w.WriteHeader(f.status)
 	_, _ = io.WriteString(w, f.cuerpo)
 }
@@ -172,14 +191,18 @@ func TestListarOferentesSolicitudConsultaRaizYDevuelveProveedoresUnicos(t *testi
 }
 
 func TestListarOferentesSolicitudPreservaListaVacia(t *testing.T) {
-	nuevoCRUDOferentesSolicitudFalso(t, &crudOferentesSolicitudFalso{
+	falso := &crudOferentesSolicitudFalso{
 		status: http.StatusOK,
 		cuerpo: `{"Success":true,"Status":"200","Data":[],"Total":0}`,
-	})
+	}
+	nuevoCRUDOferentesSolicitudFalso(t, falso)
 
 	resultado, err := nuevoServicioOferentesSolicitud().Listar(context.Background(), 42)
 	if err != nil {
 		t.Fatalf("Listar() error = %v", err)
+	}
+	if falso.consultasAsociaciones != 1 {
+		t.Fatalf("consultas de asociaciones = %d, se esperaba una", falso.consultasAsociaciones)
 	}
 	if resultado.SolicitudId != 42 || resultado.Proveedores == nil ||
 		len(resultado.Proveedores) != 0 {
@@ -187,6 +210,63 @@ func TestListarOferentesSolicitudPreservaListaVacia(t *testing.T) {
 	}
 	if resultado.IdentidadProveedores == nil || len(resultado.IdentidadProveedores) != 0 {
 		t.Fatalf("identidades para lista vacía = %+v", resultado.IdentidadProveedores)
+	}
+}
+
+func TestListarOferentesSolicitudRechazaMaestroInexistenteOInactivo(t *testing.T) {
+	for _, prueba := range []struct {
+		nombre        string
+		maestroStatus int
+		maestroCuerpo string
+	}{
+		{
+			nombre:        "inexistente",
+			maestroStatus: http.StatusNotFound,
+			maestroCuerpo: `{"Success":false}`,
+		},
+		{
+			nombre:        "inactivo",
+			maestroStatus: http.StatusOK,
+			maestroCuerpo: `{"Data":{"Id":42,"Activo":false}}`,
+		},
+	} {
+		t.Run(prueba.nombre, func(t *testing.T) {
+			falso := &crudOferentesSolicitudFalso{
+				status:        http.StatusOK,
+				cuerpo:        `{"Success":true,"Status":"200","Data":[],"Total":0}`,
+				maestroStatus: prueba.maestroStatus,
+				maestroCuerpo: prueba.maestroCuerpo,
+			}
+			nuevoCRUDOferentesSolicitudFalso(t, falso)
+
+			_, err := nuevoServicioOferentesSolicitud().Listar(context.Background(), 42)
+			var solicitudErr *SolicitudError
+			if !errors.As(err, &solicitudErr) ||
+				solicitudErr.StatusCode != http.StatusNotFound ||
+				solicitudErr.Message != msgSolicitudNoExiste {
+				t.Fatalf("error = %v, se esperaba 404 por solicitud no encontrada", err)
+			}
+			if falso.consultasAsociaciones != 0 {
+				t.Fatalf("se consultaron asociaciones antes de validar el maestro: %d", falso.consultasAsociaciones)
+			}
+		})
+	}
+}
+
+func TestListarOferentesSolicitudErrorAlValidarMaestroEsBadGateway(t *testing.T) {
+	falso := &crudOferentesSolicitudFalso{
+		maestroStatus: http.StatusServiceUnavailable,
+		maestroCuerpo: `{"Success":false}`,
+	}
+	nuevoCRUDOferentesSolicitudFalso(t, falso)
+
+	_, err := nuevoServicioOferentesSolicitud().Listar(context.Background(), 42)
+	var solicitudErr *SolicitudError
+	if !errors.As(err, &solicitudErr) || solicitudErr.StatusCode != http.StatusBadGateway {
+		t.Fatalf("error = %v, se esperaba 502 por error de dependencia", err)
+	}
+	if falso.consultasAsociaciones != 0 {
+		t.Fatalf("se consultaron asociaciones tras fallar la validación: %d", falso.consultasAsociaciones)
 	}
 }
 

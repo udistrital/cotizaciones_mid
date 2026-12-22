@@ -34,13 +34,14 @@ func (c *OferentesSolicitudController) URLMapping() {
 // GetAll lista proveedores activos asociados y su identidad disponible para
 // la solicitud raíz indicada.
 // @Title Get All Oferentes de Solicitud
-// @Description Consulta proveedores asociados a la solicitud raíz. La asociación no acredita la presentación de una cotización.
+// @Description Consulta proveedores asociados a la solicitud raíz. Si está activa y no tiene asociaciones devuelve listas vacías; si no existe o está inactiva responde 404. La asociación no acredita la presentación de una cotización.
 // @Param solicitudId path int true "Id raíz de mst_solicitud_cotizacion"
 // @Success 200 {object} models.OferentesSolicitudData
 // @Failure 400 identificador inválido
+// @Failure 404 solicitud de cotización no encontrada o inactiva
 // @Failure 500 servicio no configurado
 // @Failure 502 CRUD de dependencia no disponible o respuesta inconsistente
-// @router /solicitudes-cotizacion/:solicitudId/oferentes [get]
+// @router /solicitudes-cotizacion/oferentes/:solicitudId [get]
 func (c *OferentesSolicitudController) GetAll() {
 	solicitudID, ok := leerIDRuta(&c.Controller, ":solicitudId",
 		"El identificador raíz de la solicitud debe ser un entero positivo")

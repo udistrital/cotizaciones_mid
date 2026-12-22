@@ -130,6 +130,9 @@ func (s *OferentesSolicitudService) Listar(
 		return models.OferentesSolicitudData{},
 			errorSolicitud(http.StatusBadRequest, msgSolicitudIDOferentesInvalido, nil)
 	}
+	if err := verificarMaestroActivo(ctx, solicitudID); err != nil {
+		return models.OferentesSolicitudData{}, err
+	}
 
 	filtros := url.Values{
 		"query":  {fmt.Sprintf("MstSolicitudCotizacionId.Id:%d,Activo:true", solicitudID)},
