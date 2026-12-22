@@ -59,12 +59,14 @@ func main() {
 	tipoEstadoSolicitud := textoEnvODefecto(
 		"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT")
 	// Los grupos de rol y la sesión son los mismos para el cambio de estado y
-	// la consulta de ofertas.
+	// las ofertas (consulta y registro).
 	roles := map[services.GrupoRol][]string{
 		services.GrupoSolicitante: listaEnvODefecto(
 			"COTIZACIONES_ROLES_SOLICITANTE", "JEFE_DEPENDENCIA,ORDENADOR_DEL_GASTO"),
 		services.GrupoOrdenador: listaEnvODefecto(
 			"COTIZACIONES_ROLES_ORDENADOR", "ORDENADOR_DEL_GASTO"),
+		services.GrupoProveedor: listaEnvODefecto(
+			"COTIZACIONES_ROLES_PROVEEDOR", "PROVEEDOR"),
 	}
 	sesion := services.NewSesionOAS(textoEnvODefecto(
 		"USERINFO_SERVICE", "https://autenticacion.portaloas.udistrital.edu.co/oauth2/userinfo"))
