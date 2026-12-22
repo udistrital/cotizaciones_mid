@@ -165,3 +165,19 @@ type DocumentoOfertaRegistro struct {
 	DocumentoRequeridoId *int    `json:"DocumentoRequeridoId"`
 	Enlace               *string `json:"Enlace"`
 }
+
+// OfertaActualizacion es el cuerpo de PUT /v1/solicitud/oferta/:idSolicitud:
+// el ajuste de la oferta después de una modificación aprobada de la solicitud
+// (PENDIENTE_AJUSTE → AJUSTE_CONFIRMADO en la máquina de postulación). Crea
+// una versión nueva de la oferta; la anterior queda en el historial.
+//
+// Hay dos formas:
+//   - Reconfirmar: true y ningún otro campo. La nueva versión mantiene los
+//     datos, los ítems todavía vigentes en la solicitud y los documentos.
+//   - Los mismos campos del registro, con la oferta completa. Documentos es
+//     opcional: si no viene se conservan los documentos de la oferta; si
+//     viene, reemplaza los documentos de los requeridos que incluye.
+type OfertaActualizacion struct {
+	Reconfirmar bool `json:"Reconfirmar"`
+	OfertaRegistro
+}

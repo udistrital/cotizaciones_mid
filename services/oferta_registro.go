@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -59,6 +60,12 @@ var gruposRegistroOferta = []GrupoRol{GrupoProveedor}
 // ofertas.
 var estadosRecepcionOfertas = []string{EstadoEnviada}
 
+// estadoOfertaSinDefinir es el EstadoId que se guarda en cada versión de la
+// oferta. El CRUD lo exige, pero los estados de la postulación aún no tienen
+// Ids en Parámetros.
+// TODO(#124): resolver el estado por código cuando exista en Parámetros.
+const estadoOfertaSinDefinir = 0
+
 // patronUUID valida el formato de SoporteCotizacion (columna uuid).
 var patronUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
@@ -78,10 +85,12 @@ type requeridoCRUD struct {
 }
 
 // registroCreado es un registro escrito en el CRUD, para revertirlo si un
-// paso posterior falla.
+// paso posterior falla. Si restaurar es nil el registro se creó y se revierte
+// borrándolo; si no, se modificó y se revierte con un PUT de restaurar.
 type registroCreado struct {
-	endpoint string
-	id       int
+	endpoint  string
+	id        int
+	restaurar map[string]any
 }
 
 // Registrar crea la oferta del proveedor de la sesión en la solicitud: el
@@ -229,25 +238,28 @@ func validarRegistroOferta(entrada models.OfertaRegistro, ahora time.Time) (time
 // verificarRecepcionAbierta exige que la solicitud esté en un estado que
 // recibe ofertas y que la fecha de cierre no haya pasado. Responde 409.
 func (s *OfertaService) verificarRecepcionAbierta(ctx context.Context, solicitudID int, cabecera cabeceraOfertaCRUD, ahora time.Time) error {
+	_, err := s.verificarEstadoYCierre(ctx, solicitudID, cabecera, ahora, estadosRecepcionOfertas, msgSolicitudNoRecibeOfertas)
+	return err
+}
+
+// verificarEstadoYCierre exige que la solicitud esté en uno de los estados
+// permitidos (si no, 409 con mensaje) y que la fecha de cierre no haya pasado
+// (409). Devuelve los Ids de los estados por código.
+func (s *OfertaService) verificarEstadoYCierre(ctx context.Context, solicitudID int, cabecera cabeceraOfertaCRUD,
+	ahora time.Time, permitidos []string, mensaje string) (map[string]int, error) {
 	estados, err := resolverEstadosSolicitud(ctx, s.parametros, s.config.TipoParametroEstadoSolicitud)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	codigo, _ := codigoDeEstado(estados, cabecera.EstadoId)
-	abierta := false
-	for _, e := range estadosRecepcionOfertas {
-		if codigo == e {
-			abierta = true
-		}
-	}
-	if !abierta {
-		return errorSolicitud(http.StatusConflict, msgSolicitudNoRecibeOfertas,
+	if !slices.Contains(permitidos, codigo) {
+		return nil, errorSolicitud(http.StatusConflict, mensaje,
 			fmt.Errorf("la solicitud %d está en el estado %d (%q)", solicitudID, cabecera.EstadoId, codigo))
 	}
 	if cierreVencido(cabecera.FechaCierre, ahora) {
-		return errorSolicitud(http.StatusConflict, msgCierreVencido, nil)
+		return nil, errorSolicitud(http.StatusConflict, msgCierreVencido, nil)
 	}
-	return nil
+	return estados, nil
 }
 
 // consultarProveedorPorTercero busca en Gestión de Proveedores el proveedor
@@ -358,6 +370,16 @@ func validarDocumentosContraRequeridos(documentos []models.DocumentoOfertaRegist
 type escritorOferta struct {
 	usuarioID int
 	creados   []registroCreado
+	// mensaje es el mensaje público si una escritura falla (por defecto, el
+	// del registro).
+	mensaje string
+}
+
+func (e *escritorOferta) mensajeError() string {
+	if e.mensaje != "" {
+		return e.mensaje
+	}
+	return msgRegistrarOferta
 }
 
 type ofertaEscrita struct {
@@ -390,6 +412,7 @@ func (e *escritorOferta) escribir(ctx context.Context, invitacionID int, entrada
 		"Observaciones":      entrada.Observaciones,
 		"SoporteCotizacion":  soporte,
 		"RegistroActual":     true,
+		"EstadoId":           estadoOfertaSinDefinir,
 		"UsuarioCreacionId":  e.usuarioID,
 	})
 	if err != nil {
@@ -487,28 +510,55 @@ func (e *escritorOferta) crear(ctx context.Context, endpoint string, cuerpo map[
 	var respuesta respuestaConData
 	ok, _, err := PostCotizaciones(ctx, endpoint, cuerpo, &respuesta)
 	if !ok {
-		return 0, errorSolicitud(http.StatusBadGateway, msgRegistrarOferta, fmt.Errorf("%s: %w", endpoint, err))
+		return 0, errorSolicitud(http.StatusBadGateway, e.mensajeError(), fmt.Errorf("%s: %w", endpoint, err))
 	}
 	id, err := extraerId(respuesta.Data)
 	if err != nil || id <= 0 {
-		return 0, errorSolicitud(http.StatusBadGateway, msgRegistrarOferta,
+		return 0, errorSolicitud(http.StatusBadGateway, e.mensajeError(),
 			fmt.Errorf("%s: el CRUD respondió sin el Id del registro: %v", endpoint, err))
 	}
 	e.creados = append(e.creados, registroCreado{endpoint: endpoint, id: id})
 	return id, nil
 }
 
-// revertir borra (borrado lógico del CRUD), en orden inverso, los registros
-// creados. Si un borrado falla lo registra en el log y sigue con los demás.
+// modificar hace un PUT (o, sin cuerpo, el borrado lógico) de un registro
+// existente y anota cómo restaurarlo.
+func (e *escritorOferta) modificar(ctx context.Context, endpoint string, id int, cuerpo, restaurar map[string]any, mensaje string) error {
+	var respuesta respuestaConData
+	ruta := fmt.Sprintf("%s/%d", endpoint, id)
+	var ok bool
+	var err error
+	if cuerpo == nil {
+		ok, _, err = DeleteCotizaciones(ctx, ruta, &respuesta)
+	} else {
+		ok, _, err = PutCotizaciones(ctx, ruta, cuerpo, &respuesta)
+	}
+	if !ok {
+		return errorSolicitud(http.StatusBadGateway, mensaje, fmt.Errorf("%s: %w", ruta, err))
+	}
+	e.creados = append(e.creados, registroCreado{endpoint: endpoint, id: id, restaurar: restaurar})
+	return nil
+}
+
+// revertir deshace, en orden inverso, las escrituras hechas: borra (borrado
+// lógico del CRUD) los registros creados y restaura los modificados. Si una
+// reversa falla la registra en el log y sigue con las demás.
 func (e *escritorOferta) revertir(ctx context.Context) {
 	// La petición original pudo cancelarse: se revierte con un contexto propio.
 	ctx = context.WithoutCancel(ctx)
 	for i := len(e.creados) - 1; i >= 0; i-- {
 		r := e.creados[i]
 		var respuesta respuestaConData
-		ok, _, err := DeleteCotizaciones(ctx, fmt.Sprintf("%s/%d", r.endpoint, r.id), &respuesta)
+		ruta := fmt.Sprintf("%s/%d", r.endpoint, r.id)
+		var ok bool
+		var err error
+		if r.restaurar == nil {
+			ok, _, err = DeleteCotizaciones(ctx, ruta, &respuesta)
+		} else {
+			ok, _, err = PutCotizaciones(ctx, ruta, r.restaurar, &respuesta)
+		}
 		if !ok {
-			logs.Error("no se pudo revertir %s/%d al fallar el registro de la oferta: %v", r.endpoint, r.id, err)
+			logs.Error("no se pudo revertir %s al fallar la escritura de la oferta: %v", ruta, err)
 		}
 	}
 }

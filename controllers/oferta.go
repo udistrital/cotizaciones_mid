@@ -16,6 +16,7 @@ type OfertaServicio interface {
 	Listar(ctx context.Context, solicitudID int) (models.ListadoOfertas, error)
 	Obtener(ctx context.Context, solicitudID, proveedorID, versionID int) (models.OfertaDetalle, error)
 	Registrar(ctx context.Context, solicitudID int, entrada models.OfertaRegistro) (models.OfertaDetalle, error)
+	Actualizar(ctx context.Context, solicitudID int, entrada models.OfertaActualizacion) (models.OfertaDetalle, error)
 }
 
 var ofertaServicio OfertaServicio
@@ -26,7 +27,8 @@ func ConfigurarOfertaService(servicio OfertaServicio) {
 }
 
 // OfertaController consulta las ofertas que los proveedores enviaron a una
-// solicitud de cotización y registra la oferta del proveedor de la sesión.
+// solicitud de cotización, y registra y actualiza la oferta del proveedor de
+// la sesión.
 type OfertaController struct {
 	beego.Controller
 }
@@ -139,4 +141,46 @@ func (c *OfertaController) Post() {
 		return
 	}
 	utils.WriteSuccess(&c.Controller, http.StatusCreated, "Oferta registrada", oferta)
+}
+
+// Put ajusta la oferta del proveedor de la sesión después de una modificación
+// aprobada de la solicitud: crea una versión nueva con la oferta enviada o,
+// con Reconfirmar, con los datos de la versión vigente.
+// @Title Put
+// @Description Ajusta o reconfirma la oferta del proveedor invitado. Solo con la solicitud en Enviada con modificaciones, antes de la fecha de cierre y una vez por cada modificación aprobada. La versión anterior queda en el historial.
+// @Param	idSolicitud	path	int							true	"Id de la solicitud (mst_solicitud_cotizacion.id)"
+// @Param	body		body	models.OfertaActualizacion	true	"Reconfirmar: true, o la oferta completa (Documentos opcional)"
+// @Success 200 {object} models.OfertaDetalle
+// @Failure 400 identificador o cuerpo inválido, ítem o documento que no es de la solicitud, o falta un documento obligatorio
+// @Failure 401 sin sesión o token rechazado
+// @Failure 403 rol no autorizado, el usuario no es proveedor o no está invitado a la solicitud
+// @Failure 404 la solicitud no existe
+// @Failure 409 la solicitud no está en Enviada con modificaciones, la fecha de cierre pasó, el proveedor no tiene oferta, ya ajustó después de la última modificación, o al reconfirmar la validez de la oferta venció
+// @Failure 502 el CRUD de cotizaciones, Gestión de Proveedores, Parámetros o el autenticador no respondieron correctamente; no queda nada cambiado
+// @router /solicitud/oferta/:idSolicitud [put]
+func (c *OfertaController) Put() {
+	solicitudID, ok := leerIDRuta(&c.Controller, ":idSolicitud",
+		"El identificador de la solicitud debe ser un entero positivo")
+	if !ok {
+		return
+	}
+	var entrada models.OfertaActualizacion
+	if !decodificarCuerpo(&c.Controller, &entrada) {
+		return
+	}
+	if ofertaServicio == nil {
+		utils.WriteError(&c.Controller, http.StatusInternalServerError,
+			"El servicio de ofertas no está configurado", nil)
+		return
+	}
+	oferta, err := ofertaServicio.Actualizar(c.Ctx.Request.Context(), solicitudID, entrada)
+	if err != nil {
+		responderErrorSolicitud(&c.Controller, err)
+		return
+	}
+	mensaje := "Oferta actualizada"
+	if entrada.Reconfirmar {
+		mensaje = "Oferta reconfirmada"
+	}
+	utils.WriteSuccess(&c.Controller, http.StatusOK, mensaje, oferta)
 }

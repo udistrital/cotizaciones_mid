@@ -120,7 +120,9 @@ type versionOfertaCRUD struct {
 	SoporteCotizacion  string  `json:"SoporteCotizacion"`
 	AnteriorId         *idCRUD `json:"AnteriorId"`
 	RegistroActual     bool    `json:"RegistroActual"`
+	EstadoId           int     `json:"EstadoId"`
 	Activo             bool    `json:"Activo"`
+	FechaCreacion      string  `json:"FechaCreacion"`
 }
 
 type itemOfertaCRUD struct {
@@ -786,13 +788,19 @@ func consultarDocumentosOferta(ctx context.Context, ofertaID int) ([]models.Docu
 		}
 		documentos = append(documentos, doc)
 	}
+	ordenarDocumentosOferta(documentos)
+	return documentos, nil
+}
+
+// ordenarDocumentosOferta ordena por documento requerido y, dentro de cada
+// uno, por id.
+func ordenarDocumentosOferta(documentos []models.DocumentoOferta) {
 	sort.SliceStable(documentos, func(i, j int) bool {
 		if documentos[i].DocumentoRequeridoId != documentos[j].DocumentoRequeridoId {
 			return documentos[i].DocumentoRequeridoId < documentos[j].DocumentoRequeridoId
 		}
 		return documentos[i].Id < documentos[j].Id
 	})
-	return documentos, nil
 }
 
 // ── Lecturas genéricas al CRUD ─────────────────────────────────────────────
