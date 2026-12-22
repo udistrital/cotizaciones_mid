@@ -18,22 +18,21 @@ import (
 	"github.com/udistrital/cotizaciones_mid/models"
 )
 
-// Códigos provisionales de la máquina de estados de participación del
-// proveedor. Se usan como fallback mientras el catálogo EST_POST_COT no
-// contenga estos valores en Parámetros. Cuando el catálogo exista, el código
-// resuelto desde su Id tiene prioridad sobre la derivación.
+// Códigos definitivos de la máquina de estados de participación del proveedor
+// en el catálogo EST_POST_COT. Se conservan como fallback de derivación cuando
+// el catálogo no está disponible en Parámetros; si existe, el código resuelto
+// desde el EstadoId de la oferta tiene prioridad.
 const (
-	EstadoPostulacionBorrador            = "BORRADOR"
-	EstadoPostulacionVencida             = "VENCIDA"
-	EstadoPostulacionOfertaEnviada       = "OFERTA_ENVIADA"
-	EstadoPostulacionPendienteAjuste     = "PENDIENTE_AJUSTE"
-	EstadoPostulacionAjusteConfirmado    = "AJUSTE_CONFIRMADO"
-	EstadoPostulacionSinAjusteConfirmado = "SIN_AJUSTE_CONFIRMADO"
-	EstadoPostulacionEnEvaluacion        = "EN_EVALUACION"
-	EstadoPostulacionNoAdjudicada        = "NO_ADJUDICADA"
-	EstadoPostulacionAdjudicada          = "ADJUDICADA"
-	EstadoPostulacionNoAdjudicadaConf    = "NO_ADJUDICADA_CONFIRMADA"
-	EstadoPostulacionAdjudicadaConf      = "ADJUDICADA_CONFIRMADA"
+	EstadoPostulacionAplicando        = "APLICANDO_POST"
+	EstadoPostulacionVencida          = "VENCIDA_POST"
+	EstadoPostulacionOfertaEnviada    = "OFERTA_ENVIADA_POST"
+	EstadoPostulacionPendienteAjuste  = "PEND_AJUSTE_POST"
+	EstadoPostulacionAjusteConfirmado = "AJUSTE_CONF_POST"
+	EstadoPostulacionEnEvaluacion     = "EN_EVALUACION_POST"
+	EstadoPostulacionNoAdjudicada     = "NO_ADJUDICADA_POST"
+	EstadoPostulacionAdjudicada       = "ADJUDICADA_POST"
+	EstadoPostulacionNoAdjudicadaConf = "NO_ADJUDIC_CONF_POST"
+	EstadoPostulacionAdjudicadaConf   = "ADJUDICADA_CONF_POST"
 )
 
 // Grupos de filtros rápidos de la bandeja del proveedor.
@@ -57,28 +56,26 @@ const (
 
 // Estados de postulación que pertenecen a la máquina de estados acordada.
 var estadosPostulacionProveedor = map[string]bool{
-	EstadoPostulacionBorrador:            true,
-	EstadoPostulacionVencida:             true,
-	EstadoPostulacionOfertaEnviada:       true,
-	EstadoPostulacionPendienteAjuste:     true,
-	EstadoPostulacionAjusteConfirmado:    true,
-	EstadoPostulacionSinAjusteConfirmado: true,
-	EstadoPostulacionEnEvaluacion:        true,
-	EstadoPostulacionNoAdjudicada:        true,
-	EstadoPostulacionAdjudicada:          true,
-	EstadoPostulacionNoAdjudicadaConf:    true,
-	EstadoPostulacionAdjudicadaConf:      true,
+	EstadoPostulacionAplicando:        true,
+	EstadoPostulacionVencida:          true,
+	EstadoPostulacionOfertaEnviada:    true,
+	EstadoPostulacionPendienteAjuste:  true,
+	EstadoPostulacionAjusteConfirmado: true,
+	EstadoPostulacionEnEvaluacion:     true,
+	EstadoPostulacionNoAdjudicada:     true,
+	EstadoPostulacionAdjudicada:       true,
+	EstadoPostulacionNoAdjudicadaConf: true,
+	EstadoPostulacionAdjudicadaConf:   true,
 }
 
 var gruposEstadoPostulacionProveedor = map[string]map[string]bool{
 	GrupoProveedorTodas:             {},
-	GrupoProveedorPorResponder:      {EstadoPostulacionBorrador: true},
+	GrupoProveedorPorResponder:      {EstadoPostulacionAplicando: true},
 	GrupoProveedorConModificaciones: {EstadoPostulacionPendienteAjuste: true},
 	GrupoProveedorRespondidas: {
-		EstadoPostulacionOfertaEnviada:       true,
-		EstadoPostulacionAjusteConfirmado:    true,
-		EstadoPostulacionSinAjusteConfirmado: true,
-		EstadoPostulacionEnEvaluacion:        true,
+		EstadoPostulacionOfertaEnviada:    true,
+		EstadoPostulacionAjusteConfirmado: true,
+		EstadoPostulacionEnEvaluacion:     true,
 	},
 	GrupoProveedorCerradas: {
 		EstadoPostulacionVencida:          true,
@@ -824,7 +821,7 @@ func derivarEstadoPostulacion(
 	}
 	if !tieneOferta {
 		if abierta {
-			return EstadoPostulacionBorrador, false
+			return EstadoPostulacionAplicando, false
 		}
 		return EstadoPostulacionVencida, false
 	}
@@ -870,7 +867,7 @@ func esEstadoRecepcionProveedor(codigo string) bool {
 
 func esEstadoEvaluacionProveedor(codigo string) bool {
 	switch codigo {
-	case "EN_EVALUACION_COT", "APROBACION_ORD_COT", "EN_EVALUACION", "CERRADA":
+	case "EN_EVALUACION_COT", "APROBACION_ORD_COT", "EN_EVALUACION_POST", "CERRADA":
 		return true
 	default:
 		return false

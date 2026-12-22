@@ -70,7 +70,16 @@ func catalogosProveedorPrueba() *resolvedorListadoFalso {
 				8199: "ADJUDICADA_COT",
 			},
 			"EST_POST_COT": {
-				9001: "PENDIENTE_AJUSTE",
+				8541: "APLICANDO_POST",
+				8542: "OFERTA_ENVIADA_POST",
+				8543: "PEND_AJUSTE_POST",
+				8544: "AJUSTE_CONF_POST",
+				8545: "EN_EVALUACION_POST",
+				8546: "ADJUDICADA_POST",
+				8547: "NO_ADJUDICADA_POST",
+				8548: "ADJUDICADA_CONF_POST",
+				8549: "NO_ADJUDIC_CONF_POST",
+				8550: "VENCIDA_POST",
 			},
 			"TIP_NEC_COT": {8213: "BIEN"},
 		},
@@ -96,7 +105,7 @@ func fixturesProveedorPrueba() map[string]string {
 			{"Id":202,"RelSolicitudCotizacionProveedorId":{"Id":4},"Activo":true}
 		]}`,
 		"hist_mst_cotizacion": `{"Success":true,"Status":"200","Data":[
-			{"Id":300,"MstCotizacionId":{"Id":200},"EstadoId":9001,"FechaEnvio":"2026-12-03","RegistroActual":true,"Activo":true},
+			{"Id":300,"MstCotizacionId":{"Id":200},"EstadoId":8543,"FechaEnvio":"2026-12-03","RegistroActual":true,"Activo":true},
 			{"Id":302,"MstCotizacionId":{"Id":202},"EstadoId":0,"FechaEnvio":"2026-11-30","RegistroActual":true,"Activo":true}
 		]}`,
 		"decision_solicitante": `{"Success":true,"Status":"200","Data":[{"Id":400,"RelSolicitudCotizacionProveedorId":{"Id":4},"ResultadoId":1,"Activo":true}]}`,
@@ -137,6 +146,11 @@ func TestListarProveedorDerivaEstadosYVisibilidad(t *testing.T) {
 	}
 	if porRaiz[10].estado != EstadoPostulacionPendienteAjuste {
 		t.Fatalf("raíz 10 estado = %q", porRaiz[10].estado)
+	}
+	for _, fila := range resultado.Data {
+		if fila.SolicitudId == 10 && fila.EstadoPostulacionId != 8543 {
+			t.Fatalf("raíz 10 EstadoPostulacionId = %d, se esperaba 8543", fila.EstadoPostulacionId)
+		}
 	}
 	if porRaiz[11].estado != EstadoPostulacionVencida {
 		t.Fatalf("raíz 11 estado = %q", porRaiz[11].estado)
@@ -262,12 +276,11 @@ func TestDerivarEstadoPostulacionMaquinaEstados(t *testing.T) {
 		decisionRaiz bool
 		esperado     string
 	}{
-		{"borrador abierto sin oferta", "ENVIADA_PROV_COT", abierta, false, "", false, false, EstadoPostulacionBorrador},
+		{"borrador abierto sin oferta", "ENVIADA_PROV_COT", abierta, false, "", false, false, EstadoPostulacionAplicando},
 		{"vencida cerrada sin oferta", "ENVIADA_PROV_COT", cerrada, false, "", false, false, EstadoPostulacionVencida},
 		{"oferta enviada en recepción", "ENVIADA_PROV_COT", abierta, true, "", false, false, EstadoPostulacionOfertaEnviada},
 		{"pendiente ajuste persistido", "EN_EVALUACION_COT", cerrada, true, EstadoPostulacionPendienteAjuste, false, false, EstadoPostulacionPendienteAjuste},
 		{"ajuste confirmado persistido", "EN_EVALUACION_COT", cerrada, true, EstadoPostulacionAjusteConfirmado, false, false, EstadoPostulacionAjusteConfirmado},
-		{"sin ajuste confirmado persistido", "EN_EVALUACION_COT", cerrada, true, EstadoPostulacionSinAjusteConfirmado, false, false, EstadoPostulacionSinAjusteConfirmado},
 		{"en evaluación", "EN_EVALUACION_COT", cerrada, true, "", false, false, EstadoPostulacionEnEvaluacion},
 		{"adjudicada", "ADJUDICADA_COT", cerrada, true, "", true, true, EstadoPostulacionAdjudicada},
 		{"no adjudicada", "ADJUDICADA_COT", cerrada, true, "", false, true, EstadoPostulacionNoAdjudicada},
