@@ -43,3 +43,12 @@ type OferentesSolicitudData struct {
 	Proveedores          []int                `json:"Proveedores"`
 	IdentidadProveedores []IdentidadProveedor `json:"IdentidadProveedores"`
 }
+
+// OferentesSolicitudAPIResponse documenta el envelope exitoso tipado para
+// Swagger. La respuesta HTTP real se serializa mediante utils.APIResponse.
+type OferentesSolicitudAPIResponse struct {
+	Success bool                   `json:"Success"`
+	Status  string                 `json:"Status"`
+	Message string                 `json:"Message"`
+	Data    OferentesSolicitudData `json:"Data"`
+}

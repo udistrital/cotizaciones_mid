@@ -30,13 +30,10 @@ Los contratos de los CRUD consumidos están en `docs/contratos/`:
 
 `GET /v1/solicitudes-cotizacion/oferentes/{solicitudId}` consulta, por el
 identificador raíz de `mst_solicitud_cotizacion`, las asociaciones activas de
-`rel_solicitud_cotizacion_proveedor`. La respuesta `Data` contiene ese
-`SolicitudId`, una lista `Proveedores` de identificadores numéricos únicos y
-`IdentidadProveedores`, con documento NIT, nombre completo y tipo de persona
-vinculados por `ProveedorId`. Los datos ausentes o ambiguos se indican mediante
-un estado explícito. La asociación no demuestra que se haya presentado una
-cotización. Una solicitud activa sin asociaciones responde `200 OK` con listas
-vacías; una solicitud inexistente o inactiva responde `404 Not Found`.
+proveedores. El contrato HTTP canónico —incluidos el envelope, los códigos de
+respuesta y la diferencia entre solicitud inexistente y solicitud sin
+asociaciones— está en
+[`openspec/specs/consulta-oferentes-solicitud/spec.md`](openspec/specs/consulta-oferentes-solicitud/spec.md).
 
 ## Configuración
 

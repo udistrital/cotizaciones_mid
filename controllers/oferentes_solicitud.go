@@ -34,13 +34,13 @@ func (c *OferentesSolicitudController) URLMapping() {
 // GetAll lista proveedores activos asociados y su identidad disponible para
 // la solicitud raíz indicada.
 // @Title Get All Oferentes de Solicitud
-// @Description Consulta proveedores asociados a la solicitud raíz. Si está activa y no tiene asociaciones devuelve listas vacías; si no existe o está inactiva responde 404. La asociación no acredita la presentación de una cotización.
+// @Description Consulta proveedores asociados a la solicitud raíz. Una solicitud activa sin asociaciones devuelve HTTP 200 con Data.Proveedores y Data.IdentidadProveedores vacíos; una solicitud inexistente o inactiva responde HTTP 404. El envelope completo es utils.APIResponse; Data contiene SolicitudId, Proveedores e IdentidadProveedores. La asociación no acredita la presentación de una cotización. Ver openspec/specs/consulta-oferentes-solicitud/spec.md.
 // @Param solicitudId path int true "Id raíz de mst_solicitud_cotizacion"
-// @Success 200 {object} models.OferentesSolicitudData
-// @Failure 400 identificador inválido
-// @Failure 404 solicitud de cotización no encontrada o inactiva
-// @Failure 500 servicio no configurado
-// @Failure 502 CRUD de dependencia no disponible o respuesta inconsistente
+// @Success 200 {object} models.OferentesSolicitudAPIResponse "Envelope estándar con Data tipado como models.OferentesSolicitudData"
+// @Failure 400 {object} utils.APIResponse "Identificador inválido; Data es null"
+// @Failure 404 {object} utils.APIResponse "Solicitud no encontrada o inactiva; Data es null"
+// @Failure 500 {object} utils.APIResponse "Servicio no configurado; Data es null"
+// @Failure 502 {object} utils.APIResponse "Dependencia no disponible o respuesta inconsistente; Data es null"
 // @router /solicitudes-cotizacion/oferentes/:solicitudId [get]
 func (c *OferentesSolicitudController) GetAll() {
 	solicitudID, ok := leerIDRuta(&c.Controller, ":solicitudId",

@@ -189,8 +189,294 @@ func tieneEstructuraPDF(contenido []byte) bool {
 		return bytes.Contains(seccionXRef, []byte("trailer")) &&
 			bytes.Contains(seccionXRef, []byte("/Root"))
 	}
-	return bytes.Contains(seccionXRef, []byte("/Type /XRef")) &&
-		bytes.Contains(seccionXRef, []byte("/Root"))
+	return tieneEstructuraXRefStreamPDF(seccionXRef)
+}
+
+func tieneEstructuraXRefStreamPDF(seccion []byte) bool {
+	indice := 0
+	omitirEspaciosYComentariosPDF(seccion, &indice)
+	for i := 0; i < 2; i++ {
+		if !leerEnteroPDF(seccion, &indice) {
+			return false
+		}
+		omitirEspaciosYComentariosPDF(seccion, &indice)
+	}
+	obj, ok := leerTokenPDF(seccion, &indice)
+	if !ok || obj != "obj" {
+		return false
+	}
+	omitirEspaciosYComentariosPDF(seccion, &indice)
+	if indice+1 >= len(seccion) || seccion[indice] != '<' || seccion[indice+1] != '<' {
+		return false
+	}
+	indice += 2
+
+	tipoVisto := false
+	tipoXRef := false
+	raizVisto := false
+	for {
+		omitirEspaciosYComentariosPDF(seccion, &indice)
+		if indice+1 < len(seccion) && seccion[indice] == '>' && seccion[indice+1] == '>' {
+			indice += 2
+			break
+		}
+		clave, ok := leerNombrePDF(seccion, &indice)
+		if !ok {
+			return false
+		}
+		omitirEspaciosYComentariosPDF(seccion, &indice)
+
+		switch clave {
+		case "Type":
+			if tipoVisto {
+				return false
+			}
+			tipoVisto = true
+			nombre, ok := leerNombrePDF(seccion, &indice)
+			if ok {
+				tipoXRef = nombre == "XRef"
+			} else if !saltarValorPDF(seccion, &indice) {
+				return false
+			}
+		case "Root":
+			if raizVisto || !leerReferenciaPDF(seccion, &indice) {
+				return false
+			}
+			raizVisto = true
+		default:
+			if !saltarValorPDF(seccion, &indice) {
+				return false
+			}
+		}
+	}
+	if !tipoXRef || !raizVisto {
+		return false
+	}
+
+	omitirEspaciosYComentariosPDF(seccion, &indice)
+	stream, ok := leerTokenPDF(seccion, &indice)
+	return ok && stream == "stream" && indice < len(seccion) &&
+		(seccion[indice] == '\r' || seccion[indice] == '\n')
+}
+
+func leerEnteroPDF(datos []byte, indice *int) bool {
+	token, ok := leerTokenPDF(datos, indice)
+	if !ok {
+		return false
+	}
+	numero, err := strconv.Atoi(token)
+	return err == nil && numero >= 0
+}
+
+func leerReferenciaPDF(datos []byte, indice *int) bool {
+	if !leerEnteroPDF(datos, indice) {
+		return false
+	}
+	omitirEspaciosYComentariosPDF(datos, indice)
+	if !leerEnteroPDF(datos, indice) {
+		return false
+	}
+	omitirEspaciosYComentariosPDF(datos, indice)
+	referencia, ok := leerTokenPDF(datos, indice)
+	return ok && referencia == "R"
+}
+
+func leerNombrePDF(datos []byte, indice *int) (string, bool) {
+	if *indice >= len(datos) || datos[*indice] != '/' {
+		return "", false
+	}
+	*indice++
+	inicio := *indice
+	for *indice < len(datos) &&
+		!esEspacioPDF(datos[*indice]) && !esDelimitadorPDF(datos[*indice]) {
+		*indice++
+	}
+	return string(datos[inicio:*indice]), true
+}
+
+func leerTokenPDF(datos []byte, indice *int) (string, bool) {
+	if *indice >= len(datos) ||
+		esEspacioPDF(datos[*indice]) || esDelimitadorPDF(datos[*indice]) {
+		return "", false
+	}
+	inicio := *indice
+	for *indice < len(datos) &&
+		!esEspacioPDF(datos[*indice]) && !esDelimitadorPDF(datos[*indice]) {
+		*indice++
+	}
+	return string(datos[inicio:*indice]), true
+}
+
+func omitirEspaciosYComentariosPDF(datos []byte, indice *int) {
+	for *indice < len(datos) {
+		if esEspacioPDF(datos[*indice]) {
+			*indice++
+			continue
+		}
+		if datos[*indice] == '%' {
+			for *indice < len(datos) && datos[*indice] != '\r' && datos[*indice] != '\n' {
+				*indice++
+			}
+			continue
+		}
+		return
+	}
+}
+
+func esEspacioPDF(caracter byte) bool {
+	switch caracter {
+	case 0, '\t', '\n', '\f', '\r', ' ':
+		return true
+	default:
+		return false
+	}
+}
+
+func esDelimitadorPDF(caracter byte) bool {
+	switch caracter {
+	case '(', ')', '<', '>', '[', ']', '/', '%':
+		return true
+	default:
+		return false
+	}
+}
+
+func saltarValorPDF(datos []byte, indice *int) bool {
+	omitirEspaciosYComentariosPDF(datos, indice)
+	if *indice >= len(datos) {
+		return false
+	}
+
+	switch datos[*indice] {
+	case '/':
+		_, ok := leerNombrePDF(datos, indice)
+		return ok
+	case '(':
+		return saltarCadenaLiteralPDF(datos, indice)
+	case '[':
+		return saltarValorCompuestoPDF(datos, indice, '[')
+	case '<':
+		if *indice+1 < len(datos) && datos[*indice+1] == '<' {
+			return saltarValorCompuestoPDF(datos, indice, '<')
+		}
+		*indice++
+		for *indice < len(datos) && datos[*indice] != '>' {
+			*indice++
+		}
+		if *indice >= len(datos) {
+			return false
+		}
+		*indice++
+		return true
+	default:
+		token, ok := leerTokenPDF(datos, indice)
+		if !ok {
+			return false
+		}
+		if _, err := strconv.Atoi(token); err == nil {
+			despuesDelPrimerEntero := *indice
+			omitirEspaciosYComentariosPDF(datos, indice)
+			if leerEnteroPDF(datos, indice) {
+				omitirEspaciosYComentariosPDF(datos, indice)
+				referencia, ok := leerTokenPDF(datos, indice)
+				if ok && referencia == "R" {
+					return true
+				}
+			}
+			*indice = despuesDelPrimerEntero
+		}
+		return true
+	}
+}
+
+func saltarCadenaLiteralPDF(datos []byte, indice *int) bool {
+	*indice++
+	profundidad := 1
+	for *indice < len(datos) {
+		switch datos[*indice] {
+		case '\\':
+			*indice++
+			if *indice < len(datos) {
+				if datos[*indice] == '\r' && *indice+1 < len(datos) && datos[*indice+1] == '\n' {
+					*indice += 2
+					continue
+				}
+				*indice++
+			}
+		case '(':
+			profundidad++
+			*indice++
+		case ')':
+			profundidad--
+			*indice++
+			if profundidad == 0 {
+				return true
+			}
+		default:
+			*indice++
+		}
+	}
+	return false
+}
+
+func saltarValorCompuestoPDF(datos []byte, indice *int, apertura byte) bool {
+	pila := []byte{apertura}
+	*indice++
+	if apertura == '<' {
+		*indice++
+	}
+	for len(pila) > 0 {
+		omitirEspaciosYComentariosPDF(datos, indice)
+		if *indice >= len(datos) {
+			return false
+		}
+
+		switch datos[*indice] {
+		case '(':
+			if !saltarCadenaLiteralPDF(datos, indice) {
+				return false
+			}
+		case '[':
+			pila = append(pila, '[')
+			*indice++
+		case ']':
+			if pila[len(pila)-1] != '[' {
+				return false
+			}
+			pila = pila[:len(pila)-1]
+			*indice++
+		case '<':
+			if *indice+1 < len(datos) && datos[*indice+1] == '<' {
+				pila = append(pila, '<')
+				*indice += 2
+				continue
+			}
+			*indice++
+			for *indice < len(datos) && datos[*indice] != '>' {
+				*indice++
+			}
+			if *indice >= len(datos) {
+				return false
+			}
+			*indice++
+		case '>':
+			if *indice+1 >= len(datos) || datos[*indice+1] != '>' ||
+				pila[len(pila)-1] != '<' {
+				return false
+			}
+			pila = pila[:len(pila)-1]
+			*indice += 2
+		case '/':
+			if _, ok := leerNombrePDF(datos, indice); !ok {
+				return false
+			}
+		default:
+			if _, ok := leerTokenPDF(datos, indice); !ok {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func validarEstructuraXLSX(contenido []byte) error {

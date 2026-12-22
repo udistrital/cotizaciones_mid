@@ -22,6 +22,8 @@ func TestValidarArchivoGestionDocumentalAceptaFormatosPermitidos(t *testing.T) {
 		datos  []byte
 	}{
 		{"anexo.pdf", "application/pdf", pdfGestionDocumentalDePrueba()},
+		{"xref-separado.pdf", "application/pdf", pdfGestionDocumentalXRefStreamDePrueba(" ", "XRef", "", "")},
+		{"xref-sin-separador.pdf", "application/pdf", pdfGestionDocumentalXRefStreamDePrueba("", "XRef", "", "")},
 		{"anexo.html", "text/html", htmlGestionDocumentalDePrueba()},
 		{"anexo.png", "image/png", imagenGestionDocumentalDePrueba(t, "png")},
 		{"anexo.jpg", "image/jpeg", imagenGestionDocumentalDePrueba(t, "jpeg")},
@@ -247,6 +249,57 @@ func TestValidarArchivoGestionDocumentalAceptaMIMEAlternativosVerificados(t *tes
 	}
 }
 
+func TestTieneEstructuraPDFReconoceSeparadoresValidosEnXRefStream(t *testing.T) {
+	casos := []struct {
+		nombre    string
+		separador string
+	}{
+		{nombre: "espacio", separador: " "},
+		{nombre: "sin espacio", separador: ""},
+		{nombre: "tabulador", separador: "\t"},
+		{nombre: "salto de línea", separador: "\n"},
+		{nombre: "comentario", separador: "% comentario\n"},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			pdf := pdfGestionDocumentalXRefStreamDePrueba(caso.separador, "XRef", "", "")
+			if !tieneEstructuraPDF(pdf) {
+				t.Fatal("se rechazó un XRef stream con separadores PDF válidos")
+			}
+		})
+	}
+}
+
+func TestTieneEstructuraPDFExigeXRefEnElDiccionarioReferenciado(t *testing.T) {
+	casos := []struct {
+		nombre           string
+		contenidoPrevio  string
+		extraDiccionario string
+	}{
+		{
+			nombre:           "nombre dentro de una cadena",
+			extraDiccionario: " /Nota (/Type /XRef)",
+		},
+		{
+			nombre:           "nombre dentro de un comentario",
+			extraDiccionario: " % /Type /XRef\n",
+		},
+		{
+			nombre:          "nombre anterior a la sección indicada por startxref",
+			contenidoPrevio: "% /Type /XRef\n",
+		},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			pdf := pdfGestionDocumentalXRefStreamDePrueba(
+				" ", "Catalog", caso.contenidoPrevio, caso.extraDiccionario)
+			if tieneEstructuraPDF(pdf) {
+				t.Fatal("se aceptó /XRef fuera del valor /Type del diccionario XRef")
+			}
+		})
+	}
+}
+
 func pdfGestionDocumentalDePrueba() []byte {
 	var documento bytes.Buffer
 	documento.WriteString("%PDF-1.4\n")
@@ -261,6 +314,43 @@ func pdfGestionDocumentalDePrueba() []byte {
 	fmt.Fprintf(&documento,
 		"trailer\n<< /Size 3 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n",
 		offsetXRef)
+	if documento.Len() < 800 {
+		documento.Write(bytes.Repeat([]byte(" "), 800-documento.Len()))
+	}
+	return documento.Bytes()
+}
+
+func pdfGestionDocumentalXRefStreamDePrueba(
+	separador, tipo, contenidoPrevio, extraDiccionario string,
+) []byte {
+	var documento bytes.Buffer
+	documento.WriteString("%PDF-1.5\n")
+	documento.WriteString(contenidoPrevio)
+
+	offsetCatalogo := documento.Len()
+	documento.WriteString("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+	offsetPaginas := documento.Len()
+	documento.WriteString("2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n")
+	offsetXRef := documento.Len()
+
+	entradaXRef := func(tipo byte, offset int, generacion uint16) []byte {
+		return []byte{
+			tipo,
+			byte(offset >> 24), byte(offset >> 16), byte(offset >> 8), byte(offset),
+			byte(generacion >> 8), byte(generacion),
+		}
+	}
+	datosXRef := []byte{0, 0, 0, 0, 0, 255, 255}
+	datosXRef = append(datosXRef, entradaXRef(1, offsetCatalogo, 0)...)
+	datosXRef = append(datosXRef, entradaXRef(1, offsetPaginas, 0)...)
+	datosXRef = append(datosXRef, entradaXRef(1, offsetXRef, 0)...)
+
+	fmt.Fprintf(&documento,
+		"3 0 obj\n<< /Type%s/%s /Size 4 /Root 1 0 R /W [1 4 2] /Length %d%s >>\nstream\n",
+		separador, tipo, len(datosXRef), extraDiccionario)
+	documento.Write(datosXRef)
+	documento.WriteString("\nendstream\nendobj\nstartxref\n")
+	fmt.Fprintf(&documento, "%d\n%%%%EOF\n", offsetXRef)
 	if documento.Len() < 800 {
 		documento.Write(bytes.Repeat([]byte(" "), 800-documento.Len()))
 	}
