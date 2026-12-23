@@ -25,6 +25,10 @@ type ResumenOferta struct {
 	ItemsSolicitud    int           `json:"ItemsSolicitud"`
 	Documentos        int           `json:"Documentos"`
 	Totales           TotalesOferta `json:"Totales"`
+	// EstadoId y EstadoCodigo son el estado de la postulación (EST_POST_COT)
+	// de la versión vigente.
+	EstadoId     int    `json:"EstadoId"`
+	EstadoCodigo string `json:"EstadoCodigo"`
 }
 
 // InvitacionOferta es una fila del listado: un proveedor invitado a la
@@ -70,6 +74,10 @@ type VersionOferta struct {
 	Descuentos         *string `json:"Descuentos"`
 	Observaciones      *string `json:"Observaciones"`
 	SoporteCotizacion  string  `json:"SoporteCotizacion"`
+	// EstadoId y EstadoCodigo son el estado de la postulación (EST_POST_COT)
+	// de la versión. EstadoCodigo va vacío si el Id no está en el catálogo.
+	EstadoId     int    `json:"EstadoId"`
+	EstadoCodigo string `json:"EstadoCodigo"`
 }
 
 // VersionResumen identifica una versión en la lista de versiones.
@@ -180,4 +188,39 @@ type DocumentoOfertaRegistro struct {
 type OfertaActualizacion struct {
 	Reconfirmar bool `json:"Reconfirmar"`
 	OfertaRegistro
+}
+
+// CambioEstadoOfertaEntrada es el cuerpo de
+// POST /v1/solicitud/oferta/estado/:idSolicitud. El proveedor se toma de la
+// sesión.
+type CambioEstadoOfertaEntrada struct {
+	// Accion es la acción que se ejecuta. Por ahora solo ENVIAR: pasa la
+	// oferta de APLICANDO_POST a OFERTA_ENVIADA_POST.
+	Accion string `json:"Accion"`
+	// Justificacion es opcional; si no viene se registra un motivo por
+	// defecto en el historial de estados de la oferta.
+	Justificacion string `json:"Justificacion"`
+}
+
+// EstadoOferta es un estado de la postulación: su Id en Parámetros y su
+// código.
+type EstadoOferta struct {
+	Id     int    `json:"Id"`
+	Codigo string `json:"Codigo"`
+}
+
+// CambioEstadoOferta es la respuesta del cambio de estado de la oferta.
+type CambioEstadoOferta struct {
+	SolicitudId int `json:"SolicitudId"`
+	// OfertaId es el de mst_cotizacion y VersionId el de la versión
+	// (hist_mst_cotizacion) cuyo estado cambió.
+	OfertaId             int          `json:"OfertaId"`
+	VersionId            int          `json:"VersionId"`
+	Accion               string       `json:"Accion"`
+	EstadoAnterior       EstadoOferta `json:"EstadoAnterior"`
+	EstadoNuevo          EstadoOferta `json:"EstadoNuevo"`
+	ResponsableTerceroId int          `json:"ResponsableTerceroId"`
+	Justificacion        string       `json:"Justificacion"`
+	// FechaEnvio es la nueva fecha de envío de la versión.
+	FechaEnvio string `json:"FechaEnvio"`
 }

@@ -60,11 +60,16 @@ var gruposRegistroOferta = []GrupoRol{GrupoProveedor}
 // ofertas.
 var estadosRecepcionOfertas = []string{EstadoEnviada}
 
-// estadoOfertaSinDefinir es el EstadoId que se guarda en cada versión de la
-// oferta. El CRUD lo exige, pero los estados de la postulación aún no tienen
-// Ids en Parámetros.
-// TODO(#124): resolver el estado por código cuando exista en Parámetros.
-const estadoOfertaSinDefinir = 0
+// endpointEstadoHistOferta es el historial de estados de la oferta (#124).
+const endpointEstadoHistOferta = "hist_mst_cotizacion_estado_hist"
+
+// Motivos que se registran en el historial de estados de la oferta.
+const (
+	motivoRegistroOferta = "Registro de la oferta"
+	motivoEnvioOferta    = "Envío de la oferta"
+	motivoAjusteOferta   = "Ajuste de la oferta después de una modificación de la solicitud"
+	motivoReconfirmacion = "Reconfirmación de la oferta después de una modificación de la solicitud"
+)
 
 // patronUUID valida el formato de SoporteCotizacion (columna uuid).
 var patronUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -108,9 +113,8 @@ func (s *OfertaService) Registrar(ctx context.Context, solicitudID int, entrada 
 	if solicitudID <= 0 {
 		return models.OfertaDetalle{}, errorSolicitud(http.StatusBadRequest, msgSolicitudIDInvalido, nil)
 	}
-	if s.parametros == nil || s.sesion == nil || s.config.TipoParametroEstadoSolicitud == "" {
-		return models.OfertaDetalle{}, errorSolicitud(http.StatusInternalServerError, msgOfertaNoConfigurada,
-			errors.New("faltan Parámetros, la sesión o el tipo de parámetro del estado"))
+	if err := s.verificarConfiguracion(); err != nil {
+		return models.OfertaDetalle{}, err
 	}
 	ahora := s.ahora().In(zonaColombia)
 	vencimiento, err := validarRegistroOferta(entrada, ahora)
@@ -166,8 +170,14 @@ func (s *OfertaService) Registrar(ctx context.Context, solicitudID int, entrada 
 		return models.OfertaDetalle{}, err
 	}
 
+	estadosOferta, err := resolverEstadosPostulacion(ctx, s.parametros, s.config.TipoParametroEstadoPostulacion)
+	if err != nil {
+		return models.OfertaDetalle{}, err
+	}
+
 	escritor := &escritorOferta{usuarioID: sesion.TerceroId}
-	detalle, err := escritor.escribir(ctx, invitacion.Id, entrada, vencimiento, ahora, requeridos)
+	detalle, err := escritor.escribir(ctx, invitacion.Id, entrada, vencimiento, ahora, requeridos,
+		models.EstadoOferta{Id: estadosOferta[EstadoPostAplicando], Codigo: EstadoPostAplicando})
 	if err != nil {
 		escritor.revertir(ctx)
 		return models.OfertaDetalle{}, err
@@ -390,7 +400,7 @@ type ofertaEscrita struct {
 }
 
 func (e *escritorOferta) escribir(ctx context.Context, invitacionID int, entrada models.OfertaRegistro,
-	vencimiento, ahora time.Time, requeridos map[int]requeridoCRUD) (ofertaEscrita, error) {
+	vencimiento, ahora time.Time, requeridos map[int]requeridoCRUD, estado models.EstadoOferta) (ofertaEscrita, error) {
 	ofertaID, err := e.crear(ctx, endpointOferta, map[string]any{
 		"RelSolicitudCotizacionProveedorId": map[string]any{"Id": invitacionID},
 		"UsuarioCreacionId":                 e.usuarioID,
@@ -412,10 +422,13 @@ func (e *escritorOferta) escribir(ctx context.Context, invitacionID int, entrada
 		"Observaciones":      entrada.Observaciones,
 		"SoporteCotizacion":  soporte,
 		"RegistroActual":     true,
-		"EstadoId":           estadoOfertaSinDefinir,
+		"EstadoId":           estado.Id,
 		"UsuarioCreacionId":  e.usuarioID,
 	})
 	if err != nil {
+		return ofertaEscrita{}, err
+	}
+	if err := e.registrarEstado(ctx, versionID, estado.Id, motivoRegistroOferta); err != nil {
 		return ofertaEscrita{}, err
 	}
 
@@ -499,10 +512,25 @@ func (e *escritorOferta) escribir(ctx context.Context, invitacionID int, entrada
 			Descuentos:         entrada.Descuentos,
 			Observaciones:      entrada.Observaciones,
 			SoporteCotizacion:  soporte,
+			EstadoId:           estado.Id,
+			EstadoCodigo:       estado.Codigo,
 		},
 		items:      items,
 		documentos: documentos,
 	}, nil
+}
+
+// registrarEstado agrega al historial de estados de la oferta el estado de la
+// versión.
+func (e *escritorOferta) registrarEstado(ctx context.Context, versionID, estadoID int, motivo string) error {
+	_, err := e.crear(ctx, endpointEstadoHistOferta, map[string]any{
+		"HistMstCotizacionId":  map[string]any{"Id": versionID},
+		"EstadoHistId":         estadoID,
+		"ResponsableTerceroId": e.usuarioID,
+		"Justificacion":        motivo,
+		"UsuarioCreacionId":    e.usuarioID,
+	})
+	return err
 }
 
 // crear hace el POST al CRUD de cotizaciones y anota el registro creado.

@@ -85,7 +85,9 @@ func main() {
 	controllers.ConfigurarOfertaService(services.NewOfertaService(
 		services.OfertaConfig{
 			TipoParametroEstadoSolicitud: tipoEstadoSolicitud,
-			Roles:                        roles,
+			TipoParametroEstadoPostulacion: textoEnvODefecto(
+				"COTIZACIONES_TIPO_PARAMETRO_ESTADO_POSTULACION", "EST_POST_COT"),
+			Roles: roles,
 		},
 		parametros,
 		sesion,

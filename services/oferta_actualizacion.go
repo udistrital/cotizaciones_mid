@@ -21,6 +21,13 @@ const (
 	msgValidezOfertaVencida = "La validez de la oferta vigente ya venció; para mantenerla actualícela con una nueva FechaVencimiento"
 	msgReconfirmarSinItems  = "Ningún ítem de la oferta sigue vigente en la solicitud; actualice la oferta"
 	msgActualizarOferta     = "No fue posible actualizar la oferta"
+	msgReconfirmarBorrador  = "La oferta todavía no se ha enviado; no hay nada que reconfirmar"
+	msgOfertaNoModificable  = "La oferta no se puede modificar en su estado actual"
+	msgAccionOfertaInvalida = "Accion no es válida; la acción disponible es ENVIAR"
+	msgOfertaNoEnviable     = "La oferta ya fue enviada o no se puede enviar en su estado actual"
+	msgEnvioSinItems        = "La oferta no cotiza ningún ítem; actualícela antes de enviarla"
+	msgEnvioItemNoVigente   = "La oferta cotiza un ítem que ya no está vigente en la solicitud; actualícela antes de enviarla"
+	msgEnviarOferta         = "No fue posible enviar la oferta"
 )
 
 // estadosAjusteOferta son los estados de la solicitud en los que el proveedor
@@ -43,6 +50,8 @@ type ofertaActual struct {
 	versiones []versionOfertaCRUD
 	vigente   versionOfertaCRUD
 	items     []itemOfertaCRUD
+	// relaciones da, por Id del ítem, el Id de su relación con la vigente.
+	relaciones map[int]int
 }
 
 // planAjuste es lo que se escribe para crear la nueva versión. Se arma antes
@@ -70,18 +79,29 @@ type planAjuste struct {
 	restauracionVersion map[string]any
 }
 
-// Actualizar crea una nueva versión de la oferta del proveedor de la sesión:
-// con los datos enviados o, si Reconfirmar es true, con los de la versión
-// vigente. La versión anterior queda en el historial.
+// Actualizar cambia la oferta del proveedor de la sesión según el estado de
+// su postulación (EST_POST_COT):
 //
-// Sigue el diagrama de postulación: solo se ajusta con la solicitud en
-// Enviada con modificaciones, antes del cierre, y una sola vez por cada
-// modificación aprobada.
+//   - APLICANDO_POST (borrador, todavía no enviada): se corrige la misma
+//     versión, sin crear historial. Solo con la solicitud Enviada y antes del
+//     cierre. No admite Reconfirmar.
+//   - PEND_AJUSTE_POST, OFERTA_ENVIADA_POST o AJUSTE_CONF_POST: se crea una
+//     versión nueva (en AJUSTE_CONF_POST) con los datos enviados o, si
+//     Reconfirmar es true, con los de la versión vigente. Solo con la
+//     solicitud en Enviada con modificaciones y antes del cierre. Mientras no
+//     esté definido quién deja la oferta en PEND_AJUSTE_POST, en los otros dos
+//     estados se permite un ajuste por cada modificación aprobada, comparando
+//     fechas con el historial de la solicitud.
+//   - Cualquier otro estado: 409.
+//
+// Las ofertas registradas antes del catálogo (estado que no está en
+// EST_POST_COT) se tratan como enviadas.
 //
 // Orden de validación: id y cuerpo (400), sesión (401), rol (403), solicitud
-// (404), proveedor del usuario e invitación (403), estado y fecha de cierre
-// (409), oferta registrada (409), ajuste ya hecho (409), ítems y documentos
-// contra la solicitud (400) y, al reconfirmar, validez de la oferta (409).
+// (404), proveedor del usuario e invitación (403), oferta registrada (409),
+// estado de la oferta (409), estado y fecha de cierre de la solicitud (409),
+// ajuste ya hecho (409), ítems y documentos contra la solicitud (400) y, al
+// reconfirmar, validez de la oferta (409).
 //
 // El CRUD no tiene transacciones: si una escritura falla se deshacen, en
 // orden inverso, las ya hechas y se responde 502.
@@ -89,9 +109,8 @@ func (s *OfertaService) Actualizar(ctx context.Context, solicitudID int, entrada
 	if solicitudID <= 0 {
 		return models.OfertaDetalle{}, errorSolicitud(http.StatusBadRequest, msgSolicitudIDInvalido, nil)
 	}
-	if s.parametros == nil || s.sesion == nil || s.config.TipoParametroEstadoSolicitud == "" {
-		return models.OfertaDetalle{}, errorSolicitud(http.StatusInternalServerError, msgOfertaNoConfigurada,
-			errors.New("faltan Parámetros, la sesión o el tipo de parámetro del estado"))
+	if err := s.verificarConfiguracion(); err != nil {
+		return models.OfertaDetalle{}, err
 	}
 	ahora := s.ahora().In(zonaColombia)
 	var vencimiento time.Time
@@ -107,48 +126,50 @@ func (s *OfertaService) Actualizar(ctx context.Context, solicitudID int, entrada
 		vencimiento = v
 	}
 
-	sesion, err := s.sesion.Resolver(ctx)
+	p, err := s.participacionProveedor(ctx, solicitudID)
 	if err != nil {
 		return models.OfertaDetalle{}, err
 	}
-	if !rolEnGrupos(s.config.Roles, sesion.Roles, gruposRegistroOferta) {
-		return models.OfertaDetalle{}, errorSolicitud(http.StatusForbidden, msgRolNoAutorizado, nil)
-	}
-	cabecera, err := consultarCabeceraOferta(ctx, solicitudID)
+	actual, err := consultarOfertaActual(ctx, p.invitacionID)
 	if err != nil {
 		return models.OfertaDetalle{}, err
 	}
-	proveedorID, err := consultarProveedorPorTercero(ctx, sesion.TerceroId)
+	estadosOferta, err := resolverEstadosPostulacion(ctx, s.parametros, s.config.TipoParametroEstadoPostulacion)
 	if err != nil {
 		return models.OfertaDetalle{}, err
 	}
-	invitacion, err := consultarInvitacionProveedor(ctx, solicitudID, proveedorID)
-	if err != nil {
-		var se *SolicitudError
-		if errors.As(err, &se) && se.StatusCode == http.StatusNotFound {
-			return models.OfertaDetalle{}, errorSolicitud(http.StatusForbidden, msgRegistroNoInvitado, nil)
+	codigo := codigoEstadoOferta(estadosOferta, actual.vigente.EstadoId)
+	switch codigo {
+	case EstadoPostAplicando:
+		if entrada.Reconfirmar {
+			return models.OfertaDetalle{}, errorSolicitud(http.StatusConflict, msgReconfirmarBorrador, nil)
 		}
-		return models.OfertaDetalle{}, err
+		return s.corregirBorrador(ctx, p, actual, entrada.OfertaRegistro, vencimiento, ahora,
+			models.EstadoOferta{Id: actual.vigente.EstadoId, Codigo: codigo})
+	case EstadoPostPendienteAjuste, EstadoPostOfertaEnviada, EstadoPostAjusteConfirmado, "":
+	default:
+		return models.OfertaDetalle{}, errorSolicitud(http.StatusConflict, msgOfertaNoModificable,
+			fmt.Errorf("la versión %d de la oferta está en %q", actual.vigente.Id, codigo))
 	}
-	estados, err := s.verificarEstadoYCierre(ctx, solicitudID, cabecera, ahora, estadosAjusteOferta, msgAjusteNoPermitido)
+
+	estados, err := s.verificarEstadoYCierre(ctx, solicitudID, p.cabecera, ahora, estadosAjusteOferta, msgAjusteNoPermitido)
 	if err != nil {
 		return models.OfertaDetalle{}, err
 	}
-	actual, err := consultarOfertaActual(ctx, invitacion.Id)
-	if err != nil {
-		return models.OfertaDetalle{}, err
-	}
-	aprobacion, err := ultimaAprobacionModificacion(ctx, cabecera.Id, estados[EstadoEnviadaModificada])
-	if err != nil {
-		return models.OfertaDetalle{}, err
-	}
-	// Las dos fechas las pone el CRUD al crear cada registro, con el mismo
-	// reloj: son comparables. Sin registro de la aprobación no hay cómo saber
-	// si ya se ajustó, y se permite.
-	if aprobacion != "" && !fechaAnterior(actual.vigente.FechaCreacion, aprobacion) {
-		return models.OfertaDetalle{}, errorSolicitud(http.StatusConflict, msgAjusteYaRealizado,
-			fmt.Errorf("la versión %d de la oferta (%s) es posterior a la aprobación (%s)",
-				actual.vigente.Id, actual.vigente.FechaCreacion, aprobacion))
+	// En PEND_AJUSTE_POST el estado ya dice que falta el ajuste. En los demás
+	// se usa la regla provisional: las dos fechas las pone el CRUD al crear
+	// cada registro, con el mismo reloj, y son comparables. Sin registro de la
+	// aprobación no hay cómo saber si ya se ajustó, y se permite.
+	if codigo != EstadoPostPendienteAjuste {
+		aprobacion, err := ultimaAprobacionModificacion(ctx, p.cabecera.Id, estados[EstadoEnviadaModificada])
+		if err != nil {
+			return models.OfertaDetalle{}, err
+		}
+		if aprobacion != "" && !fechaAnterior(actual.vigente.FechaCreacion, aprobacion) {
+			return models.OfertaDetalle{}, errorSolicitud(http.StatusConflict, msgAjusteYaRealizado,
+				fmt.Errorf("la versión %d de la oferta (%s) es posterior a la aprobación (%s)",
+					actual.vigente.Id, actual.vigente.FechaCreacion, aprobacion))
+		}
 	}
 
 	itemsSolicitud, err := consultarItemsSolicitud(ctx, solicitudID)
@@ -164,26 +185,28 @@ func (s *OfertaService) Actualizar(ctx context.Context, solicitudID int, entrada
 		return models.OfertaDetalle{}, err
 	}
 	var plan planAjuste
+	motivo := motivoAjusteOferta
 	if entrada.Reconfirmar {
 		plan, err = planearReconfirmacion(actual, itemsSolicitud, requeridos, documentos, ahora)
+		motivo = motivoReconfirmacion
 	} else {
 		plan, err = planearActualizacion(entrada.OfertaRegistro, vencimiento, actual, itemsSolicitud, requeridos, documentos)
 	}
 	if err != nil {
 		return models.OfertaDetalle{}, err
 	}
-	if plan.retiroVersion, plan.restauracionVersion, err = cuerposRetiroVersion(actual.vigente, sesion.TerceroId); err != nil {
+	if plan.retiroVersion, plan.restauracionVersion, err = cuerposRetiroVersion(actual.vigente, p.usuarioID); err != nil {
 		return models.OfertaDetalle{}, err
 	}
 
-	escritor := &escritorOferta{usuarioID: sesion.TerceroId, mensaje: msgActualizarOferta}
-	escrita, err := escritor.ajustar(ctx, actual, plan, ahora, requeridos)
+	escritor := &escritorOferta{usuarioID: p.usuarioID, mensaje: msgActualizarOferta}
+	estadoNuevo := models.EstadoOferta{Id: estadosOferta[EstadoPostAjusteConfirmado], Codigo: EstadoPostAjusteConfirmado}
+	escrita, err := escritor.ajustar(ctx, actual, plan, ahora, requeridos, estadoNuevo, motivo)
 	if err != nil {
 		escritor.revertir(ctx)
 		return models.OfertaDetalle{}, err
 	}
 
-	items, totales, _ := armarItems(escrita.items, itemsSolicitud, escrita.version.Id)
 	versiones := make([]models.VersionResumen, 0, len(actual.versiones)+1)
 	for i, v := range actual.versiones {
 		versiones = append(versiones, models.VersionResumen{Id: v.Id, Numero: i + 1, FechaEnvio: v.FechaEnvio})
@@ -191,16 +214,259 @@ func (s *OfertaService) Actualizar(ctx context.Context, solicitudID int, entrada
 	versiones = append(versiones, models.VersionResumen{
 		Id: escrita.version.Id, Numero: escrita.version.Numero, FechaEnvio: escrita.version.FechaEnvio, Vigente: true,
 	})
+	return detalleOfertaEscrita(solicitudID, p, actual.ofertaID, escrita, versiones, itemsSolicitud), nil
+}
+
+// participacion es el proveedor de la sesión en la solicitud: quién es, la
+// solicitud y su invitación.
+type participacion struct {
+	solicitudID  int
+	usuarioID    int
+	cabecera     cabeceraOfertaCRUD
+	proveedorID  int
+	invitacionID int
+}
+
+// participacionProveedor valida la sesión, el rol de proveedor, la solicitud
+// y la invitación del proveedor de la sesión: 401, 403, 404 y 403.
+func (s *OfertaService) participacionProveedor(ctx context.Context, solicitudID int) (participacion, error) {
+	sesion, err := s.sesion.Resolver(ctx)
+	if err != nil {
+		return participacion{}, err
+	}
+	if !rolEnGrupos(s.config.Roles, sesion.Roles, gruposRegistroOferta) {
+		return participacion{}, errorSolicitud(http.StatusForbidden, msgRolNoAutorizado, nil)
+	}
+	cabecera, err := consultarCabeceraOferta(ctx, solicitudID)
+	if err != nil {
+		return participacion{}, err
+	}
+	proveedorID, err := consultarProveedorPorTercero(ctx, sesion.TerceroId)
+	if err != nil {
+		return participacion{}, err
+	}
+	invitacion, err := consultarInvitacionProveedor(ctx, solicitudID, proveedorID)
+	if err != nil {
+		var se *SolicitudError
+		if errors.As(err, &se) && se.StatusCode == http.StatusNotFound {
+			return participacion{}, errorSolicitud(http.StatusForbidden, msgRegistroNoInvitado, nil)
+		}
+		return participacion{}, err
+	}
+	return participacion{
+		solicitudID: solicitudID, usuarioID: sesion.TerceroId, cabecera: cabecera,
+		proveedorID: proveedorID, invitacionID: invitacion.Id,
+	}, nil
+}
+
+// detalleOfertaEscrita arma la respuesta con lo que quedó escrito.
+func detalleOfertaEscrita(solicitudID int, p participacion, ofertaID int, escrita ajusteEscrito,
+	versiones []models.VersionResumen, itemsSolicitud map[int]itemSolicitudCRUD) models.OfertaDetalle {
+	items, totales, _ := armarItems(escrita.items, itemsSolicitud, escrita.version.Id)
 	return models.OfertaDetalle{
-		Id:           actual.ofertaID,
+		Id:           ofertaID,
 		SolicitudId:  solicitudID,
-		ProveedorId:  proveedorID,
-		InvitacionId: invitacion.Id,
+		ProveedorId:  p.proveedorID,
+		InvitacionId: p.invitacionID,
 		Version:      escrita.version,
 		Versiones:    versiones,
 		Items:        items,
 		Totales:      totales,
 		Documentos:   escrita.documentos,
+	}
+}
+
+// corregirBorrador reemplaza los datos de la oferta que todavía no se envió
+// (APLICANDO_POST) en la misma versión: no deja historial porque el
+// solicitante nunca la vio.
+func (s *OfertaService) corregirBorrador(ctx context.Context, p participacion, actual ofertaActual,
+	entrada models.OfertaRegistro, vencimiento, ahora time.Time, estado models.EstadoOferta) (models.OfertaDetalle, error) {
+	if err := s.verificarRecepcionAbierta(ctx, p.solicitudID, p.cabecera, ahora); err != nil {
+		return models.OfertaDetalle{}, err
+	}
+	itemsSolicitud, err := consultarItemsSolicitud(ctx, p.solicitudID)
+	if err != nil {
+		return models.OfertaDetalle{}, err
+	}
+	requeridos, err := consultarRequeridos(ctx, p.solicitudID)
+	if err != nil {
+		return models.OfertaDetalle{}, err
+	}
+	documentos, err := consultarDocumentosOferta(ctx, actual.ofertaID)
+	if err != nil {
+		return models.OfertaDetalle{}, err
+	}
+	plan, err := planearActualizacion(entrada, vencimiento, actual, itemsSolicitud, requeridos, documentos)
+	if err != nil {
+		return models.OfertaDetalle{}, err
+	}
+	restauracion, err := cuerpoVersionGuardada(actual.vigente, actual.vigente.EstadoId, "", p.usuarioID)
+	if err != nil {
+		return models.OfertaDetalle{}, err
+	}
+
+	escritor := &escritorOferta{usuarioID: p.usuarioID, mensaje: msgActualizarOferta}
+	escrita, err := escritor.corregir(ctx, actual, plan, ahora, requeridos, estado, restauracion)
+	if err != nil {
+		escritor.revertir(ctx)
+		return models.OfertaDetalle{}, err
+	}
+	versiones := make([]models.VersionResumen, 0, len(actual.versiones))
+	for i, v := range actual.versiones {
+		r := models.VersionResumen{Id: v.Id, Numero: i + 1, FechaEnvio: v.FechaEnvio}
+		if v.Id == actual.vigente.Id {
+			r.FechaEnvio, r.Vigente = escrita.version.FechaEnvio, true
+		}
+		versiones = append(versiones, r)
+	}
+	return detalleOfertaEscrita(p.solicitudID, p, actual.ofertaID, escrita, versiones, itemsSolicitud), nil
+}
+
+// CambiarEstado ejecuta una acción del proveedor de la sesión sobre su
+// oferta. Por ahora la única es ENVIAR: pasa la oferta de APLICANDO_POST a
+// OFERTA_ENVIADA_POST, con la fecha de envío de ese momento, y la registra en
+// el historial de estados de la oferta. Desde ahí el solicitante la ve.
+//
+// Orden de validación: id y acción (400), sesión (401), rol (403), solicitud
+// (404), proveedor del usuario e invitación (403), oferta registrada (409),
+// oferta en APLICANDO_POST (409), solicitud Enviada y antes del cierre (409),
+// oferta completa: ítems vigentes en la solicitud, documentos obligatorios y
+// validez (409).
+func (s *OfertaService) CambiarEstado(ctx context.Context, solicitudID int, entrada models.CambioEstadoOfertaEntrada) (models.CambioEstadoOferta, error) {
+	if solicitudID <= 0 {
+		return models.CambioEstadoOferta{}, errorSolicitud(http.StatusBadRequest, msgSolicitudIDInvalido, nil)
+	}
+	accion := strings.ToUpper(strings.TrimSpace(entrada.Accion))
+	if accion != AccionEnviarOferta {
+		return models.CambioEstadoOferta{}, errorSolicitud(http.StatusBadRequest, msgAccionOfertaInvalida, nil)
+	}
+	justificacion := strings.TrimSpace(entrada.Justificacion)
+	if justificacion == "" {
+		justificacion = motivoEnvioOferta
+	}
+	if err := s.verificarConfiguracion(); err != nil {
+		return models.CambioEstadoOferta{}, err
+	}
+	ahora := s.ahora().In(zonaColombia)
+
+	p, err := s.participacionProveedor(ctx, solicitudID)
+	if err != nil {
+		return models.CambioEstadoOferta{}, err
+	}
+	actual, err := consultarOfertaActual(ctx, p.invitacionID)
+	if err != nil {
+		return models.CambioEstadoOferta{}, err
+	}
+	estadosOferta, err := resolverEstadosPostulacion(ctx, s.parametros, s.config.TipoParametroEstadoPostulacion)
+	if err != nil {
+		return models.CambioEstadoOferta{}, err
+	}
+	anterior := models.EstadoOferta{Id: actual.vigente.EstadoId, Codigo: codigoEstadoOferta(estadosOferta, actual.vigente.EstadoId)}
+	if anterior.Codigo != EstadoPostAplicando {
+		return models.CambioEstadoOferta{}, errorSolicitud(http.StatusConflict, msgOfertaNoEnviable,
+			fmt.Errorf("la versión %d de la oferta está en %q", actual.vigente.Id, anterior.Codigo))
+	}
+	if err := s.verificarRecepcionAbierta(ctx, solicitudID, p.cabecera, ahora); err != nil {
+		return models.CambioEstadoOferta{}, err
+	}
+
+	itemsSolicitud, err := consultarItemsSolicitud(ctx, solicitudID)
+	if err != nil {
+		return models.CambioEstadoOferta{}, err
+	}
+	requeridos, err := consultarRequeridos(ctx, solicitudID)
+	if err != nil {
+		return models.CambioEstadoOferta{}, err
+	}
+	documentos, err := consultarDocumentosOferta(ctx, actual.ofertaID)
+	if err != nil {
+		return models.CambioEstadoOferta{}, err
+	}
+	if len(actual.items) == 0 {
+		return models.CambioEstadoOferta{}, errorSolicitud(http.StatusConflict, msgEnvioSinItems, nil)
+	}
+	for _, it := range actual.items {
+		if _, vigente := itemsSolicitud[it.DetSolicitudCotizacionId]; !vigente {
+			return models.CambioEstadoOferta{}, errorSolicitud(http.StatusConflict, msgEnvioItemNoVigente,
+				fmt.Errorf("el ítem %d de la solicitud ya no está vigente", it.DetSolicitudCotizacionId))
+		}
+	}
+	if err := verificarObligatorios(documentos, nil, requeridos); err != nil {
+		var se *SolicitudError
+		if errors.As(err, &se) {
+			return models.CambioEstadoOferta{}, errorSolicitud(http.StatusConflict, se.Message, se.Cause)
+		}
+		return models.CambioEstadoOferta{}, err
+	}
+	vencimiento, err := horaGuardadaCRUD(actual.vigente.FechaVencimiento)
+	if err != nil {
+		return models.CambioEstadoOferta{}, errorSolicitud(http.StatusBadGateway, msgEnviarOferta,
+			fmt.Errorf("FechaVencimiento de la versión %d: %w", actual.vigente.Id, err))
+	}
+	if vencimiento.Before(time.Date(ahora.Year(), ahora.Month(), ahora.Day(), 0, 0, 0, 0, zonaColombia)) {
+		return models.CambioEstadoOferta{}, errorSolicitud(http.StatusConflict, msgValidezOfertaVencida, nil)
+	}
+
+	nuevo := models.EstadoOferta{Id: estadosOferta[EstadoPostOfertaEnviada], Codigo: EstadoPostOfertaEnviada}
+	fechaEnvio := ahora.Format(time.RFC3339)
+	cuerpo, err := cuerpoVersionGuardada(actual.vigente, nuevo.Id, fechaEnvio, p.usuarioID)
+	if err != nil {
+		return models.CambioEstadoOferta{}, err
+	}
+	restauracion, err := cuerpoVersionGuardada(actual.vigente, anterior.Id, "", p.usuarioID)
+	if err != nil {
+		return models.CambioEstadoOferta{}, err
+	}
+	escritor := &escritorOferta{usuarioID: p.usuarioID, mensaje: msgEnviarOferta}
+	err = escritor.modificar(ctx, endpointVersionOferta, actual.vigente.Id, cuerpo, restauracion, msgEnviarOferta)
+	if err == nil {
+		err = escritor.registrarEstado(ctx, actual.vigente.Id, nuevo.Id, justificacion)
+	}
+	if err != nil {
+		escritor.revertir(ctx)
+		return models.CambioEstadoOferta{}, err
+	}
+	return models.CambioEstadoOferta{
+		SolicitudId:          solicitudID,
+		OfertaId:             actual.ofertaID,
+		VersionId:            actual.vigente.Id,
+		Accion:               accion,
+		EstadoAnterior:       anterior,
+		EstadoNuevo:          nuevo,
+		ResponsableTerceroId: p.usuarioID,
+		Justificacion:        justificacion,
+		FechaEnvio:           fechaEnvio,
+	}, nil
+}
+
+// cuerpoVersionGuardada arma el PUT de la versión con sus datos actuales, el
+// estado indicado y, si fechaEnvio no está vacía, esa fecha de envío. Las
+// fechas guardadas se reenvían con la hora guardada (ver horaGuardadaCRUD).
+func cuerpoVersionGuardada(v versionOfertaCRUD, estadoID int, fechaEnvio string, usuarioID int) (map[string]any, error) {
+	if fechaEnvio == "" {
+		envio, err := horaGuardadaCRUD(v.FechaEnvio)
+		if err != nil {
+			return nil, errorSolicitud(http.StatusBadGateway, msgActualizarOferta,
+				fmt.Errorf("FechaEnvio de la versión %d: %w", v.Id, err))
+		}
+		fechaEnvio = envio.Format(time.RFC3339)
+	}
+	vencimiento, err := horaGuardadaCRUD(v.FechaVencimiento)
+	if err != nil {
+		return nil, errorSolicitud(http.StatusBadGateway, msgActualizarOferta,
+			fmt.Errorf("FechaVencimiento de la versión %d: %w", v.Id, err))
+	}
+	return map[string]any{
+		"EstadoId":              estadoID,
+		"FechaEnvio":            fechaEnvio,
+		"FechaVencimiento":      vencimiento.Format(time.RFC3339),
+		"Descripcion":           v.Descripcion,
+		"InformacionEntrega":    v.InformacionEntrega,
+		"Descuentos":            v.Descuentos,
+		"Observaciones":         v.Observaciones,
+		"SoporteCotizacion":     v.SoporteCotizacion,
+		"RegistroActual":        v.RegistroActual,
+		"UsuarioModificacionId": usuarioID,
 	}, nil
 }
 
@@ -251,12 +517,14 @@ func consultarOfertaActual(ctx context.Context, invitacionID int) (ofertaActual,
 		return ofertaActual{}, err
 	}
 	var items []itemOfertaCRUD
+	enlaces := map[int]int{}
 	for _, r := range relaciones {
 		if r.Activo && r.MaestroId != nil && r.MaestroId.Id == vigente.Id && r.DetalleId != nil && r.DetalleId.Activo {
 			items = append(items, *r.DetalleId)
+			enlaces[r.DetalleId.Id] = r.Id
 		}
 	}
-	return ofertaActual{ofertaID: ofertaID, versiones: versiones, vigente: vigente, items: items}, nil
+	return ofertaActual{ofertaID: ofertaID, versiones: versiones, vigente: vigente, items: items, relaciones: enlaces}, nil
 }
 
 // ultimaAprobacionModificacion devuelve la fecha del último registro de
@@ -500,10 +768,11 @@ type ajusteEscrito struct {
 	documentos []models.DocumentoOferta
 }
 
-// ajustar escribe la nueva versión. Primero crea lo nuevo y al final retira
-// la versión anterior, para que la oferta nunca quede sin versión vigente.
+// ajustar escribe la nueva versión, en el estado indicado, y la registra en
+// el historial de estados. Primero crea lo nuevo y al final retira la versión
+// anterior, para que la oferta nunca quede sin versión vigente.
 func (e *escritorOferta) ajustar(ctx context.Context, actual ofertaActual, plan planAjuste, ahora time.Time,
-	requeridos map[int]requeridoCRUD) (ajusteEscrito, error) {
+	requeridos map[int]requeridoCRUD, estado models.EstadoOferta, motivo string) (ajusteEscrito, error) {
 	fechaEnvio := ahora.Format(time.RFC3339)
 	fechaVencimiento := plan.vencimiento.Format(time.RFC3339)
 	versionID, err := e.crear(ctx, endpointVersionOferta, map[string]any{
@@ -517,34 +786,158 @@ func (e *escritorOferta) ajustar(ctx context.Context, actual ofertaActual, plan 
 		"Observaciones":      plan.observaciones,
 		"SoporteCotizacion":  plan.soporte,
 		"RegistroActual":     true,
-		"EstadoId":           estadoOfertaSinDefinir,
+		"EstadoId":           estado.Id,
 		"UsuarioCreacionId":  e.usuarioID,
 	})
 	if err != nil {
 		return ajusteEscrito{}, err
 	}
+	if err := e.registrarEstado(ctx, versionID, estado.Id, motivo); err != nil {
+		return ajusteEscrito{}, err
+	}
 
 	items := make([]itemOfertaCRUD, 0, len(plan.itemsReusados)+len(plan.itemsNuevos))
-	enlazar := func(itemID int) error {
-		_, err := e.crear(ctx, endpointItemsVersionOferta, map[string]any{
-			"MaestroId":         map[string]any{"Id": versionID},
-			"DetalleId":         map[string]any{"Id": itemID},
-			"UsuarioCreacionId": e.usuarioID,
-		})
-		return err
-	}
 	for _, it := range plan.itemsReusados {
-		if err := enlazar(it.Id); err != nil {
+		if err := e.enlazarItem(ctx, versionID, it.Id); err != nil {
 			return ajusteEscrito{}, err
 		}
 		items = append(items, it)
 	}
+	nuevos, documentos, err := e.escribirNuevos(ctx, actual.ofertaID, versionID, plan, fechaEnvio, requeridos)
+	if err != nil {
+		return ajusteEscrito{}, err
+	}
+	items = append(items, nuevos...)
+	for _, it := range plan.itemsRetirados {
+		if err := e.modificar(ctx, endpointItemOferta, it.Id, cuerpoItemOferta(it, false, e.usuarioID),
+			cuerpoItemOferta(it, true, e.usuarioID), msgActualizarOferta); err != nil {
+			return ajusteEscrito{}, err
+		}
+	}
+	if err := e.modificar(ctx, endpointVersionOferta, actual.vigente.Id, plan.retiroVersion,
+		plan.restauracionVersion, msgActualizarOferta); err != nil {
+		return ajusteEscrito{}, err
+	}
+
+	anterior := actual.vigente.Id
+	return ajusteEscrito{
+		version: models.VersionOferta{
+			Id:                 versionID,
+			Numero:             len(actual.versiones) + 1,
+			Vigente:            true,
+			AnteriorId:         &anterior,
+			FechaEnvio:         fechaEnvio,
+			FechaVencimiento:   fechaVencimiento,
+			Descripcion:        plan.descripcion,
+			InformacionEntrega: plan.informacionEntrega,
+			Descuentos:         plan.descuentos,
+			Observaciones:      plan.observaciones,
+			SoporteCotizacion:  plan.soporte,
+			EstadoId:           estado.Id,
+			EstadoCodigo:       estado.Codigo,
+		},
+		items:      items,
+		documentos: documentos,
+	}, nil
+}
+
+// corregir reemplaza los datos del borrador en la misma versión: crea los
+// ítems nuevos o cambiados, quita (borrado lógico) los retirados con su
+// relación con la versión y al final actualiza la versión.
+func (e *escritorOferta) corregir(ctx context.Context, actual ofertaActual, plan planAjuste, ahora time.Time,
+	requeridos map[int]requeridoCRUD, estado models.EstadoOferta, restauracion map[string]any) (ajusteEscrito, error) {
+	versionID := actual.vigente.Id
+	fechaEnvio := ahora.Format(time.RFC3339)
+	fechaVencimiento := plan.vencimiento.Format(time.RFC3339)
+
+	items := append([]itemOfertaCRUD(nil), plan.itemsReusados...)
+	nuevos, documentos, err := e.escribirNuevos(ctx, actual.ofertaID, versionID, plan, fechaEnvio, requeridos)
+	if err != nil {
+		return ajusteEscrito{}, err
+	}
+	items = append(items, nuevos...)
+	for _, it := range plan.itemsRetirados {
+		if relacionID := actual.relaciones[it.Id]; relacionID > 0 {
+			if err := e.modificar(ctx, endpointItemsVersionOferta, relacionID, nil,
+				map[string]any{"Activo": true, "UsuarioModificacionId": e.usuarioID}, msgActualizarOferta); err != nil {
+				return ajusteEscrito{}, err
+			}
+		}
+		restaurar := cuerpoItemOferta(it, true, e.usuarioID)
+		restaurar["Activo"] = true
+		if err := e.modificar(ctx, endpointItemOferta, it.Id, nil, restaurar, msgActualizarOferta); err != nil {
+			return ajusteEscrito{}, err
+		}
+	}
+	if err := e.modificar(ctx, endpointVersionOferta, versionID, map[string]any{
+		"EstadoId":              estado.Id,
+		"FechaEnvio":            fechaEnvio,
+		"FechaVencimiento":      fechaVencimiento,
+		"Descripcion":           plan.descripcion,
+		"InformacionEntrega":    plan.informacionEntrega,
+		"Descuentos":            plan.descuentos,
+		"Observaciones":         plan.observaciones,
+		"SoporteCotizacion":     plan.soporte,
+		"RegistroActual":        true,
+		"UsuarioModificacionId": e.usuarioID,
+	}, restauracion, msgActualizarOferta); err != nil {
+		return ajusteEscrito{}, err
+	}
+
+	numero := len(actual.versiones)
+	for i, v := range actual.versiones {
+		if v.Id == versionID {
+			numero = i + 1
+		}
+	}
+	var anterior *int
+	if actual.vigente.AnteriorId != nil && actual.vigente.AnteriorId.Id > 0 {
+		id := actual.vigente.AnteriorId.Id
+		anterior = &id
+	}
+	return ajusteEscrito{
+		version: models.VersionOferta{
+			Id:                 versionID,
+			Numero:             numero,
+			Vigente:            true,
+			AnteriorId:         anterior,
+			FechaEnvio:         fechaEnvio,
+			FechaVencimiento:   fechaVencimiento,
+			Descripcion:        plan.descripcion,
+			InformacionEntrega: plan.informacionEntrega,
+			Descuentos:         plan.descuentos,
+			Observaciones:      plan.observaciones,
+			SoporteCotizacion:  plan.soporte,
+			EstadoId:           estado.Id,
+			EstadoCodigo:       estado.Codigo,
+		},
+		items:      items,
+		documentos: documentos,
+	}, nil
+}
+
+// enlazarItem relaciona un ítem de la oferta con la versión.
+func (e *escritorOferta) enlazarItem(ctx context.Context, versionID, itemID int) error {
+	_, err := e.crear(ctx, endpointItemsVersionOferta, map[string]any{
+		"MaestroId":         map[string]any{"Id": versionID},
+		"DetalleId":         map[string]any{"Id": itemID},
+		"UsuarioCreacionId": e.usuarioID,
+	})
+	return err
+}
+
+// escribirNuevos crea los ítems nuevos del plan, enlazados a la versión, y
+// los documentos nuevos, y borra (borrado lógico) los documentos retirados.
+// Devuelve los ítems creados y los documentos que quedan.
+func (e *escritorOferta) escribirNuevos(ctx context.Context, ofertaID, versionID int, plan planAjuste,
+	fechaEnvio string, requeridos map[int]requeridoCRUD) ([]itemOfertaCRUD, []models.DocumentoOferta, error) {
+	items := make([]itemOfertaCRUD, 0, len(plan.itemsNuevos))
 	for _, it := range plan.itemsNuevos {
 		det := *it.DetSolicitudCotizacionId
 		ficha := strings.TrimSpace(*it.FichaTecnica)
 		itemID, err := e.crear(ctx, endpointItemOferta, map[string]any{
 			"DetCotizacionId":          det,
-			"MstCotizacionId":          map[string]any{"Id": actual.ofertaID},
+			"MstCotizacionId":          map[string]any{"Id": ofertaID},
 			"DetSolicitudCotizacionId": det,
 			"ValorUnitario":            *it.ValorUnitario,
 			"Iva":                      *it.Iva,
@@ -553,10 +946,10 @@ func (e *escritorOferta) ajustar(ctx context.Context, actual ofertaActual, plan 
 			"UsuarioCreacionId":        e.usuarioID,
 		})
 		if err != nil {
-			return ajusteEscrito{}, err
+			return nil, nil, err
 		}
-		if err := enlazar(itemID); err != nil {
-			return ajusteEscrito{}, err
+		if err := e.enlazarItem(ctx, versionID, itemID); err != nil {
+			return nil, nil, err
 		}
 		valor := *it.ValorUnitario
 		items = append(items, itemOfertaCRUD{
@@ -575,16 +968,16 @@ func (e *escritorOferta) ajustar(ctx context.Context, actual ofertaActual, plan 
 			"UsuarioCreacionId": e.usuarioID,
 		})
 		if err != nil {
-			return ajusteEscrito{}, err
+			return nil, nil, err
 		}
 		relacionID, err := e.crear(ctx, endpointDocumentoOferta, map[string]any{
 			"DocumentoRequeridoId": map[string]any{"Id": requerido.Id},
-			"CotizacionId":         map[string]any{"Id": actual.ofertaID},
+			"CotizacionId":         map[string]any{"Id": ofertaID},
 			"DocumentoId":          map[string]any{"Id": documentoID},
 			"UsuarioCreacionId":    e.usuarioID,
 		})
 		if err != nil {
-			return ajusteEscrito{}, err
+			return nil, nil, err
 		}
 		documentos = append(documentos, models.DocumentoOferta{
 			Id:                   relacionID,
@@ -600,37 +993,9 @@ func (e *escritorOferta) ajustar(ctx context.Context, actual ofertaActual, plan 
 	for _, d := range plan.documentosRetirados {
 		if err := e.modificar(ctx, endpointDocumentoOferta, d.Id, nil,
 			map[string]any{"Activo": true, "UsuarioModificacionId": e.usuarioID}, msgActualizarOferta); err != nil {
-			return ajusteEscrito{}, err
+			return nil, nil, err
 		}
 	}
-	for _, it := range plan.itemsRetirados {
-		if err := e.modificar(ctx, endpointItemOferta, it.Id, cuerpoItemOferta(it, false, e.usuarioID),
-			cuerpoItemOferta(it, true, e.usuarioID), msgActualizarOferta); err != nil {
-			return ajusteEscrito{}, err
-		}
-	}
-	if err := e.modificar(ctx, endpointVersionOferta, actual.vigente.Id, plan.retiroVersion,
-		plan.restauracionVersion, msgActualizarOferta); err != nil {
-		return ajusteEscrito{}, err
-	}
-
 	ordenarDocumentosOferta(documentos)
-	anterior := actual.vigente.Id
-	return ajusteEscrito{
-		version: models.VersionOferta{
-			Id:                 versionID,
-			Numero:             len(actual.versiones) + 1,
-			Vigente:            true,
-			AnteriorId:         &anterior,
-			FechaEnvio:         fechaEnvio,
-			FechaVencimiento:   fechaVencimiento,
-			Descripcion:        plan.descripcion,
-			InformacionEntrega: plan.informacionEntrega,
-			Descuentos:         plan.descuentos,
-			Observaciones:      plan.observaciones,
-			SoporteCotizacion:  plan.soporte,
-		},
-		items:      items,
-		documentos: documentos,
-	}, nil
+	return items, documentos, nil
 }
