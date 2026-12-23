@@ -41,7 +41,7 @@ type EstadoSolicitudController struct {
 // @Failure 403 el rol del usuario no puede ejecutar la acción o el usuario no está en Terceros
 // @Failure 404 la solicitud no existe o está inactiva
 // @Failure 409 el estado cambió, la acción no está permitida desde el estado actual o la solicitud no tiene una versión vigente
-// @Failure 502 el CRUD, Parámetros, Terceros o el autenticador no respondieron correctamente; el estado no cambió
+// @Failure 502 el CRUD, Parámetros, Terceros o el autenticador no respondieron correctamente; si falló la actualización del estado, consulte la solicitud antes de reintentar
 // @router /solicitud/estado/:idSolicitud [post]
 func (c *EstadoSolicitudController) Post() {
 	solicitudID, ok := leerIDRuta(&c.Controller, ":idSolicitud",

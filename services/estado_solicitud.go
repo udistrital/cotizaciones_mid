@@ -33,9 +33,11 @@ const (
 	msgJustificacionCorta     = "Justificacion debe tener al menos 20 caracteres"
 	msgCambioNoConfigurado    = "El servicio de cambio de estado no está configurado correctamente"
 	msgSolicitudNoConfigurada = "El servicio de solicitudes no está configurado correctamente"
-	msgActualizarEstado       = "No fue posible cambiar el estado de la solicitud. El estado no cambió"
-	msgRegistrarHistorial     = "No fue posible registrar el cambio de estado. El estado no cambió"
-	msgEstadoInconsistente    = "No fue posible registrar el cambio de estado y el estado pudo quedar inconsistente. Contacte a soporte"
+	// Si el PUT falla, el CRUD pudo haber aplicado el cambio (por ejemplo, si
+	// la respuesta se perdió): no se afirma que el estado no cambió.
+	msgActualizarEstado    = "No fue posible confirmar el cambio de estado de la solicitud. Consulte la solicitud antes de intentarlo de nuevo"
+	msgRegistrarHistorial  = "No fue posible registrar el cambio de estado. El estado no cambió"
+	msgEstadoInconsistente = "No fue posible registrar el cambio de estado y el estado pudo quedar inconsistente. Contacte a soporte"
 )
 
 // EstadoSolicitudConfig reúne los valores que dependen del ambiente.
