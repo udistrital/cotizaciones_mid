@@ -429,6 +429,8 @@ func TestRegistrarRechazaSolicitudFueraDeBorrador(t *testing.T) {
 	}{
 		{"otro estado", http.StatusOK,
 			`{"Success":true,"Status":"200","Data":[{"Id":2,"EstadoId":2}],"Total":1}`, msgSolicitudNoBorrador},
+		{"estado ausente", http.StatusOK,
+			`{"Success":true,"Status":"200","Data":[{"Id":2,"EstadoId":0}],"Total":1}`, msgSolicitudNoBorrador},
 		{"sin versión vigente", http.StatusOK,
 			`{"Success":true,"Status":"200","Data":[],"Total":0}`, msgSolicitudSinVersion},
 		{"sin versión vigente (CRUD responde 404)", http.StatusNotFound,
@@ -933,6 +935,7 @@ func TestRegistrarErroresDeParametros(t *testing.T) {
 			http.StatusBadGateway, msgConsultarEstado},
 		{"código inválido", errors.New("código inválido"), http.StatusInternalServerError, msgDocumentoNoConfigurado},
 	}
+
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
 			crud := &crudDocumentoFalso{
@@ -948,6 +951,21 @@ func TestRegistrarErroresDeParametros(t *testing.T) {
 				t.Fatal("no se debía registrar el documento")
 			}
 		})
+	}
+}
+
+func TestRegistrarRechazaIdDeEstadoBorradorNoPositivo(t *testing.T) {
+	crud := &crudDocumentoFalso{
+		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
+		statusPost: http.StatusCreated, cuerpoPost: postCreado,
+	}
+	nuevoCRUDDocumentoFalso(t, crud)
+	servicio := NewDocumentoRequeridoService(configPrueba(), &resolvedorDocumentoFalso{})
+
+	_, err := servicio.Registrar(context.Background(), 9428, entradaValida())
+	esperarErrorDocumento(t, err, http.StatusInternalServerError, msgDocumentoNoConfigurado)
+	if crud.llamadasPost != 0 {
+		t.Fatal("no se debía registrar el documento con un Id de estado no positivo")
 	}
 }
 

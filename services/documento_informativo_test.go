@@ -21,12 +21,17 @@ import (
 )
 
 type resolvedorDocumentoInformativoFalso struct {
-	id       int
-	err      error
-	llamadas int
-	tipo     string
-	codigo   string
-	area     string
+	id             int
+	err            error
+	llamadas       int
+	tipo           string
+	codigo         string
+	area           string
+	estadoID       int
+	estadoErr      error
+	estadoLlamadas int
+	estadoTipo     string
+	estadoCodigo   string
 }
 
 type capturaLogOperacion struct {
@@ -84,8 +89,27 @@ func (f *resolvedorDocumentoInformativoFalso) ResolverPorCodigoEnArea(
 	return f.id, f.err
 }
 
+func (f *resolvedorDocumentoInformativoFalso) ResolverPorCodigo(
+	_ context.Context,
+	tipo, codigo string,
+) (int, error) {
+	f.estadoLlamadas++
+	f.estadoTipo = tipo
+	f.estadoCodigo = codigo
+	return f.estadoID, f.estadoErr
+}
+
 func nuevoServicioDocumentoInformativo(id int) *DocumentoInformativoService {
-	return NewDocumentoInformativoService(&resolvedorDocumentoInformativoFalso{id: id})
+	resolvedor := &resolvedorDocumentoInformativoFalso{id: id, estadoID: estadoBorradorDocumento}
+	return NewDocumentoInformativoService(resolvedor, configEditabilidadPrueba(), resolvedor)
+}
+
+func configEditabilidadPrueba() SolicitudEditabilidadConfig {
+	config := configPrueba()
+	return SolicitudEditabilidadConfig{
+		TipoParametroEstadoSolicitud: config.TipoParametroEstadoSolicitud,
+		CodigoEstadoEditable:         config.CodigoEstadoBorrador,
+	}
 }
 
 func TestNombreDocumentoConservaNombreOriginal(t *testing.T) {
@@ -185,6 +209,8 @@ func TestCargarSeparaTipoCotizacionesDelTipoGestor(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/mst_solicitud_cotizacion/12":
 			_, _ = io.WriteString(w, `{"Success":true,"Data":{"Id":12,"Activo":true}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/hist_mst_solicitud_cotizacion":
+			_, _ = io.WriteString(w, cabeceraBorrador)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/documento":
 			var body map[string]any
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -309,6 +335,143 @@ func TestCargarRechazaOperacionInvalidaAntesDelGestor(t *testing.T) {
 	}
 }
 
+func TestCargarRechazaSolicitudNoEditableSinEscrituras(t *testing.T) {
+	casos := []struct {
+		nombre          string
+		statusSolicitud int
+		cuerpoSolicitud string
+		statusCabecera  int
+		cuerpoCabecera  string
+		estadoID        int
+		estadoErr       error
+		configInvalida  bool
+		statusEsperado  int
+		mensajeEsperado string
+	}{
+		{
+			nombre: "solicitud inexistente", statusSolicitud: http.StatusNotFound,
+			cuerpoSolicitud: solicitud404, estadoID: estadoBorradorDocumento,
+			statusEsperado: http.StatusNotFound, mensajeEsperado: msgSolicitudInformativaNoExiste,
+		},
+		{
+			nombre: "solicitud inactiva", statusSolicitud: http.StatusOK,
+			cuerpoSolicitud: solicitudInactiva, estadoID: estadoBorradorDocumento,
+			statusEsperado: http.StatusNotFound, mensajeEsperado: msgSolicitudInformativaNoExiste,
+		},
+		{
+			nombre: "sin versión vigente", statusCabecera: http.StatusOK,
+			cuerpoCabecera: `{"Success":true,"Status":"200","Data":[],"Total":0}`,
+			estadoID:       estadoBorradorDocumento, statusEsperado: http.StatusConflict,
+			mensajeEsperado: msgSolicitudSinVersion,
+		},
+		{
+			nombre: "varias versiones vigentes", statusCabecera: http.StatusOK,
+			cuerpoCabecera: `{"Success":true,"Status":"200","Data":[{"Id":1,"EstadoId":1},{"Id":2,"EstadoId":1}],"Total":2}`,
+			estadoID:       estadoBorradorDocumento, statusEsperado: http.StatusConflict,
+			mensajeEsperado: msgSolicitudVariasVersion,
+		},
+		{
+			nombre: "estado distinto", statusCabecera: http.StatusOK,
+			cuerpoCabecera: `{"Success":true,"Status":"200","Data":[{"Id":1,"EstadoId":2}],"Total":1}`,
+			estadoID:       estadoBorradorDocumento, statusEsperado: http.StatusConflict,
+			mensajeEsperado: msgSolicitudNoBorrador,
+		},
+		{
+			nombre: "estado vigente ausente", statusCabecera: http.StatusOK,
+			cuerpoCabecera: `{"Success":true,"Status":"200","Data":[{"Id":1,"EstadoId":0}],"Total":1}`,
+			estadoID:       estadoBorradorDocumento, statusEsperado: http.StatusConflict,
+			mensajeEsperado: msgSolicitudNoBorrador,
+		},
+		{
+			nombre: "Id de estado no positivo", estadoID: 0,
+			statusEsperado: http.StatusInternalServerError, mensajeEsperado: msgEstadoSolicitudNoConfigurado,
+		},
+		{
+			nombre: "estado editable no configurado", estadoID: estadoBorradorDocumento,
+			configInvalida: true, statusEsperado: http.StatusInternalServerError,
+			mensajeEsperado: msgEstadoSolicitudNoConfigurado,
+		},
+		{
+			nombre: "estado no resoluble", estadoErr: errParametroNoEncontrado,
+			statusEsperado: http.StatusInternalServerError, mensajeEsperado: msgEstadoSolicitudNoConfigurado,
+		},
+		{
+			nombre:         "error al resolver estado",
+			estadoErr:      &errorConsultaParametro{status: http.StatusServiceUnavailable, causa: errors.New("parámetros no disponible")},
+			statusEsperado: http.StatusBadGateway, mensajeEsperado: msgConsultarEstado,
+		},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			var escriturasCRUD, escriturasGestor atomic.Int32
+			crud := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case r.Method == http.MethodGet && r.URL.Path == "/v1/mst_solicitud_cotizacion/12":
+					status := caso.statusSolicitud
+					if status == 0 {
+						status = http.StatusOK
+					}
+					w.WriteHeader(status)
+					if caso.cuerpoSolicitud != "" {
+						_, _ = io.WriteString(w, caso.cuerpoSolicitud)
+					} else {
+						_, _ = io.WriteString(w, `{"Success":true,"Data":{"Id":12,"Activo":true}}`)
+					}
+				case r.Method == http.MethodGet && r.URL.Path == "/v1/hist_mst_solicitud_cotizacion":
+					status := caso.statusCabecera
+					if status == 0 {
+						status = http.StatusOK
+					}
+					w.WriteHeader(status)
+					if caso.cuerpoCabecera != "" {
+						_, _ = io.WriteString(w, caso.cuerpoCabecera)
+					} else {
+						_, _ = io.WriteString(w, cabeceraBorrador)
+					}
+				case r.Method == http.MethodPost:
+					escriturasCRUD.Add(1)
+					http.Error(w, "unexpected write", http.StatusInternalServerError)
+				default:
+					http.NotFound(w, r)
+				}
+			})
+			gestor := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				escriturasGestor.Add(1)
+				http.Error(w, "unexpected write", http.StatusInternalServerError)
+			})
+			configurarHostsGestionDocumental(t, crud, gestor)
+
+			resolvedor := &resolvedorDocumentoInformativoFalso{
+				id: 73, estadoID: caso.estadoID, estadoErr: caso.estadoErr,
+			}
+			config := configEditabilidadPrueba()
+			if caso.configInvalida {
+				config.CodigoEstadoEditable = ""
+			}
+			servicio := NewDocumentoInformativoService(resolvedor, config, resolvedor)
+			_, err := servicio.Cargar(
+				context.Background(), 12, 73,
+				models.DocumentoInformativoEntrada{
+					Nombre: "anexo.pdf", MimeType: "application/pdf",
+					File:        base64.StdEncoding.EncodeToString(pdfGestionDocumentalDePrueba()),
+					OperacionID: "e72a6e9a-b951-4e51-95bd-68e47f30f308",
+				},
+			)
+			var documentoErr *DocumentoInformativoError
+			if !errors.As(err, &documentoErr) ||
+				documentoErr.StatusCode != caso.statusEsperado ||
+				documentoErr.Message != caso.mensajeEsperado {
+				t.Fatalf("error=%v; se esperaba (%d, %q)", err, caso.statusEsperado, caso.mensajeEsperado)
+			}
+			if escriturasCRUD.Load() != 0 || escriturasGestor.Load() != 0 {
+				t.Fatalf("hubo escrituras externas: CRUD=%d Gestor=%d",
+					escriturasCRUD.Load(), escriturasGestor.Load())
+			}
+		})
+	}
+}
+
 func TestCargarInformaEstadosParcialesSinReintentar(t *testing.T) {
 	casos := []struct {
 		fallo, etapa, gestor, referencia, asociacion string
@@ -330,6 +493,8 @@ func TestCargarInformaEstadosParcialesSinReintentar(t *testing.T) {
 				switch {
 				case r.Method == http.MethodGet && r.URL.Path == "/v1/mst_solicitud_cotizacion/12":
 					_, _ = io.WriteString(w, `{"Success":true,"Data":{"Id":12,"Activo":true}}`)
+				case r.Method == http.MethodGet && r.URL.Path == "/v1/hist_mst_solicitud_cotizacion":
+					_, _ = io.WriteString(w, cabeceraBorrador)
 				case r.Method == http.MethodPost && r.URL.Path == "/v1/documento":
 					post.Add(1)
 					if caso.fallo == "post" {
@@ -428,6 +593,82 @@ func TestListarFiltraConElTipoDinámicoDeCotizaciones(t *testing.T) {
 	}
 }
 
+func TestRetirarRechazaEstadoNoEditableSinDesactivarAsociacion(t *testing.T) {
+	var llamadasSolicitud atomic.Int32
+	var llamadasRetiro atomic.Int32
+	var llamadasGestor atomic.Int32
+	crud := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/mst_solicitud_cotizacion/12":
+			llamadasSolicitud.Add(1)
+			_, _ = io.WriteString(w, `{"Success":true,"Data":{"Id":12,"Activo":true}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/rel_mst_solicitud_cotizacion_documento":
+			_, _ = io.WriteString(w, `{"Success":true,"Data":[
+				{"Id":31,"MstSolicitudCotizacionId":{"Id":12},"DocumentoId":{"Id":41,"TipoDocumentoId":73,"Nombre":"anexo.pdf","Enlace":"uid-41","Activo":true},"Activo":true}
+			]}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/hist_mst_solicitud_cotizacion":
+			_, _ = io.WriteString(w, `{"Success":true,"Status":"200","Data":[{"Id":1,"EstadoId":2}],"Total":1}`)
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/rel_mst_solicitud_cotizacion_documento/31":
+			llamadasRetiro.Add(1)
+			_, _ = io.WriteString(w, `{"Success":true,"Data":{"Id":31,"Activo":false}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	gestor := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		llamadasGestor.Add(1)
+		http.Error(w, "unexpected call", http.StatusInternalServerError)
+	})
+	configurarHostsGestionDocumental(t, crud, gestor)
+
+	err := nuevoServicioDocumentoInformativo(73).Retirar(context.Background(), 12, 41, 73)
+	var documentoErr *DocumentoInformativoError
+	if !errors.As(err, &documentoErr) ||
+		documentoErr.StatusCode != http.StatusConflict ||
+		documentoErr.Message != msgSolicitudNoBorrador {
+		t.Fatalf("Retirar produjo error %v; se esperaba 409 por estado no editable", err)
+	}
+	if llamadasRetiro.Load() != 0 || llamadasGestor.Load() != 0 {
+		t.Fatalf("se intentó retirar/escribir: retiros=%d Gestor=%d",
+			llamadasRetiro.Load(), llamadasGestor.Load())
+	}
+	if llamadasSolicitud.Load() != 1 {
+		t.Fatalf("el maestro se consultó %d veces; se esperaba una consulta", llamadasSolicitud.Load())
+	}
+}
+
+func TestRetirarRechazaSolicitudInexistenteSinEscrituras(t *testing.T) {
+	var llamadasCRUD atomic.Int32
+	var llamadasGestor atomic.Int32
+	crud := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		llamadasCRUD.Add(1)
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/mst_solicitud_cotizacion/12" {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, solicitud404)
+			return
+		}
+		http.NotFound(w, r)
+	})
+	gestor := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		llamadasGestor.Add(1)
+		http.Error(w, "unexpected call", http.StatusInternalServerError)
+	})
+	configurarHostsGestionDocumental(t, crud, gestor)
+
+	err := nuevoServicioDocumentoInformativo(73).Retirar(context.Background(), 12, 41, 73)
+	var documentoErr *DocumentoInformativoError
+	if !errors.As(err, &documentoErr) ||
+		documentoErr.StatusCode != http.StatusNotFound ||
+		documentoErr.Message != msgSolicitudInformativaNoExiste {
+		t.Fatalf("Retirar produjo error %v; se esperaba 404 por solicitud inexistente", err)
+	}
+	if llamadasCRUD.Load() != 1 || llamadasGestor.Load() != 0 {
+		t.Fatalf("se hicieron llamadas externas inesperadas: CRUD=%d Gestor=%d",
+			llamadasCRUD.Load(), llamadasGestor.Load())
+	}
+}
+
 func TestContenidoValidaTipoCotizacionesAntesDeConsultarGestor(t *testing.T) {
 	const tipoCotizaciones = 73
 	var llamadasGestor atomic.Int32
@@ -488,6 +729,8 @@ func TestRetirarDesactivaSoloLaAsociacionDocumentoInformativo(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/mst_solicitud_cotizacion/12":
 			_, _ = io.WriteString(w, `{"Success":true,"Data":{"Id":12,"Activo":true}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/hist_mst_solicitud_cotizacion":
+			_, _ = io.WriteString(w, cabeceraBorrador)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/documento":
 			var body map[string]any
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -628,7 +871,7 @@ func TestOperacionesRechazanTipoCotizacionesInvalidoSinLlamarServicios(t *testin
 
 func TestTodasLasOperacionesRechazanUnTipoDistintoDeDOCINFOR(t *testing.T) {
 	resolvedor := &resolvedorDocumentoInformativoFalso{id: 73}
-	servicio := NewDocumentoInformativoService(resolvedor)
+	servicio := NewDocumentoInformativoService(resolvedor, configEditabilidadPrueba(), resolvedor)
 	var llamadasCRUD atomic.Int32
 	var llamadasGestor atomic.Int32
 	crud := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -665,7 +908,7 @@ func TestTodasLasOperacionesRechazanUnTipoDistintoDeDOCINFOR(t *testing.T) {
 
 func TestFalloDelCatalogoImpideTodasLasOperaciones(t *testing.T) {
 	resolvedor := &resolvedorDocumentoInformativoFalso{err: errors.New("catálogo inaccesible")}
-	servicio := NewDocumentoInformativoService(resolvedor)
+	servicio := NewDocumentoInformativoService(resolvedor, configEditabilidadPrueba(), resolvedor)
 	var llamadas atomic.Int32
 	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		llamadas.Add(1)

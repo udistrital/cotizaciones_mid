@@ -50,7 +50,11 @@ func main() {
 	))
 
 	controllers.ConfigurarDocumentoInformativoService(
-		services.NewDocumentoInformativoService(parametros),
+		services.NewDocumentoInformativoService(
+			parametros,
+			configuracionEditabilidadSolicitud(),
+			parametros,
+		),
 	)
 
 	controllers.ConfigurarSolicitudListadoService(services.NewSolicitudListadoService(
@@ -147,6 +151,14 @@ func configuracionDocumentoRequerido() services.DocumentoRequeridoConfig {
 			"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
 		CodigoEstadoBorrador: textoEnvODefecto(
 			"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR_COT"),
+	}
+}
+
+func configuracionEditabilidadSolicitud() services.SolicitudEditabilidadConfig {
+	config := configuracionDocumentoRequerido()
+	return services.SolicitudEditabilidadConfig{
+		TipoParametroEstadoSolicitud: config.TipoParametroEstadoSolicitud,
+		CodigoEstadoEditable:         config.CodigoEstadoBorrador,
 	}
 }
 

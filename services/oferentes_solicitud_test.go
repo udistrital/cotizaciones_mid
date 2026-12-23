@@ -849,11 +849,13 @@ func TestListarOferentesSolicitudPaginaDireccionesYContactos(t *testing.T) {
 			}
 			registros := make([]contactoProveedorCRUD, 0, limitePaginaDatosOferentes)
 			start, end := 1, limitePaginaDatosOferentes
+			correo := "correo@example.org"
 			if offset == limitePaginaDatosOferentes {
 				start, end = limitePaginaDatosOferentes+1, limitePaginaDatosOferentes+1
+				correo = "no es un correo"
 			}
 			for id := start; id <= end; id++ {
-				registros = append(registros, contactoOferente(id, 1, 91, "correo@example.org"))
+				registros = append(registros, contactoOferente(id, 1, 91, correo))
 			}
 			_, _ = io.WriteString(w, respuestaCRUDListaConTotal(t, registros, limitePaginaDatosOferentes+1))
 		default:

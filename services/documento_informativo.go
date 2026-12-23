@@ -22,6 +22,7 @@ const (
 const (
 	msgSolicitudInformativaInvalida  = "El identificador de la solicitud debe ser un entero positivo"
 	msgSolicitudInformativaNoExiste  = "La solicitud de cotización no existe o está inactiva"
+	msgEstadoSolicitudNoConfigurado  = "El estado editable de la solicitud no está configurado correctamente"
 	msgDocumentoInformativoInvalido  = "El documento informativo no es válido"
 	msgTipoDocumentoInformativo      = "El identificador del tipo documental no corresponde a DOC_INFOR"
 	msgCatalogoDocumentoInformativo  = "No fue posible validar DOC_INFOR en el catálogo de Cotizaciones"
@@ -75,8 +76,10 @@ func errorParcialDocumentoInformativo(
 // DocumentoInformativoService integra el gestor documental con las entidades
 // documento y rel_mst_solicitud_cotizacion_documento del CRUD de Cotizaciones.
 type DocumentoInformativoService struct {
-	resolvedor ResolvedorTipoDocumentoInformativo
-	gestion    *GestionDocumentalService
+	resolvedor       ResolvedorTipoDocumentoInformativo
+	configEstado     SolicitudEditabilidadConfig
+	parametrosEstado ResolvedorEstadoSolicitud
+	gestion          *GestionDocumentalService
 }
 
 // ResolvedorTipoDocumentoInformativo verifica el tipo documental contra el
@@ -88,10 +91,14 @@ type ResolvedorTipoDocumentoInformativo interface {
 // NewDocumentoInformativoService crea el servicio de documentación informativa.
 func NewDocumentoInformativoService(
 	resolvedor ResolvedorTipoDocumentoInformativo,
+	configEstado SolicitudEditabilidadConfig,
+	parametrosEstado ResolvedorEstadoSolicitud,
 ) *DocumentoInformativoService {
 	return &DocumentoInformativoService{
-		resolvedor: resolvedor,
-		gestion:    NewGestionDocumentalService(),
+		resolvedor:       resolvedor,
+		configEstado:     configEstado,
+		parametrosEstado: parametrosEstado,
+		gestion:          NewGestionDocumentalService(),
 	}
 }
 
@@ -163,7 +170,9 @@ func (s *DocumentoInformativoService) Cargar(
 		return models.DocumentoInformativo{}, errorDocumentoInformativo(
 			http.StatusBadRequest, msgDocumentoInformativoInvalido, err)
 	}
-	if err := s.verificarSolicitudInformativa(ctx, solicitudID); err != nil {
+	// La comprobación y las escrituras externas posteriores no son atómicas:
+	// el estado podría cambiar después de validarse y antes de cargar el archivo.
+	if err := s.validarSolicitudEditable(ctx, solicitudID); err != nil {
 		registrarOperacionDocumental(entrada.OperacionID, solicitudID, "validacion", "fallida", "", 0, 0)
 		return models.DocumentoInformativo{}, err
 	}
@@ -303,6 +312,11 @@ func (s *DocumentoInformativoService) Retirar(
 	if err != nil {
 		return err
 	}
+	// Esta comprobación y el retiro externo no son atómicos; no se introduce
+	// bloqueo, por lo que la versión puede cambiar antes de completar el retiro.
+	if err := s.validarVersionEditable(ctx, solicitudID); err != nil {
+		return err
+	}
 	status, err := s.gestion.RetirarAsociacion(ctx, relacion.Id)
 	if err != nil {
 		if status == http.StatusNotFound {
@@ -313,6 +327,66 @@ func (s *DocumentoInformativoService) Retirar(
 			msgRetirarDocumentoInfo, err)
 	}
 	return nil
+}
+
+func (s *DocumentoInformativoService) validarSolicitudEditable(
+	ctx context.Context,
+	solicitudID int,
+) error {
+	return adaptarErrorEditabilidadDocumentoInformativo(validarSolicitudEditable(
+		ctx,
+		solicitudID,
+		s.configEstado,
+		s.parametrosEstado,
+	))
+}
+
+func (s *DocumentoInformativoService) validarVersionEditable(
+	ctx context.Context,
+	solicitudID int,
+) error {
+	return adaptarErrorEditabilidadDocumentoInformativo(validarVersionSolicitudEditable(
+		ctx,
+		solicitudID,
+		s.configEstado,
+		s.parametrosEstado,
+	))
+}
+
+func adaptarErrorEditabilidadDocumentoInformativo(err error) error {
+	if err == nil {
+		return nil
+	}
+	var editableErr *errorSolicitudEditable
+	if !errors.As(err, &editableErr) {
+		return err
+	}
+	mensaje := ""
+	switch editableErr.Codigo {
+	case errorEditabilidadIDInvalido:
+		mensaje = msgSolicitudInformativaInvalida
+	case errorEditabilidadSolicitudNoExiste:
+		mensaje = msgSolicitudInformativaNoExiste
+	case errorEditabilidadConsultarSolicitud:
+		mensaje = msgConsultarSolicitud
+	case errorEditabilidadSinVersion:
+		mensaje = msgSolicitudSinVersion
+	case errorEditabilidadVariasVersiones:
+		mensaje = msgSolicitudVariasVersion
+	case errorEditabilidadEstadoNoEditable:
+		mensaje = msgSolicitudNoBorrador
+	case errorEditabilidadConfiguracion:
+		mensaje = msgEstadoSolicitudNoConfigurado
+	case errorEditabilidadAutenticacion:
+		mensaje = msgAutenticacionRequerida
+	case errorEditabilidadPermiso:
+		mensaje = msgSinPermisoParametros
+	case errorEditabilidadConsultarEstado:
+		mensaje = msgConsultarEstado
+	default:
+		mensaje = msgConsultarSolicitud
+	}
+	return errorDocumentoInformativo(editableErr.StatusCode, mensaje, editableErr.Cause)
 }
 
 func (s *DocumentoInformativoService) verificarSolicitudInformativa(
