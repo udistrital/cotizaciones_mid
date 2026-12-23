@@ -148,13 +148,17 @@ func infoComplementariaOferente(
 	}
 }
 
-func contactoOferente(id, proveedorID, canalID int, valor string) contactoProveedorCRUD {
+func contactoOferente(id, proveedorID, canalID int, valor any) contactoProveedorCRUD {
+	valorJSON, err := json.Marshal(valor)
+	if err != nil {
+		panic(err)
+	}
 	return contactoProveedorCRUD{
 		Id:                  id,
 		ProveedorId:         &referenciaIdentidadCRUD{Id: proveedorID},
 		TipoCanalContactoId: canalID,
 		Proposito:           "NOTIFICACIONES",
-		ValorEspecifico:     valor,
+		ValorEspecifico:     valorJSON,
 		Activo:              true,
 	}
 }
@@ -543,6 +547,281 @@ func TestListarOferentesSolicitudEnriqueceDireccionYCorreoPorIdentificadores(t *
 	if sinTercero.DireccionRegistrada.Estado != models.EstadoDatoNoDisponible ||
 		sinTercero.CorreoNotificaciones.Estado != models.EstadoDatoNoDisponible {
 		t.Fatalf("los datos ausentes no deben eliminar al proveedor: %+v", sinTercero)
+	}
+}
+
+func TestConsultarDireccionesClasificaYDeduplicaValoresNormalizados(t *testing.T) {
+	registros := []infoComplementariaTerceroCRUD{
+		infoComplementariaOferente(t, 1, 100, "DIRECCIÓN", "Grupo_10",
+			json.RawMessage(`{"Direccion":" Calle 1 ","CiudadId":8,"Detalle":{"b":2,"a":1}}`)),
+		infoComplementariaOferente(t, 2, 101, "DIRECCIÓN", "Grupo_10",
+			json.RawMessage(`{"Direccion":" Calle 2 ","CiudadId":9}`)),
+		infoComplementariaOferente(t, 3, 101, "DIRECCIÓN", "Grupo_10",
+			json.RawMessage(`{"CiudadId":9,"Direccion":"Calle 2"}`)),
+		infoComplementariaOferente(t, 4, 102, "DIRECCIÓN", "Grupo_10",
+			map[string]any{"Direccion": "Calle 3"}),
+		infoComplementariaOferente(t, 5, 102, "DIRECCIÓN", "Grupo_10",
+			map[string]any{"Direccion": "Calle 4"}),
+		infoComplementariaOferente(t, 6, 103, "DIRECCIÓN", "Grupo_10", nil),
+		infoComplementariaOferente(t, 7, 103, "DIRECCIÓN", "Grupo_10",
+			map[string]any{"Direccion": "  "}),
+		infoComplementariaOferente(t, 8, 104, "DIRECCIÓN", "Grupo_10",
+			map[string]any{"Direccion": "Calle 5", "CiudadId": 10}),
+		infoComplementariaOferente(t, 9, 104, "DIRECCIÓN", "Grupo_10",
+			json.RawMessage(`null`)),
+		infoComplementariaOferente(t, 10, 105, "DIRECCIÓN", "Grupo_10",
+			json.RawMessage(`"no es un objeto"`)),
+		infoComplementariaOferente(t, 11, 105, "DIRECCIÓN", "Grupo_10", nil),
+	}
+	nuevoCRUDIdentidadFalso(t, claveHostTerceros, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "/v1/info_complementaria_tercero/" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, respuestaCRUDLista(t, registros))
+	})
+
+	resultado, err := nuevoServicioOferentesSolicitud().consultarDirecciones(
+		context.Background(),
+		[]int{100, 101, 102, 103, 104, 105, 106},
+	)
+	if err != nil {
+		t.Fatalf("los datos individuales inválidos no deben interrumpir la consulta: %v", err)
+	}
+	esperados := map[int]models.EstadoDatoIdentidad{
+		100: models.EstadoDatoDisponible,
+		101: models.EstadoDatoDisponible,
+		102: models.EstadoDatoAmbiguo,
+		103: models.EstadoDatoNoDisponible,
+		104: models.EstadoDatoAmbiguo,
+		105: models.EstadoDatoNoDisponible,
+		106: models.EstadoDatoNoDisponible,
+	}
+	for terceroID, estado := range esperados {
+		direccion := resultado[terceroID]
+		if direccion.Estado != estado {
+			t.Errorf("tercero %d: estado=%q, esperado=%q", terceroID, direccion.Estado, estado)
+		}
+		if estado != models.EstadoDatoDisponible && string(direccion.Valor) != "null" {
+			t.Errorf("tercero %d: el valor no disponible debe ser null, recibido %s",
+				terceroID, direccion.Valor)
+		}
+	}
+	for _, terceroID := range []int{100, 101} {
+		var dato map[string]any
+		if err := json.Unmarshal(resultado[terceroID].Valor, &dato); err != nil {
+			t.Fatalf("tercero %d: dirección normalizada inválida: %v", terceroID, err)
+		}
+		if dato["CiudadId"] == nil {
+			t.Errorf("tercero %d: se perdió un campo adicional: %#v", terceroID, dato)
+		}
+	}
+	if got := resultado[100].Valor; string(got) != `{"CiudadId":8,"Detalle":{"a":1,"b":2},"Direccion":"Calle 1"}` {
+		t.Errorf("la dirección no quedó canónica ni recortada: %s", got)
+	}
+}
+
+func TestNormalizarDatoDireccionRechazaRepresentacionesNoUtilizables(t *testing.T) {
+	casos := []struct {
+		nombre string
+		dato   json.RawMessage
+	}{
+		{nombre: "ausente"},
+		{nombre: "vacío", dato: json.RawMessage(`""`)},
+		{nombre: "JSON mal formado", dato: json.RawMessage(`{`)},
+		{nombre: "null", dato: json.RawMessage(`null`)},
+		{nombre: "arreglo", dato: json.RawMessage(`[]`)},
+		{nombre: "sin campo Direccion", dato: json.RawMessage(`{"CiudadId":8}`)},
+		{nombre: "dirección vacía", dato: json.RawMessage(`{"Direccion":"  "}`)},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			if _, err := normalizarDatoDireccion(caso.dato); err == nil {
+				t.Fatal("se esperaba clasificar el dato de dirección como inválido")
+			}
+		})
+	}
+}
+
+func TestNormalizarCorreoNotificacionesExigeAddrSpecIndividual(t *testing.T) {
+	casos := []struct {
+		nombre   string
+		valor    json.RawMessage
+		esperado string
+		valido   bool
+	}{
+		{nombre: "dirección individual", valor: json.RawMessage(`"persona@example.org"`), esperado: "persona@example.org", valido: true},
+		{nombre: "recorta espacios exteriores", valor: json.RawMessage(`"  persona@example.org  "`), esperado: "persona@example.org", valido: true},
+		{nombre: "vacío", valor: json.RawMessage(`""`), valido: false},
+		{nombre: "solo espacios", valor: json.RawMessage(`" \t "`), valido: false},
+		{nombre: "sintaxis inválida", valor: json.RawMessage(`"no es un correo"`), valido: false},
+		{nombre: "lista", valor: json.RawMessage(`"uno@example.org, dos@example.org"`), valido: false},
+		{nombre: "nombre visible", valor: json.RawMessage(`"Persona <persona@example.org>"`), valido: false},
+		{nombre: "comentario", valor: json.RawMessage(`"persona@example.org (personal)"`), valido: false},
+		{nombre: "número", valor: json.RawMessage(`42`), valido: false},
+		{nombre: "booleano", valor: json.RawMessage(`true`), valido: false},
+		{nombre: "objeto", valor: json.RawMessage(`{"correo":"persona@example.org"}`), valido: false},
+		{nombre: "arreglo", valor: json.RawMessage(`["persona@example.org"]`), valido: false},
+		{nombre: "null", valor: json.RawMessage(`null`), valido: false},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			got, valido := normalizarCorreoNotificaciones(caso.valor)
+			if valido != caso.valido || got != caso.esperado {
+				t.Fatalf("normalizarCorreoNotificaciones(%s) = (%q, %t), esperado (%q, %t)",
+					caso.valor, got, valido, caso.esperado, caso.valido)
+			}
+		})
+	}
+}
+
+func TestConsultarCorreosClasificaYDeduplicaValoresNormalizados(t *testing.T) {
+	contactos := []contactoProveedorCRUD{
+		contactoOferente(1, 1, 91, "uno@example.org"),
+		contactoOferente(2, 2, 91, " repetido@example.org "),
+		contactoOferente(3, 2, 91, "repetido@example.org"),
+		contactoOferente(4, 3, 91, "uno@example.org"),
+		contactoOferente(5, 3, 91, "otro@example.org"),
+		contactoOferente(6, 4, 91, ""),
+		contactoOferente(7, 4, 91, "no es un correo"),
+		contactoOferente(8, 5, 91, "valido@example.org"),
+		contactoOferente(9, 5, 91, "valor inválido"),
+		contactoOferente(10, 6, 91, "Persona <persona@example.org>"),
+		contactoOferente(11, 6, 91, "uno@example.org, dos@example.org"),
+		contactoOferente(12, 7, 91, 42),
+		contactoOferente(13, 8, 91, map[string]any{"correo": "objeto@example.org"}),
+		contactoOferente(14, 9, 91, []string{"arreglo@example.org"}),
+		contactoOferente(15, 10, 91, nil),
+		contactoOferente(16, 11, 91, "valido@example.org"),
+		contactoOferente(17, 11, 91, 42),
+	}
+	nuevoCRUDIdentidadFalso(t, claveHostProveedores, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "/v1/contacto/" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, respuestaCRUDLista(t, contactos))
+	})
+
+	resultado, err := nuevoServicioOferentesSolicitud().consultarCorreosNotificaciones(
+		context.Background(),
+		[]int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12},
+	)
+	if err != nil {
+		t.Fatalf("los correos individuales inválidos no deben interrumpir la consulta: %v", err)
+	}
+	esperados := map[int]models.EstadoDatoIdentidad{
+		1:  models.EstadoDatoDisponible,
+		2:  models.EstadoDatoDisponible,
+		3:  models.EstadoDatoAmbiguo,
+		4:  models.EstadoDatoNoDisponible,
+		5:  models.EstadoDatoAmbiguo,
+		6:  models.EstadoDatoNoDisponible,
+		7:  models.EstadoDatoNoDisponible,
+		8:  models.EstadoDatoNoDisponible,
+		9:  models.EstadoDatoNoDisponible,
+		10: models.EstadoDatoNoDisponible,
+		11: models.EstadoDatoAmbiguo,
+		12: models.EstadoDatoNoDisponible,
+	}
+	for proveedorID, estado := range esperados {
+		correo := resultado[proveedorID]
+		if correo.Estado != estado {
+			t.Errorf("proveedor %d: estado=%q, esperado=%q", proveedorID, correo.Estado, estado)
+		}
+		if estado != models.EstadoDatoDisponible && correo.Valor != nil {
+			t.Errorf("proveedor %d: se esperaba Valor null, recibido %q", proveedorID, *correo.Valor)
+		}
+	}
+	for proveedorID, valor := range map[int]string{
+		1: "uno@example.org",
+		2: "repetido@example.org",
+	} {
+		if correo := resultado[proveedorID].Valor; correo == nil || *correo != valor {
+			t.Errorf("proveedor %d: correo normalizado=%v, esperado=%q", proveedorID, correo, valor)
+		}
+	}
+}
+
+func TestListarConservaProveedoresCuandoSusContactosSonInvalidos(t *testing.T) {
+	nuevoCRUDOferentesSolicitudFalso(t, &crudOferentesSolicitudFalso{
+		status: http.StatusOK,
+		cuerpo: `{"Data":[` +
+			`{"MstSolicitudCotizacionId":{"Id":42},"ProveedorId":1,"Activo":true},` +
+			`{"MstSolicitudCotizacionId":{"Id":42},"ProveedorId":2,"Activo":true}` +
+			`],"Total":2}`,
+	})
+	nuevoCRUDIdentidadFalso(t, claveHostProveedores, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/proveedor/":
+			_, _ = io.WriteString(w, respuestaCRUDLista(t, []proveedorIdentidadCRUD{
+				{Id: 1, TerceroId: intRef(100)},
+				{Id: 2, TerceroId: intRef(200)},
+			}))
+		case "/v1/proveedor_natural/":
+			_, _ = io.WriteString(w, respuestaCRUDLista(t, []perfilProveedorCRUD{{Id: 1}, {Id: 2}}))
+		case "/v1/proveedor_juridico/":
+			_, _ = io.WriteString(w, `{"Data":[],"Total":0}`)
+		case "/v1/contacto/":
+			_, _ = io.WriteString(w, respuestaCRUDLista(t, []contactoProveedorCRUD{
+				contactoOferente(1, 1, 91, "valido@example.org"),
+				contactoOferente(2, 1, 91, "inválido"),
+				contactoOferente(3, 2, 91, 42),
+			}))
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	nuevoCRUDIdentidadFalso(t, claveHostTerceros, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/tercero/":
+			_, _ = io.WriteString(w, respuestaCRUDLista(t, []terceroIdentidadCRUD{
+				{Id: 100, NombreCompleto: "Proveedor uno"},
+				{Id: 200, NombreCompleto: "Proveedor dos"},
+			}))
+		case "/v1/datos_identificacion/":
+			_, _ = io.WriteString(w, `{"Data":[],"Total":0}`)
+		case "/v1/info_complementaria_tercero/":
+			_, _ = io.WriteString(w, respuestaCRUDLista(t, []infoComplementariaTerceroCRUD{
+				infoComplementariaOferente(t, 1, 100, "DIRECCIÓN", "Grupo_10",
+					map[string]any{"Direccion": "Calle válida", "CiudadId": 1}),
+				infoComplementariaOferente(t, 2, 100, "DIRECCIÓN", "Grupo_10", nil),
+				infoComplementariaOferente(t, 3, 200, "DIRECCIÓN", "Grupo_10",
+					map[string]any{"Direccion": ""}),
+			}))
+		default:
+			http.NotFound(w, r)
+		}
+	})
+
+	resultado, err := nuevoServicioOferentesSolicitud().Listar(context.Background(), 42)
+	if err != nil {
+		t.Fatalf("Listar() no debe fallar por valores de contacto individuales: %v", err)
+	}
+	if len(resultado.Proveedores) != 2 || len(resultado.IdentidadProveedores) != 2 {
+		t.Fatalf("se perdieron proveedores con contactos inválidos: %+v", resultado)
+	}
+	uno := identidadPorProveedor(t, resultado, 1)
+	if uno.NombreCompleto.Estado != models.EstadoDatoDisponible ||
+		uno.NombreCompleto.Valor == nil || *uno.NombreCompleto.Valor != "Proveedor uno" ||
+		uno.DireccionRegistrada.Estado != models.EstadoDatoAmbiguo ||
+		string(uno.DireccionRegistrada.Valor) != "null" ||
+		uno.CorreoNotificaciones.Estado != models.EstadoDatoAmbiguo ||
+		uno.CorreoNotificaciones.Valor != nil {
+		t.Errorf("no se conservaron los campos válidos o la ambigüedad del proveedor 1: %+v", uno)
+	}
+	dos := identidadPorProveedor(t, resultado, 2)
+	if dos.NombreCompleto.Estado != models.EstadoDatoDisponible ||
+		dos.NombreCompleto.Valor == nil || *dos.NombreCompleto.Valor != "Proveedor dos" ||
+		dos.DireccionRegistrada.Estado != models.EstadoDatoNoDisponible ||
+		string(dos.DireccionRegistrada.Valor) != "null" ||
+		dos.CorreoNotificaciones.Estado != models.EstadoDatoNoDisponible ||
+		dos.CorreoNotificaciones.Valor != nil {
+		t.Errorf("no se conservaron los datos válidos del proveedor 2: %+v", dos)
 	}
 }
 

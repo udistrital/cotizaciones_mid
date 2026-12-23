@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"sort"
 	"strconv"
@@ -95,7 +97,7 @@ type contactoProveedorCRUD struct {
 	ProveedorId         *referenciaIdentidadCRUD `json:"ProveedorId"`
 	TipoCanalContactoId int                      `json:"TipoCanalContactoId"`
 	Proposito           string                   `json:"Proposito"`
-	ValorEspecifico     string                   `json:"ValorEspecifico"`
+	ValorEspecifico     json.RawMessage          `json:"ValorEspecifico"`
 	Activo              bool                     `json:"Activo"`
 }
 
@@ -317,7 +319,11 @@ func (s *OferentesSolicitudService) consultarDirecciones(
 
 	esperados := conjuntoIDs(terceroIDs)
 	query := fmt.Sprintf("TerceroId.Id__in:%s,Activo:true", unirIDs(terceroIDs))
-	direcciones := make(map[int][]json.RawMessage)
+	type agregadoDireccion struct {
+		valores  map[string]json.RawMessage
+		invalido bool
+	}
+	direcciones := make(map[int]*agregadoDireccion)
 	registrosVistos := make(map[int]struct{})
 	for offset := 0; ; offset += limitePaginaDatosOferentes {
 		filtros := url.Values{
@@ -383,15 +389,22 @@ func (s *OferentesSolicitudService) consultarDirecciones(
 					registro.InfoComplementariaId.GrupoInfoComplementariaId.CodigoAbreviacion,
 					"Grupo_10",
 				) {
-				if len(registro.Dato) == 0 {
-					return nil, errorSolicitud(http.StatusBadGateway, msgConsultarDireccionOferentes,
-						errors.New("el CRUD devolvió una dirección sin dato"))
-				}
 				dato, err := normalizarDatoDireccion(registro.Dato)
 				if err != nil {
-					return nil, errorSolicitud(http.StatusBadGateway, msgConsultarDireccionOferentes, err)
+					if direcciones[registro.TerceroId.Id] == nil {
+						direcciones[registro.TerceroId.Id] = &agregadoDireccion{
+							valores: make(map[string]json.RawMessage),
+						}
+					}
+					direcciones[registro.TerceroId.Id].invalido = true
+					continue
 				}
-				direcciones[registro.TerceroId.Id] = append(direcciones[registro.TerceroId.Id], dato)
+				if direcciones[registro.TerceroId.Id] == nil {
+					direcciones[registro.TerceroId.Id] = &agregadoDireccion{
+						valores: make(map[string]json.RawMessage),
+					}
+				}
+				direcciones[registro.TerceroId.Id].valores[string(dato)] = dato
 			}
 		}
 
@@ -400,17 +413,29 @@ func (s *OferentesSolicitudService) consultarDirecciones(
 		}
 	}
 
-	for terceroID, valores := range direcciones {
-		switch len(valores) {
-		case 1:
+	for terceroID := range esperados {
+		agregado := direcciones[terceroID]
+		if agregado == nil {
 			resultado[terceroID] = models.CampoDireccionRegistradaProveedor{
-				Estado: models.EstadoDatoDisponible,
-				Valor:  valores[0],
+				Estado: models.EstadoDatoNoDisponible,
+				Valor:  json.RawMessage("null"),
 			}
-		case 0:
+			continue
+		}
+		estado := estadoDatoAgregado(len(agregado.valores), agregado.invalido)
+		switch estado {
+		case models.EstadoDatoDisponible:
+			var valor json.RawMessage
+			for _, direccion := range agregado.valores {
+				valor = direccion
+			}
+			resultado[terceroID] = models.CampoDireccionRegistradaProveedor{
+				Estado: estado,
+				Valor:  valor,
+			}
 		default:
 			resultado[terceroID] = models.CampoDireccionRegistradaProveedor{
-				Estado: models.EstadoDatoAmbiguo,
+				Estado: estado,
 				Valor:  json.RawMessage("null"),
 			}
 		}
@@ -425,16 +450,34 @@ func normalizarDatoDireccion(dato json.RawMessage) (json.RawMessage, error) {
 		valor = bytes.TrimSpace([]byte(serializado))
 	}
 
-	var objeto map[string]json.RawMessage
-	if len(valor) == 0 || json.Unmarshal(valor, &objeto) != nil || objeto == nil {
+	if len(valor) == 0 {
 		return nil, errors.New("el CRUD devolvió el dato de dirección con formato inválido")
 	}
-	var direccion string
-	if err := json.Unmarshal(objeto["Direccion"], &direccion); err != nil ||
-		strings.TrimSpace(direccion) == "" {
+	decoder := json.NewDecoder(bytes.NewReader(valor))
+	decoder.UseNumber()
+	var contenido any
+	if err := decoder.Decode(&contenido); err != nil {
+		return nil, errors.New("el CRUD devolvió el dato de dirección con formato inválido")
+	}
+	var contenidoAdicional any
+	if err := decoder.Decode(&contenidoAdicional); !errors.Is(err, io.EOF) {
+		return nil, errors.New("el CRUD devolvió el dato de dirección con formato inválido")
+	}
+	objeto, ok := contenido.(map[string]any)
+	if !ok || objeto == nil {
+		return nil, errors.New("el CRUD devolvió el dato de dirección con formato inválido")
+	}
+	direccion, ok := objeto["Direccion"].(string)
+	direccion = strings.TrimSpace(direccion)
+	if !ok || direccion == "" {
 		return nil, errors.New("el CRUD devolvió una dirección sin el campo Direccion")
 	}
-	return append(json.RawMessage(nil), valor...), nil
+	objeto["Direccion"] = direccion
+	normalizado, err := json.Marshal(objeto)
+	if err != nil {
+		return nil, errors.New("el CRUD devolvió el dato de dirección con formato inválido")
+	}
+	return json.RawMessage(normalizado), nil
 }
 
 func (s *OferentesSolicitudService) consultarCorreosNotificaciones(
@@ -456,7 +499,11 @@ func (s *OferentesSolicitudService) consultarCorreosNotificaciones(
 		unirIDs(proveedorIDs),
 		canalEmailID,
 	)
-	correos := make(map[int][]string)
+	type agregadoCorreo struct {
+		valores  map[string]struct{}
+		invalido bool
+	}
+	correos := make(map[int]*agregadoCorreo)
 	vistos := make(map[int]struct{})
 	totalEsperado := -1
 	for offset := 0; ; offset += limitePaginaDatosOferentes {
@@ -491,8 +538,7 @@ func (s *OferentesSolicitudService) consultarCorreosNotificaciones(
 		for _, contacto := range pagina.Data {
 			if contacto.Id <= 0 || contacto.ProveedorId == nil || contacto.ProveedorId.Id <= 0 ||
 				contacto.TipoCanalContactoId <= 0 ||
-				strings.TrimSpace(contacto.Proposito) == "" ||
-				strings.TrimSpace(contacto.ValorEspecifico) == "" {
+				strings.TrimSpace(contacto.Proposito) == "" {
 				return nil, errorSolicitud(http.StatusBadGateway, msgConsultarCorreoOferentes,
 					errors.New("el CRUD devolvió un contacto incompleto"))
 			}
@@ -509,7 +555,17 @@ func (s *OferentesSolicitudService) consultarCorreosNotificaciones(
 					errors.New("el CRUD devolvió contactos repetidos entre páginas"))
 			}
 			vistos[contacto.Id] = struct{}{}
-			correos[proveedorID] = append(correos[proveedorID], strings.TrimSpace(contacto.ValorEspecifico))
+			correo, valido := normalizarCorreoNotificaciones(contacto.ValorEspecifico)
+			if correos[proveedorID] == nil {
+				correos[proveedorID] = &agregadoCorreo{
+					valores: make(map[string]struct{}),
+				}
+			}
+			if !valido {
+				correos[proveedorID].invalido = true
+				continue
+			}
+			correos[proveedorID].valores[correo] = struct{}{}
 		}
 
 		if offset+len(pagina.Data) >= pagina.Total {
@@ -521,18 +577,57 @@ func (s *OferentesSolicitudService) consultarCorreosNotificaciones(
 		}
 	}
 
-	for proveedorID, valores := range correos {
-		switch len(valores) {
-		case 1:
-			resultado[proveedorID] = campoIdentidadDisponible(valores[0])
-		case 0:
-		default:
+	for _, proveedorID := range proveedorIDs {
+		agregado := correos[proveedorID]
+		if agregado == nil {
 			resultado[proveedorID] = models.CampoIdentidadProveedor{
-				Estado: models.EstadoDatoAmbiguo,
+				Estado: models.EstadoDatoNoDisponible,
+			}
+			continue
+		}
+		estado := estadoDatoAgregado(len(agregado.valores), agregado.invalido)
+		campo := models.CampoIdentidadProveedor{Estado: estado}
+		if estado == models.EstadoDatoDisponible {
+			for correo := range agregado.valores {
+				campo.Valor = &correo
 			}
 		}
+		resultado[proveedorID] = campo
 	}
 	return resultado, nil
+}
+
+func normalizarCorreoNotificaciones(valor json.RawMessage) (string, bool) {
+	var texto string
+	if len(bytes.TrimSpace(valor)) == 0 || json.Unmarshal(valor, &texto) != nil {
+		return "", false
+	}
+	correo := strings.TrimSpace(texto)
+	if correo == "" {
+		return "", false
+	}
+	direccion, err := mail.ParseAddress(correo)
+	if err != nil || direccion.Name != "" || direccion.Address != correo {
+		return "", false
+	}
+	return correo, true
+}
+
+func estadoDatoAgregado(valoresValidos int, hayInvalidos bool) models.EstadoDatoIdentidad {
+	if hayInvalidos {
+		if valoresValidos > 0 {
+			return models.EstadoDatoAmbiguo
+		}
+		return models.EstadoDatoNoDisponible
+	}
+	switch valoresValidos {
+	case 0:
+		return models.EstadoDatoNoDisponible
+	case 1:
+		return models.EstadoDatoDisponible
+	default:
+		return models.EstadoDatoAmbiguo
+	}
 }
 
 func (s *OferentesSolicitudService) resolverCanalEmail(ctx context.Context) (int, error) {
