@@ -102,11 +102,12 @@ func (f *crudDocumentoFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 const (
-	solicitudActiva   = `{"Success":true,"Status":"200","Message":"Request successful","Data":{"Id":9428,"Activo":true}}`
-	solicitudInactiva = `{"Success":true,"Status":"200","Message":"Request successful","Data":{"Id":9428,"Activo":false}}`
-	solicitud404      = `{"Success":false,"Status":"404","Message":"Error service GetOne","Data":null}`
-	cabeceraBorrador  = `{"Success":true,"Status":"200","Message":"Request successful","Data":[{"Id":1,"EstadoId":1}],"Total":1}`
-	postCreado        = `{"Success":true,"Status":"201","Message":"Registration successful","Data":{"Id":31,"TipoDocumentoId":3,"SolicitudCotizacionId":{"Id":9428,"Activo":false},"Descripcion":"RUT actualizado","Obligatorio":true,"Activo":true,"FechaCreacion":"2026-12-06T18:00:00-05:00"}}`
+	solicitudActiva          = `{"Success":true,"Status":"200","Message":"Request successful","Data":{"Id":9428,"Activo":true}}`
+	solicitudInactiva        = `{"Success":true,"Status":"200","Message":"Request successful","Data":{"Id":9428,"Activo":false}}`
+	solicitud404             = `{"Success":false,"Status":"404","Message":"Error service GetOne","Data":null}`
+	cabeceraBorrador         = `{"Success":true,"Status":"200","Message":"Request successful","Data":[{"Id":1,"EstadoId":1}],"Total":1}`
+	postCreado               = `{"Success":true,"Status":"201","Message":"Registration successful","Data":{"Id":31,"TipoDocumentoId":3,"SolicitudCotizacionId":{"Id":9428,"Activo":false},"Descripcion":"RUT actualizado","Obligatorio":true,"Activo":true,"FechaCreacion":"2026-12-06T18:00:00-05:00"}}`
+	postComplementarioCreado = `{"Success":true,"Status":"201","Message":"Registration successful","Data":{"Id":31,"TipoDocumentoId":4,"SolicitudCotizacionId":{"Id":9428,"Activo":false},"Descripcion":"RUT actualizado","Obligatorio":false,"Activo":true,"FechaCreacion":"2026-12-06T18:00:00-05:00"}}`
 )
 
 // nuevoCRUDDocumentoFalso levanta el CRUD simulado y apunta la configuración del MID a él.
@@ -130,17 +131,41 @@ const estadoBorradorDocumento = 1
 
 // resolvedorDocumentoFalso simula Parámetros: devuelve id o err y guarda lo pedido.
 type resolvedorDocumentoFalso struct {
-	id      int
-	err     error
-	llamado int
-	tipo    string
-	codigo  string
+	id                  int
+	err                 error
+	llamado             int
+	tipo                string
+	codigo              string
+	tipoDocumentoCodigo string
+	tipoDocumentoArea   string
+	tipoDocumentoTipo   string
+	tipoDocumentoErr    error
 }
 
 func (r *resolvedorDocumentoFalso) ResolverPorCodigo(_ context.Context, tipo, codigo string) (int, error) {
 	r.llamado++
 	r.tipo, r.codigo = tipo, codigo
 	return r.id, r.err
+}
+
+func (r *resolvedorDocumentoFalso) ResolverPorCodigoEnArea(
+	_ context.Context,
+	tipo, codigo, area string,
+) (int, error) {
+	r.tipoDocumentoTipo = tipo
+	r.tipoDocumentoCodigo = codigo
+	r.tipoDocumentoArea = area
+	if r.tipoDocumentoErr != nil {
+		return 0, r.tipoDocumentoErr
+	}
+	switch codigo {
+	case "DOC_REQ":
+		return 3, nil
+	case "DOC_COMP":
+		return 4, nil
+	default:
+		return 0, errParametroNoEncontrado
+	}
 }
 
 func configPrueba() DocumentoRequeridoConfig {
@@ -219,19 +244,60 @@ func TestRegistrarEnviaAlCRUDSoloLosDatosDelMID(t *testing.T) {
 }
 
 func TestRegistrarConObligatorioFalseLoEnvia(t *testing.T) {
-	crud := &crudDocumentoFalso{
-		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
-		statusPost: http.StatusCreated, cuerpoPost: postCreado,
-	}
-	nuevoCRUDDocumentoFalso(t, crud)
-
 	entrada := entradaValida()
 	entrada.Obligatorio = ptrBool(false)
+	entrada.TipoDocumentoId = 4
+	crud := &crudDocumentoFalso{
+		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
+		statusPost: http.StatusCreated, cuerpoPost: postComplementarioCreado,
+	}
+	nuevoCRUDDocumentoFalso(t, crud)
 	if _, err := nuevoServicio().Registrar(context.Background(), 9428, entrada); err != nil {
 		t.Fatalf("error inesperado: %v", err)
 	}
 	if v, ok := crud.postRecibido["Obligatorio"]; !ok || v != false {
 		t.Fatalf("Obligatorio enviado = %v (presente=%v), se esperaba false", v, ok)
+	}
+	if v := crud.postRecibido["TipoDocumentoId"]; v != float64(4) {
+		t.Fatalf("TipoDocumentoId enviado = %v, se esperaba DOC_COMP (4)", v)
+	}
+}
+
+func TestRegistrarRechazaTipoDocumentalCruzado(t *testing.T) {
+	casos := []struct {
+		nombre      string
+		tipoID      int
+		obligatorio bool
+		codigo      string
+	}{
+		{"DOC_COMP marcado como obligatorio", 4, true, "DOC_REQ"},
+		{"DOC_REQ marcado como complementario", 3, false, "DOC_COMP"},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			crud := &crudDocumentoFalso{
+				statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
+			}
+			nuevoCRUDDocumentoFalso(t, crud)
+			resolvedor := &resolvedorDocumentoFalso{id: estadoBorradorDocumento}
+			servicio := NewDocumentoRequeridoService(configPrueba(), resolvedor)
+			entrada := entradaValida()
+			entrada.TipoDocumentoId = caso.tipoID
+			entrada.Obligatorio = ptrBool(caso.obligatorio)
+
+			_, err := servicio.Registrar(context.Background(), 9428, entrada)
+			esperarErrorDocumento(t, err, http.StatusBadRequest, msgTipoDocumentoNoCorresponde)
+			if resolvedor.tipoDocumentoCodigo != caso.codigo ||
+				resolvedor.tipoDocumentoTipo != "TIP_DOC_COT" ||
+				resolvedor.tipoDocumentoArea != "COTIZACIONES" {
+				t.Fatalf("se resolvió tipo=%q código=%q área=%q",
+					resolvedor.tipoDocumentoTipo, resolvedor.tipoDocumentoCodigo,
+					resolvedor.tipoDocumentoArea)
+			}
+			if crud.llamadasPost != 0 {
+				t.Fatal("no se debía enviar un tipo documental cruzado al CRUD")
+			}
+		})
 	}
 }
 
@@ -363,6 +429,8 @@ func TestRegistrarRechazaSolicitudFueraDeBorrador(t *testing.T) {
 	}{
 		{"otro estado", http.StatusOK,
 			`{"Success":true,"Status":"200","Data":[{"Id":2,"EstadoId":2}],"Total":1}`, msgSolicitudNoBorrador},
+		{"estado ausente", http.StatusOK,
+			`{"Success":true,"Status":"200","Data":[{"Id":2,"EstadoId":0}],"Total":1}`, msgSolicitudNoBorrador},
 		{"sin versión vigente", http.StatusOK,
 			`{"Success":true,"Status":"200","Data":[],"Total":0}`, msgSolicitudSinVersion},
 		{"sin versión vigente (CRUD responde 404)", http.StatusNotFound,
@@ -867,6 +935,7 @@ func TestRegistrarErroresDeParametros(t *testing.T) {
 			http.StatusBadGateway, msgConsultarEstado},
 		{"código inválido", errors.New("código inválido"), http.StatusInternalServerError, msgDocumentoNoConfigurado},
 	}
+
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
 			crud := &crudDocumentoFalso{
@@ -882,6 +951,21 @@ func TestRegistrarErroresDeParametros(t *testing.T) {
 				t.Fatal("no se debía registrar el documento")
 			}
 		})
+	}
+}
+
+func TestRegistrarRechazaIdDeEstadoBorradorNoPositivo(t *testing.T) {
+	crud := &crudDocumentoFalso{
+		statusSolicitud: http.StatusOK, cuerpoSolicitud: solicitudActiva,
+		statusPost: http.StatusCreated, cuerpoPost: postCreado,
+	}
+	nuevoCRUDDocumentoFalso(t, crud)
+	servicio := NewDocumentoRequeridoService(configPrueba(), &resolvedorDocumentoFalso{})
+
+	_, err := servicio.Registrar(context.Background(), 9428, entradaValida())
+	esperarErrorDocumento(t, err, http.StatusInternalServerError, msgDocumentoNoConfigurado)
+	if crud.llamadasPost != 0 {
+		t.Fatal("no se debía registrar el documento con un Id de estado no positivo")
 	}
 }
 

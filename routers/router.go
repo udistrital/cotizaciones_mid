@@ -21,9 +21,13 @@ func init() {
 		beego.NSRouter("/forma_pago/", &controllers.FormaPagoController{}, "post:Create"),
 		beego.NSRouter("/forma_pago/:id", &controllers.FormaPagoController{}, "put:Update;delete:Delete"),
 		beego.NSInclude(&controllers.DetalleSolicitudController{}),
+		beego.NSRouter("/solicitudes/documentos/contenido/:idSolicitud/:idDocumento", &controllers.DocumentoInformativoController{}, "get:GetContent"),
+		beego.NSRouter("/solicitudes/documentos/:idSolicitud/:idDocumento", &controllers.DocumentoInformativoController{}, "delete:Delete"),
+		beego.NSRouter("/solicitudes/documentos/:idSolicitud", &controllers.DocumentoInformativoController{}, "get:GetAll;post:Post"),
 		beego.NSRouter("/documento/solicitud/:idSolicitud", &controllers.DocumentoRequeridoController{}, "get:GetAll;post:Post"),
 		beego.NSRouter("/documento/solicitud/:idSolicitud/:idDocumento", &controllers.DocumentoRequeridoController{}, "put:Put;delete:Delete"),
 		beego.NSInclude(&controllers.SolicitudListadoController{}),
+		beego.NSRouter("/solicitudes-cotizacion/oferentes/:solicitudId", &controllers.OferentesSolicitudController{}, "get:GetAll"),
 	)
 	beego.AddNamespace(ns)
 }

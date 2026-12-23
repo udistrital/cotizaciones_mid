@@ -12,28 +12,24 @@ import (
 	"github.com/udistrital/cotizaciones_mid/models"
 )
 
-// Endpoints del CRUD de cotizaciones usados por los documentos requeridos.
-const (
-	endpointSolicitudCotizacion = "mst_solicitud_cotizacion"
-	endpointCabeceraSolicitud   = "hist_mst_solicitud_cotizacion"
-	endpointDocumentoRequerido  = "documento_requerido"
-)
+const endpointDocumentoRequerido = "documento_requerido"
 
 // Mensajes públicos del dominio de documentos requeridos.
 const (
-	msgRegistrarDocumento     = "No fue posible registrar el documento requerido"
-	msgTipoDocumentoInvalido  = "TipoDocumentoId debe ser un entero positivo"
-	msgObligatorioObligatorio = "Obligatorio es obligatorio y debe ser true o false"
-	msgSolicitudIDInvalido    = "El identificador de la solicitud debe ser un entero positivo"
-	msgSolicitudSinVersion    = "La solicitud de cotización no tiene una versión vigente"
-	msgSolicitudVariasVersion = "La solicitud de cotización tiene más de una versión vigente"
-	msgDocumentoNoConfigurado = "El servicio de documentos requeridos no está configurado correctamente"
-	msgDocumentoIDInvalido    = "El identificador del documento requerido debe ser un entero positivo"
-	msgDocumentoNoExiste      = "El documento requerido no existe"
-	msgConsultarDocumento     = "No fue posible consultar el documento requerido"
-	msgActualizarDocumento    = "No fue posible actualizar el documento requerido"
-	msgEliminarDocumento      = "No fue posible eliminar el documento requerido"
-	msgConsultarDocumentos    = "No fue posible consultar los documentos requeridos"
+	msgRegistrarDocumento             = "No fue posible registrar el documento requerido"
+	msgTipoDocumentoInvalido          = "TipoDocumentoId debe ser un entero positivo"
+	msgTipoDocumentoNoCorresponde     = "TipoDocumentoId no corresponde a la clasificación del documento"
+	msgCatalogoDocumentoNoConfigurado = "El catálogo de tipos documentales de Cotizaciones no está configurado correctamente"
+	msgConsultarCatalogoDocumento     = "No fue posible consultar el catálogo de tipos documentales de Cotizaciones"
+	msgObligatorioObligatorio         = "Obligatorio es obligatorio y debe ser true o false"
+	msgSolicitudIDInvalido            = "El identificador de la solicitud debe ser un entero positivo"
+	msgDocumentoNoConfigurado         = "El servicio de documentos requeridos no está configurado correctamente"
+	msgDocumentoIDInvalido            = "El identificador del documento requerido debe ser un entero positivo"
+	msgDocumentoNoExiste              = "El documento requerido no existe"
+	msgConsultarDocumento             = "No fue posible consultar el documento requerido"
+	msgActualizarDocumento            = "No fue posible actualizar el documento requerido"
+	msgEliminarDocumento              = "No fue posible eliminar el documento requerido"
+	msgConsultarDocumentos            = "No fue posible consultar los documentos requeridos"
 )
 
 // DocumentoRequeridoError describe un fallo del dominio con el código HTTP que
@@ -55,7 +51,8 @@ func errorDocumento(status int, mensaje string, causa error) *DocumentoRequerido
 // ResolvedorParametros obtiene el Id de un parámetro por su código y el código
 // de su tipo. Lo implementa ParametroResolver; es una interfaz para las pruebas.
 type ResolvedorParametros interface {
-	ResolverPorCodigo(ctx context.Context, tipo, codigo string) (int, error)
+	ResolvedorEstadoSolicitud
+	ResolverPorCodigoEnArea(ctx context.Context, tipo, codigo, area string) (int, error)
 }
 
 // DocumentoRequeridoConfig reúne los valores que dependen del ambiente. Son
@@ -79,19 +76,6 @@ type DocumentoRequeridoService struct {
 // NewDocumentoRequeridoService crea el service de documentos requeridos.
 func NewDocumentoRequeridoService(config DocumentoRequeridoConfig, parametros ResolvedorParametros) *DocumentoRequeridoService {
 	return &DocumentoRequeridoService{config: config, parametros: parametros}
-}
-
-// solicitudCRUD es la porción de mst_solicitud_cotizacion que usa el MID.
-type solicitudCRUD struct {
-	Id     int  `json:"Id"`
-	Activo bool `json:"Activo"`
-}
-
-// cabeceraSolicitudCRUD es la porción de hist_mst_solicitud_cotizacion (la
-// versión de la cabecera de la solicitud) que usa el MID.
-type cabeceraSolicitudCRUD struct {
-	Id       int `json:"Id"`
-	EstadoId int `json:"EstadoId"`
 }
 
 // documentoRequeridoCRUD es el registro documento_requerido tal como lo
@@ -122,6 +106,9 @@ func (s *DocumentoRequeridoService) Registrar(
 	if err := s.verificarSolicitudEditable(ctx, solicitudID); err != nil {
 		return models.DocumentoRequerido{}, err
 	}
+	if err := s.validarTipoDocumento(ctx, entrada); err != nil {
+		return models.DocumentoRequerido{}, err
+	}
 
 	// Solo se envían los datos que decide el MID; Id, Activo, fechas y
 	// usuarios los completa el CRUD.
@@ -140,9 +127,12 @@ func (s *DocumentoRequeridoService) Registrar(
 		// creado; el MF debe consultar los documentos activos antes de reintentar.
 		return models.DocumentoRequerido{}, errorDocumento(http.StatusBadGateway, msgRegistrarDocumento, err)
 	}
-	if respuesta.Data.Id <= 0 {
+	if respuesta.Data.Id <= 0 ||
+		respuesta.Data.TipoDocumentoId != entrada.TipoDocumentoId ||
+		respuesta.Data.Descripcion != entrada.Descripcion ||
+		respuesta.Data.Obligatorio != *entrada.Obligatorio {
 		return models.DocumentoRequerido{}, errorDocumento(http.StatusBadGateway, msgRegistrarDocumento,
-			fmt.Errorf("el CRUD respondió sin el Id del documento creado"))
+			fmt.Errorf("el CRUD no confirmó los datos del documento requerido creado"))
 	}
 	return aDocumentoRequerido(respuesta.Data, solicitudID), nil
 }
@@ -173,6 +163,9 @@ func (s *DocumentoRequeridoService) Actualizar(
 	if _, err := consultarDocumentoActivo(ctx, solicitudID, documentoID); err != nil {
 		return models.DocumentoRequerido{}, err
 	}
+	if err := s.validarTipoDocumento(ctx, entrada); err != nil {
+		return models.DocumentoRequerido{}, err
+	}
 
 	// Solo los campos editables: el PUT del CRUD conserva lo que no se envía
 	// (solicitud, Activo, fecha de creación), así que el documento no puede
@@ -192,9 +185,12 @@ func (s *DocumentoRequeridoService) Actualizar(
 		}
 		return models.DocumentoRequerido{}, errorDocumento(http.StatusBadGateway, msgActualizarDocumento, err)
 	}
-	if respuesta.Data.Id != documentoID {
+	if respuesta.Data.Id != documentoID ||
+		respuesta.Data.TipoDocumentoId != entrada.TipoDocumentoId ||
+		respuesta.Data.Descripcion != entrada.Descripcion ||
+		respuesta.Data.Obligatorio != *entrada.Obligatorio {
 		return models.DocumentoRequerido{}, errorDocumento(http.StatusBadGateway, msgActualizarDocumento,
-			fmt.Errorf("el CRUD respondió el Id %d al actualizar el documento %d", respuesta.Data.Id, documentoID))
+			fmt.Errorf("el CRUD no confirmó los datos del documento requerido %d", documentoID))
 	}
 	return aDocumentoRequerido(respuesta.Data, solicitudID), nil
 }
@@ -326,23 +322,47 @@ func validarEntradaDocumento(entrada models.DocumentoRequeridoEntrada) error {
 	return nil
 }
 
-// verificarSolicitudActiva consulta la solicitud en el CRUD. Una solicitud
-// inexistente o inactiva se responde como 404; cualquier otro fallo del CRUD,
-// como 502.
-func verificarSolicitudActiva(ctx context.Context, solicitudID int) error {
-	var respuesta struct {
-		Data *solicitudCRUD `json:"Data"`
+func (s *DocumentoRequeridoService) validarTipoDocumento(
+	ctx context.Context,
+	entrada models.DocumentoRequeridoEntrada,
+) error {
+	if s.parametros == nil {
+		return errorDocumento(http.StatusInternalServerError,
+			msgCatalogoDocumentoNoConfigurado, fmt.Errorf("el resolvedor de Parámetros no está configurado"))
 	}
-	endpoint := fmt.Sprintf("%s/%d", endpointSolicitudCotizacion, solicitudID)
-	ok, status, err := GetOneCotizaciones(ctx, endpoint, &respuesta)
-	if !ok {
-		if status == http.StatusNotFound {
-			return errorDocumento(http.StatusNotFound, msgSolicitudNoExiste, err)
+	codigo := "DOC_REQ"
+	if !*entrada.Obligatorio {
+		codigo = "DOC_COMP"
+	}
+	idAutorizado, err := s.parametros.ResolverPorCodigoEnArea(
+		ctx, "TIP_DOC_COT", codigo, "COTIZACIONES")
+	if err != nil {
+		status := http.StatusBadGateway
+		mensaje := msgConsultarCatalogoDocumento
+		if errors.Is(err, errParametroNoEncontrado) || errors.Is(err, errParametroCatalogoAmbiguo) {
+			status = http.StatusInternalServerError
+			mensaje = msgCatalogoDocumentoNoConfigurado
+		} else {
+			var consulta *errorConsultaParametro
+			if errors.As(err, &consulta) {
+				switch consulta.status {
+				case http.StatusUnauthorized:
+					status = http.StatusUnauthorized
+					mensaje = msgAutenticacionRequerida
+				case http.StatusForbidden:
+					status = http.StatusForbidden
+					mensaje = msgSinPermisoParametros
+				}
+			}
 		}
-		return errorDocumento(http.StatusBadGateway, msgConsultarSolicitud, err)
+		return errorDocumento(status, mensaje, err)
 	}
-	if respuesta.Data == nil || respuesta.Data.Id != solicitudID || !respuesta.Data.Activo {
-		return errorDocumento(http.StatusNotFound, msgSolicitudNoExiste, nil)
+	if idAutorizado <= 0 {
+		return errorDocumento(http.StatusInternalServerError,
+			msgCatalogoDocumentoNoConfigurado, fmt.Errorf("el catálogo devolvió un Id no válido"))
+	}
+	if entrada.TipoDocumentoId != idAutorizado {
+		return errorDocumento(http.StatusBadRequest, msgTipoDocumentoNoCorresponde, nil)
 	}
 	return nil
 }
@@ -351,85 +371,61 @@ func verificarSolicitudActiva(ctx context.Context, solicitudID int) error {
 // que su versión vigente esté en estado Borrador: solo en ese estado se pueden
 // gestionar sus documentos requeridos.
 func (s *DocumentoRequeridoService) verificarSolicitudEditable(ctx context.Context, solicitudID int) error {
-	if s.parametros == nil || s.config.TipoParametroEstadoSolicitud == "" || s.config.CodigoEstadoBorrador == "" {
-		return errorDocumento(http.StatusInternalServerError, msgDocumentoNoConfigurado,
-			fmt.Errorf("estado Borrador no configurado (tipo=%q, código=%q)",
-				s.config.TipoParametroEstadoSolicitud, s.config.CodigoEstadoBorrador))
-	}
-	if err := verificarSolicitudActiva(ctx, solicitudID); err != nil {
-		return err
-	}
-	cabecera, err := consultarCabeceraVigente(ctx, solicitudID)
-	if err != nil {
-		return err
-	}
-	estadoBorradorID, err := s.resolverEstado(ctx, s.config.CodigoEstadoBorrador)
-	if err != nil {
-		return err
-	}
-	if cabecera.EstadoId != estadoBorradorID {
-		return errorDocumento(http.StatusConflict, msgSolicitudNoBorrador, nil)
-	}
-	return nil
+	return adaptarErrorEditabilidadDocumentoRequerido(validarSolicitudEditable(
+		ctx,
+		solicitudID,
+		SolicitudEditabilidadConfig{
+			TipoParametroEstadoSolicitud: s.config.TipoParametroEstadoSolicitud,
+			CodigoEstadoEditable:         s.config.CodigoEstadoBorrador,
+		},
+		s.parametros,
+	))
 }
 
-// resolverEstado obtiene de Parámetros el Id del estado de solicitud con el
-// código dado (por ejemplo BORRADOR_COT). Si Parámetros rechaza el token responde
-// 401/403 para que el MF lo renueve; si el estado no existe es un error de
-// configuración (500).
-func (s *DocumentoRequeridoService) resolverEstado(ctx context.Context, codigo string) (int, error) {
-	id, err := s.parametros.ResolverPorCodigo(ctx, s.config.TipoParametroEstadoSolicitud, codigo)
+// verificarSolicitudActiva conserva la validación del maestro para los flujos
+// de lectura que no exigen que la versión esté en estado editable.
+func verificarSolicitudActiva(ctx context.Context, solicitudID int) error {
+	err := consultarSolicitudActiva(ctx, solicitudID)
 	if err == nil {
-		return id, nil
+		return nil
 	}
-	if errors.Is(err, errParametroNoEncontrado) {
-		return 0, errorDocumento(http.StatusInternalServerError, msgDocumentoNoConfigurado,
-			fmt.Errorf("no existe en Parámetros el estado %s del tipo %s",
-				codigo, s.config.TipoParametroEstadoSolicitud))
-	}
-	var consulta *errorConsultaParametro
-	if errors.As(err, &consulta) {
-		switch consulta.status {
-		case http.StatusUnauthorized:
-			return 0, errorDocumento(http.StatusUnauthorized, msgAutenticacionRequerida, err)
-		case http.StatusForbidden:
-			return 0, errorDocumento(http.StatusForbidden, msgSinPermisoParametros, err)
-		}
-		return 0, errorDocumento(http.StatusBadGateway, msgConsultarEstado, err)
-	}
-	return 0, errorDocumento(http.StatusInternalServerError, msgDocumentoNoConfigurado, err)
+	return adaptarErrorEditabilidadDocumentoRequerido(err)
 }
 
-// consultarCabeceraVigente obtiene la versión vigente (RegistroActual) de la
-// cabecera de la solicitud. Sin versión vigente, o con más de una, la
-// solicitud no se puede gestionar (409).
-func consultarCabeceraVigente(ctx context.Context, solicitudID int) (cabeceraSolicitudCRUD, error) {
-	filtros := url.Values{
-		"query":  {fmt.Sprintf("MstSolicitudCotizacionId.Id:%d,RegistroActual:true,Activo:true", solicitudID)},
-		"fields": {"Id,EstadoId"},
-		"limit":  {"2"},
+func adaptarErrorEditabilidadDocumentoRequerido(err error) error {
+	if err == nil {
+		return nil
 	}
-	var raw json.RawMessage
-	ok, status, err := GetAllCotizaciones(ctx, endpointCabeceraSolicitud, filtros, &raw)
-	if !ok {
-		// El CRUD responde 404 cuando el filtro no encuentra registros.
-		if status == http.StatusNotFound {
-			return cabeceraSolicitudCRUD{}, errorDocumento(http.StatusConflict, msgSolicitudSinVersion, err)
-		}
-		return cabeceraSolicitudCRUD{}, errorDocumento(http.StatusBadGateway, msgConsultarSolicitud, err)
+	var editableErr *errorSolicitudEditable
+	if !errors.As(err, &editableErr) {
+		return err
 	}
-	lista, err := decodeAPIListWithTotal[cabeceraSolicitudCRUD](raw)
-	if err != nil {
-		return cabeceraSolicitudCRUD{}, errorDocumento(http.StatusBadGateway, msgConsultarSolicitud, err)
+	mensaje := ""
+	switch editableErr.Codigo {
+	case errorEditabilidadIDInvalido:
+		mensaje = msgSolicitudIDInvalido
+	case errorEditabilidadSolicitudNoExiste:
+		mensaje = msgSolicitudNoExiste
+	case errorEditabilidadConsultarSolicitud:
+		mensaje = msgConsultarSolicitud
+	case errorEditabilidadSinVersion:
+		mensaje = msgSolicitudSinVersion
+	case errorEditabilidadVariasVersiones:
+		mensaje = msgSolicitudVariasVersion
+	case errorEditabilidadEstadoNoEditable:
+		mensaje = msgSolicitudNoBorrador
+	case errorEditabilidadConfiguracion:
+		mensaje = msgDocumentoNoConfigurado
+	case errorEditabilidadAutenticacion:
+		mensaje = msgAutenticacionRequerida
+	case errorEditabilidadPermiso:
+		mensaje = msgSinPermisoParametros
+	case errorEditabilidadConsultarEstado:
+		mensaje = msgConsultarEstado
+	default:
+		mensaje = msgConsultarSolicitud
 	}
-	switch {
-	case lista.Total == 0 || len(lista.Data) == 0:
-		return cabeceraSolicitudCRUD{}, errorDocumento(http.StatusConflict, msgSolicitudSinVersion, nil)
-	case lista.Total > 1 || len(lista.Data) > 1:
-		return cabeceraSolicitudCRUD{}, errorDocumento(http.StatusConflict, msgSolicitudVariasVersion,
-			fmt.Errorf("la solicitud %d tiene %d versiones vigentes", solicitudID, lista.Total))
-	}
-	return lista.Data[0], nil
+	return errorDocumento(editableErr.StatusCode, mensaje, editableErr.Cause)
 }
 
 // aDocumentoRequerido aplana el registro del CRUD al formato del MID. La
