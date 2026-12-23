@@ -24,6 +24,11 @@ var idsEstadoPrueba = map[string]int{
 	EstadoEnviadaModificada: 107, EstadoDesierta: 108, EstadoCancelada: 109,
 	EstadoAprobacionOrdenador: 110, EstadoAdjudicada: 111, EstadoObservacionesAdjudicacion: 112,
 	EstadoAdjudicacionConfirmada: 113,
+	// Postulación del oferente (EST_POST_COT).
+	EstadoPostAplicando: 201, EstadoPostOfertaEnviada: 202, EstadoPostPendienteAjuste: 203,
+	EstadoPostAjusteConfirmado: 204, EstadoPostEnEvaluacion: 205, EstadoPostAdjudicada: 206,
+	EstadoPostNoAdjudicada: 207, EstadoPostAdjudicadaConfirmada: 208, EstadoPostNoAdjudicadaConfirmada: 209,
+	EstadoPostVencida: 210,
 }
 
 // parametrosEstadoFalso resuelve los códigos con idsEstadoPrueba.

@@ -24,6 +24,14 @@ type servicioOfertaFalso struct {
 	versionID   int
 	registro    models.OfertaRegistro
 	ajuste      models.OfertaActualizacion
+	cambio      models.CambioEstadoOferta
+	accion      models.CambioEstadoOfertaEntrada
+}
+
+func (f *servicioOfertaFalso) CambiarEstado(_ context.Context, solicitudID int, entrada models.CambioEstadoOfertaEntrada) (models.CambioEstadoOferta, error) {
+	f.llamado = true
+	f.solicitudID, f.accion = solicitudID, entrada
+	return f.cambio, f.err
 }
 
 func (f *servicioOfertaFalso) Actualizar(_ context.Context, solicitudID int, entrada models.OfertaActualizacion) (models.OfertaDetalle, error) {
@@ -340,6 +348,68 @@ func TestAjusteOfertaPropagaErroresDelServicio(t *testing.T) {
 	f := &servicioOfertaFalso{err: &services.SolicitudError{StatusCode: http.StatusConflict, Message: "La oferta ya se ajustó"}}
 	rec := ejecutarAjusteOferta(t, f, "35", `{"Reconfirmar":true}`)
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "La oferta ya se ajustó") {
+		t.Fatalf("se esperaba 409 con el mensaje, llegó %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func ejecutarEnvioOferta(t *testing.T, servicio OfertaServicio, idSolicitud, cuerpo string) *httptest.ResponseRecorder {
+	t.Helper()
+	anterior := ofertaServicio
+	ConfigurarOfertaService(servicio)
+	t.Cleanup(func() { ConfigurarOfertaService(anterior) })
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/solicitud/oferta/estado/"+idSolicitud, strings.NewReader(cuerpo))
+	req.Header.Set("Content-Type", "application/json")
+	ctx := beecontext.NewContext()
+	ctx.Reset(rec, req)
+	ctx.Input.SetParam(":idSolicitud", idSolicitud)
+	ctx.Input.RequestBody = []byte(cuerpo)
+	c := &OfertaController{}
+	c.Init(ctx, "OfertaController", "CambiarEstado", c)
+	c.CambiarEstado()
+	return rec
+}
+
+func TestEnvioOfertaRespondeElCambio(t *testing.T) {
+	f := &servicioOfertaFalso{cambio: models.CambioEstadoOferta{
+		SolicitudId: 35, OfertaId: 500, VersionId: 600, Accion: "ENVIAR",
+		EstadoNuevo: models.EstadoOferta{Id: 202, Codigo: "OFERTA_ENVIADA_POST"},
+	}}
+	rec := ejecutarEnvioOferta(t, f, "35", `{"Accion":"ENVIAR","Justificacion":"Lista"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("se esperaba 200, llegó %d: %s", rec.Code, rec.Body.String())
+	}
+	if f.solicitudID != 35 || f.accion.Accion != "ENVIAR" || f.accion.Justificacion != "Lista" {
+		t.Fatalf("el servicio no recibió la ruta y el cuerpo: %d %+v", f.solicitudID, f.accion)
+	}
+	if !strings.Contains(rec.Body.String(), "Oferta enviada") || !strings.Contains(rec.Body.String(), "OFERTA_ENVIADA_POST") {
+		t.Fatalf("respuesta: %s", rec.Body.String())
+	}
+}
+
+func TestEnvioOfertaRechazaEntradaInvalida(t *testing.T) {
+	casos := map[string]struct{ id, cuerpo string }{
+		"id no numérico":  {"abc", `{"Accion":"ENVIAR"}`},
+		"id cero":         {"0", `{"Accion":"ENVIAR"}`},
+		"JSON inválido":   {"35", `{"Accion":`},
+		"campo no válido": {"35", `{"Accion":"ENVIAR","EstadoId":3}`},
+	}
+	for nombre, caso := range casos {
+		t.Run(nombre, func(t *testing.T) {
+			f := &servicioOfertaFalso{}
+			rec := ejecutarEnvioOferta(t, f, caso.id, caso.cuerpo)
+			if rec.Code != http.StatusBadRequest || f.llamado {
+				t.Fatalf("se esperaba 400 sin llamar al servicio, llegó %d (llamado=%t)", rec.Code, f.llamado)
+			}
+		})
+	}
+}
+
+func TestEnvioOfertaPropagaErroresDelServicio(t *testing.T) {
+	f := &servicioOfertaFalso{err: &services.SolicitudError{StatusCode: http.StatusConflict, Message: "La oferta ya fue enviada"}}
+	rec := ejecutarEnvioOferta(t, f, "35", `{"Accion":"ENVIAR"}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "La oferta ya fue enviada") {
 		t.Fatalf("se esperaba 409 con el mensaje, llegó %d: %s", rec.Code, rec.Body.String())
 	}
 }

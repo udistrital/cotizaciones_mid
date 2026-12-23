@@ -26,15 +26,17 @@ const (
 	rutaPostRelItem     = "POST /v1/rel_hist_mst_det_cotizacion"
 	rutaPostDocumento   = "POST /v1/documento"
 	rutaPostDocOferta   = "POST /v1/documento_cotizacion"
+	rutaPostEstadoOf    = "POST /v1/hist_mst_cotizacion_estado_hist"
 	proveedorDeLaSesion = 1001
 )
 
 func nuevoServicioRegistro(roles ...string) *OfertaService {
 	return NewOfertaService(
 		OfertaConfig{
-			TipoParametroEstadoSolicitud: "EST_SOL_COT",
-			Roles:                        rolesRegistroPrueba,
-			Ahora:                        func() time.Time { return ahoraPrueba },
+			TipoParametroEstadoSolicitud:   "EST_SOL_COT",
+			TipoParametroEstadoPostulacion: "EST_POST_COT",
+			Roles:                          rolesRegistroPrueba,
+			Ahora:                          func() time.Time { return ahoraPrueba },
 		},
 		parametrosEstadoFalso{},
 		sesionFalsa{sesion: Sesion{TerceroId: 9001, Roles: roles}},
@@ -89,6 +91,7 @@ func crudRegistroOferta(t *testing.T) *crudRutasFalso {
 	crud.Responder(rutaRequeridos, http.StatusOK, lista(requerido(51, 35, true), requerido(52, 35, false)))
 	responderCreados(crud, rutaPostOferta, 500)
 	responderCreados(crud, rutaPostVersion, 600)
+	responderCreados(crud, rutaPostEstadoOf, 650)
 	responderCreados(crud, rutaPostItem, 701, 702)
 	responderCreados(crud, rutaPostRelItem, 801, 802)
 	responderCreados(crud, rutaPostDocumento, 901)
@@ -144,7 +147,7 @@ func TestRegistrarOfertaCreaLosRegistrosEnOrden(t *testing.T) {
 	}
 
 	esperadas := []string{
-		rutaPostOferta, rutaPostVersion,
+		rutaPostOferta, rutaPostVersion, rutaPostEstadoOf,
 		rutaPostItem, rutaPostRelItem, rutaPostItem, rutaPostRelItem,
 		rutaPostDocumento, rutaPostDocOferta,
 	}
@@ -159,8 +162,15 @@ func TestRegistrarOfertaCreaLosRegistrosEnOrden(t *testing.T) {
 	version := crud.Cuerpo(rutaPostVersion)
 	if version["MstCotizacionId"].(map[string]any)["Id"] != 500.0 || version["RegistroActual"] != true ||
 		version["FechaEnvio"] != "2026-12-15T10:00:00-05:00" || version["FechaVencimiento"] != "2027-01-31T00:00:00-05:00" ||
-		version["SoporteCotizacion"] != "6f1c0000-0000-4000-8000-000000000001" || version["Descuentos"] != nil {
+		version["SoporteCotizacion"] != "6f1c0000-0000-4000-8000-000000000001" || version["Descuentos"] != nil ||
+		version["EstadoId"] != float64(idsEstadoPrueba[EstadoPostAplicando]) {
 		t.Fatalf("cuerpo de la versión: %v", version)
+	}
+	// La oferta nace en APLICANDO_POST (borrador) y queda en su historial.
+	if h := crud.Cuerpo(rutaPostEstadoOf); h["HistMstCotizacionId"].(map[string]any)["Id"] != 600.0 ||
+		h["EstadoHistId"] != float64(idsEstadoPrueba[EstadoPostAplicando]) || h["ResponsableTerceroId"] != 9001.0 ||
+		h["Justificacion"] != motivoRegistroOferta {
+		t.Fatalf("cuerpo del historial de estados: %v", h)
 	}
 	// El último ítem enviado es el 1.
 	item := crud.Cuerpo(rutaPostItem)
@@ -183,7 +193,7 @@ func TestRegistrarOfertaCreaLosRegistrosEnOrden(t *testing.T) {
 
 	if oferta.Id != 500 || oferta.SolicitudId != 35 || oferta.ProveedorId != proveedorDeLaSesion ||
 		oferta.InvitacionId != 1 || oferta.Version.Id != 600 || !oferta.Version.Vigente || oferta.Version.Numero != 1 ||
-		len(oferta.Versiones) != 1 {
+		len(oferta.Versiones) != 1 || oferta.Version.EstadoCodigo != EstadoPostAplicando {
 		t.Fatalf("oferta: %+v", oferta)
 	}
 	// Ítems ordenados como en la solicitud: 1 = 3.000.000 × 10 sin IVA;
@@ -344,7 +354,8 @@ func TestRegistrarOfertaRevierteSiUnaEscrituraFalla(t *testing.T) {
 	crud.mu.Unlock()
 	for _, ruta := range []string{
 		"DELETE /v1/rel_hist_mst_det_cotizacion/801", "DELETE /v1/hist_det_cotizacion/701",
-		"DELETE /v1/hist_det_cotizacion/702", "DELETE /v1/hist_mst_cotizacion/600", "DELETE /v1/mst_cotizacion/500",
+		"DELETE /v1/hist_det_cotizacion/702", "DELETE /v1/hist_mst_cotizacion_estado_hist/650",
+		"DELETE /v1/hist_mst_cotizacion/600", "DELETE /v1/mst_cotizacion/500",
 	} {
 		crud.Responder(ruta, http.StatusOK, `{"Success":true,"Status":"200","Data":{"Id":1}}`)
 	}
@@ -364,6 +375,7 @@ func TestRegistrarOfertaRevierteSiUnaEscrituraFalla(t *testing.T) {
 		"DELETE /v1/hist_det_cotizacion/702",
 		"DELETE /v1/rel_hist_mst_det_cotizacion/801",
 		"DELETE /v1/hist_det_cotizacion/701",
+		"DELETE /v1/hist_mst_cotizacion_estado_hist/650",
 		"DELETE /v1/hist_mst_cotizacion/600",
 		"DELETE /v1/mst_cotizacion/500",
 	}

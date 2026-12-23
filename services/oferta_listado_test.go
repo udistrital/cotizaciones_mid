@@ -27,9 +27,10 @@ var ahoraPrueba = time.Date(2026, 12, 15, 10, 0, 0, 0, zonaColombia)
 func nuevoServicioOferta(roles ...string) *OfertaService {
 	return NewOfertaService(
 		OfertaConfig{
-			TipoParametroEstadoSolicitud: "EST_SOL_COT",
-			Roles:                        rolesPrueba,
-			Ahora:                        func() time.Time { return ahoraPrueba },
+			TipoParametroEstadoSolicitud:   "EST_SOL_COT",
+			TipoParametroEstadoPostulacion: "EST_POST_COT",
+			Roles:                          rolesPrueba,
+			Ahora:                          func() time.Time { return ahoraPrueba },
 		},
 		parametrosEstadoFalso{},
 		sesionFalsa{sesion: Sesion{TerceroId: 9001, Roles: roles}},

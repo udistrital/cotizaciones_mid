@@ -22,14 +22,20 @@ const (
 	creacionVersionPrevi = "2026-12-10T05:00:00-05:00"
 )
 
-// versionAjuste arma una versión de la oferta 500 como la devuelve el CRUD:
-// con las fechas 5 horas antes de las guardadas (envío guardado 2026-12-10
-// 10:00 y vencimiento guardado 2027-01-31 00:00).
+// versionAjuste arma una versión enviada (OFERTA_ENVIADA_POST) de la oferta
+// 500 como la devuelve el CRUD: con las fechas 5 horas antes de las guardadas
+// (envío guardado 2026-12-10 10:00 y vencimiento guardado 2027-01-31 00:00).
 func versionAjuste(id int, vigente bool, creacion string) string {
+	return versionEnEstado(id, vigente, creacion, EstadoPostOfertaEnviada)
+}
+
+// versionEnEstado es versionAjuste en el estado de postulación indicado.
+func versionEnEstado(id int, vigente bool, creacion, estado string) string {
 	return fmt.Sprintf(`{"Id":%d,"MstCotizacionId":{"Id":500},"FechaEnvio":"2026-12-10T05:00:00-05:00",`+
 		`"FechaVencimiento":"2027-01-30T19:00:00-05:00","Descripcion":"Oferta inicial","InformacionEntrega":"Entrega en 10 días",`+
 		`"Descuentos":null,"Observaciones":"Versión %d","SoporteCotizacion":"6f1c0000-0000-4000-8000-000000000600",`+
-		`"AnteriorId":null,"RegistroActual":%t,"EstadoId":0,"Activo":true,"FechaCreacion":%q}`, id, id, vigente, creacion)
+		`"AnteriorId":null,"RegistroActual":%t,"EstadoId":%d,"Activo":true,"FechaCreacion":%q}`,
+		id, id, vigente, idsEstadoPrueba[estado], creacion)
 }
 
 func aprobacionModificacion(fecha string) string {
@@ -63,6 +69,7 @@ func crudAjusteOferta(t *testing.T, itemsSolicitud ...string) *crudRutasFalso {
 	crud.Responder(rutaDocumentos, http.StatusOK, lista(documentoOfertaRequerido(31, 500, 51)))
 	crud.Responder(rutaEstadoHistSol, http.StatusOK, lista(aprobacionModificacion(aprobacionPrueba)))
 	responderCreados(crud, rutaPostVersion, 610)
+	responderCreados(crud, rutaPostEstadoOf, 660)
 	responderCreados(crud, rutaPostItem, 711)
 	responderCreados(crud, rutaPostRelItem, 811, 812, 813)
 	responderCreados(crud, rutaPostDocumento, 911)
@@ -110,7 +117,7 @@ func TestActualizarOfertaCreaUnaVersionNueva(t *testing.T) {
 
 	// Primero lo nuevo; al final se retira la versión anterior.
 	esperadas := []string{
-		rutaPostVersion,
+		rutaPostVersion, rutaPostEstadoOf,
 		rutaPostRelItem,               // ítem 702, sin cambios
 		rutaPostItem, rutaPostRelItem, // ítem 1 con el valor nuevo
 		rutaPostDocumento, rutaPostDocOferta, rutaDeleteDocumento,
@@ -122,7 +129,7 @@ func TestActualizarOfertaCreaUnaVersionNueva(t *testing.T) {
 
 	version := crud.Cuerpo(rutaPostVersion)
 	if version["MstCotizacionId"].(map[string]any)["Id"] != 500.0 || version["AnteriorId"].(map[string]any)["Id"] != 600.0 ||
-		version["RegistroActual"] != true || version["EstadoId"] != 0.0 ||
+		version["RegistroActual"] != true || version["EstadoId"] != float64(idsEstadoPrueba[EstadoPostAjusteConfirmado]) ||
 		version["FechaEnvio"] != "2026-12-15T10:00:00-05:00" || version["FechaVencimiento"] != "2027-02-15T00:00:00-05:00" ||
 		version["Descripcion"] != "Oferta ajustada" || version["InformacionEntrega"] != nil ||
 		version["SoporteCotizacion"] != "6f1c0000-0000-4000-8000-000000000610" {
@@ -145,14 +152,22 @@ func TestActualizarOfertaCreaUnaVersionNueva(t *testing.T) {
 	}
 	// La versión anterior se reescribe con la hora guardada, no con la que
 	// devuelve el CRUD.
-	if retiro := crud.Cuerpo(rutaPutVersion600); retiro["RegistroActual"] != false || retiro["EstadoId"] != 0.0 ||
+	// La versión nueva queda en AJUSTE_CONF_POST y en el historial de estados.
+	if h := crud.Cuerpo(rutaPostEstadoOf); h["HistMstCotizacionId"].(map[string]any)["Id"] != 610.0 ||
+		h["EstadoHistId"] != float64(idsEstadoPrueba[EstadoPostAjusteConfirmado]) || h["Justificacion"] != motivoAjusteOferta {
+		t.Fatalf("historial de estados: %v", h)
+	}
+	// La anterior conserva su estado.
+	if retiro := crud.Cuerpo(rutaPutVersion600); retiro["RegistroActual"] != false ||
+		retiro["EstadoId"] != float64(idsEstadoPrueba[EstadoPostOfertaEnviada]) ||
 		retiro["FechaEnvio"] != "2026-12-10T10:00:00-05:00" || retiro["FechaVencimiento"] != "2027-01-31T00:00:00-05:00" ||
 		retiro["SoporteCotizacion"] != "6f1c0000-0000-4000-8000-000000000600" {
 		t.Fatalf("retiro de la versión 600: %v", retiro)
 	}
 
 	if oferta.Id != 500 || oferta.Version.Id != 610 || oferta.Version.Numero != 2 || !oferta.Version.Vigente ||
-		oferta.Version.AnteriorId == nil || *oferta.Version.AnteriorId != 600 {
+		oferta.Version.AnteriorId == nil || *oferta.Version.AnteriorId != 600 ||
+		oferta.Version.EstadoCodigo != EstadoPostAjusteConfirmado {
 		t.Fatalf("versión: %+v", oferta.Version)
 	}
 	if len(oferta.Versiones) != 2 || oferta.Versiones[0].Vigente || !oferta.Versiones[1].Vigente || oferta.Versiones[1].Id != 610 {
@@ -208,7 +223,7 @@ func TestReconfirmarOferta(t *testing.T) {
 		t.Fatalf("error inesperado: %v", err)
 	}
 
-	esperadas := []string{rutaPostVersion, rutaPostRelItem, rutaPostRelItem, rutaPutItem703, rutaPutVersion600}
+	esperadas := []string{rutaPostVersion, rutaPostEstadoOf, rutaPostRelItem, rutaPostRelItem, rutaPutItem703, rutaPutVersion600}
 	if escrituras := crud.Escrituras(); !reflect.DeepEqual(escrituras, esperadas) {
 		t.Fatalf("escrituras:\n%v\nse esperaba:\n%v", escrituras, esperadas)
 	}
@@ -217,6 +232,9 @@ func TestReconfirmarOferta(t *testing.T) {
 		version["Observaciones"] != "Versión 600" || version["SoporteCotizacion"] != "6f1c0000-0000-4000-8000-000000000600" ||
 		version["FechaVencimiento"] != "2027-01-31T00:00:00-05:00" || version["FechaEnvio"] != "2026-12-15T10:00:00-05:00" {
 		t.Fatalf("cuerpo de la versión: %v", version)
+	}
+	if h := crud.Cuerpo(rutaPostEstadoOf); h["Justificacion"] != motivoReconfirmacion {
+		t.Fatalf("historial de estados: %v", h)
 	}
 	if len(oferta.Items) != 2 || oferta.Items[0].Id != 701 || oferta.Items[1].Id != 702 ||
 		oferta.Version.Numero != 2 || len(oferta.Documentos) != 1 || oferta.Documentos[0].Id != 31 {
@@ -279,8 +297,8 @@ func TestActualizarOfertaRechazaSinEscribir(t *testing.T) {
 			ajustar: func(c *crudRutasFalso) {
 				c.Responder(rutaVersiones, http.StatusOK, lista(fmt.Sprintf(
 					`{"Id":600,"MstCotizacionId":{"Id":500},"FechaEnvio":"2026-12-10T05:00:00-05:00","FechaVencimiento":"2026-12-13T19:00:00-05:00",`+
-						`"SoporteCotizacion":"6f1c0000-0000-4000-8000-000000000600","RegistroActual":true,"EstadoId":0,"Activo":true,"FechaCreacion":%q}`,
-					creacionVersionPrevi)))
+						`"SoporteCotizacion":"6f1c0000-0000-4000-8000-000000000600","RegistroActual":true,"EstadoId":%d,"Activo":true,"FechaCreacion":%q}`,
+					idsEstadoPrueba[EstadoPostOfertaEnviada], creacionVersionPrevi)))
 			}, estado: http.StatusConflict, mensaje: msgValidezOfertaVencida},
 	}
 	for _, c := range casos {
@@ -319,7 +337,8 @@ func TestActualizarOfertaRevierteSiUnaEscrituraFalla(t *testing.T) {
 	for _, ruta := range []string{
 		"DELETE /v1/documento/911", "DELETE /v1/documento_cotizacion/961",
 		"DELETE /v1/rel_hist_mst_det_cotizacion/811", "DELETE /v1/rel_hist_mst_det_cotizacion/812",
-		"DELETE /v1/hist_det_cotizacion/711", "DELETE /v1/hist_mst_cotizacion/610",
+		"DELETE /v1/hist_det_cotizacion/711", "DELETE /v1/hist_mst_cotizacion_estado_hist/660",
+		"DELETE /v1/hist_mst_cotizacion/610",
 	} {
 		crud.Responder(ruta, http.StatusOK, respuestaOK(1))
 	}
@@ -341,7 +360,8 @@ func TestActualizarOfertaRevierteSiUnaEscrituraFalla(t *testing.T) {
 		rutaPutItem703, rutaPutItem701, rutaPutDocumento31,
 		"DELETE /v1/documento_cotizacion/961", "DELETE /v1/documento/911",
 		"DELETE /v1/rel_hist_mst_det_cotizacion/812", "DELETE /v1/hist_det_cotizacion/711",
-		"DELETE /v1/rel_hist_mst_det_cotizacion/811", "DELETE /v1/hist_mst_cotizacion/610",
+		"DELETE /v1/rel_hist_mst_det_cotizacion/811", "DELETE /v1/hist_mst_cotizacion_estado_hist/660",
+		"DELETE /v1/hist_mst_cotizacion/610",
 	}
 	if !reflect.DeepEqual(reversa, esperada) {
 		t.Fatalf("reversa:\n%v\nse esperaba:\n%v", reversa, esperada)
