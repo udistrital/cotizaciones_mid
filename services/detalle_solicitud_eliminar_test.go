@@ -66,6 +66,26 @@ func TestEliminarItemCompartidoQuedaActivo(t *testing.T) {
 	}
 }
 
+func TestEliminarEnModificacionSoloInactivaRelacionAunqueElItemNoTengaOtrasVersiones(t *testing.T) {
+	crud := prepararEliminacion(t, estadoBorradorPrueba)
+	crud.Responder("GET /v1/hist_mst_solicitud_cotizacion/5", http.StatusOK,
+		histJSON(5, 10, estadoBorradorPrueba, true, false, "2026-12-10 10:00:00"))
+	crud.Secuencia("GET /v1/rel_hist_mst_det_solicitud_cotizacion",
+		listaRelacionesCRUD(relacionJSON(9101, 5, 101, true)),
+		listaRelacionesCRUD())
+
+	if err := servicioItemsCodigos().Eliminar(context.Background(), 5, 101); err != nil {
+		t.Fatalf("Eliminar devolvió error: %v", err)
+	}
+	esperadas := []string{
+		"DELETE /v1/rel_hist_mst_det_solicitud_cotizacion/9101",
+		"PUT /v1/hist_mst_solicitud_cotizacion/5",
+	}
+	if escrituras := crud.Escrituras(); !reflect.DeepEqual(escrituras, esperadas) {
+		t.Fatalf("escrituras = %v, se esperaban %v: en una modificación solo se inactiva la relación", escrituras, esperadas)
+	}
+}
+
 func TestEliminarRecalculaClasificacionConItemsRestantes(t *testing.T) {
 	crud := prepararEliminacion(t, estadoBorradorPrueba)
 	crud.Responder("GET /v1/hist_det_solicitud_cotizacion/103", http.StatusOK, detalleTipoRegistroJSON(103, 9, idBienPrueba, true, "1"))

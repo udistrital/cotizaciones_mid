@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -29,14 +30,28 @@ type crudRutasFalso struct {
 	visitas    map[string]int
 	escrituras []string
 	cuerpos    map[string]map[string]any
+	// consultas responde GET según un fragmento del parámetro query. Tiene
+	// prioridad sobre rutas.
+	consultas []consultaFiltro
+	// cuerposTodos guarda cada cuerpo de escritura, en orden, por clave.
+	cuerposTodos map[string][]map[string]any
+}
+
+// consultaFiltro es una respuesta de GET condicionada a un fragmento del query.
+type consultaFiltro struct {
+	clave     string
+	fragmento string
+	estado    int
+	cuerpo    string
 }
 
 // nuevoCRUDRutasFalso crea el simulado con respuestas vacías.
 func nuevoCRUDRutasFalso() *crudRutasFalso {
 	return &crudRutasFalso{
-		rutas:   map[string]*respuestaRuta{},
-		visitas: map[string]int{},
-		cuerpos: map[string]map[string]any{},
+		rutas:        map[string]*respuestaRuta{},
+		visitas:      map[string]int{},
+		cuerpos:      map[string]map[string]any{},
+		cuerposTodos: map[string][]map[string]any{},
 	}
 }
 
@@ -47,6 +62,28 @@ func (f *crudRutasFalso) Responder(clave string, estado int, cuerpo string) {
 	f.rutas[clave] = &respuestaRuta{estados: []int{estado}, cuerpos: []string{cuerpo}}
 }
 
+// ResponderConsulta fija la respuesta de un GET cuyo parámetro query contiene
+// fragmento. La clave es "GET /ruta". Si varias coinciden, gana la primera fijada.
+func (f *crudRutasFalso) ResponderConsulta(clave, fragmento string, estado int, cuerpo string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	nueva := consultaFiltro{clave: clave, fragmento: fragmento, estado: estado, cuerpo: cuerpo}
+	for i, existente := range f.consultas {
+		if existente.clave == clave && existente.fragmento == fragmento {
+			f.consultas[i] = nueva
+			return
+		}
+	}
+	f.consultas = append(f.consultas, nueva)
+}
+
+// CuerposDe devuelve todos los cuerpos recibidos en una escritura, en orden.
+func (f *crudRutasFalso) CuerposDe(clave string) []map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]map[string]any(nil), f.cuerposTodos[clave]...)
+}
+
 // Secuencia fija una secuencia de cuerpos para una ruta GET, con estado 200.
 func (f *crudRutasFalso) Secuencia(clave string, cuerpos ...string) {
 	f.mu.Lock()
@@ -55,6 +92,14 @@ func (f *crudRutasFalso) Secuencia(clave string, cuerpos ...string) {
 	for i := range estados {
 		estados[i] = http.StatusOK
 	}
+	f.rutas[clave] = &respuestaRuta{estados: estados, cuerpos: cuerpos}
+}
+
+// SecuenciaEstados fija, para una ruta, una secuencia de estados HTTP con su
+// cuerpo. Cada llamada usa la siguiente posición; la última se repite.
+func (f *crudRutasFalso) SecuenciaEstados(clave string, estados []int, cuerpos []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.rutas[clave] = &respuestaRuta{estados: estados, cuerpos: cuerpos}
 }
 
@@ -97,6 +142,16 @@ func (f *crudRutasFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var cuerpo map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&cuerpo)
 		f.cuerpos[clave] = cuerpo
+		f.cuerposTodos[clave] = append(f.cuerposTodos[clave], cuerpo)
+	}
+	for _, consulta := range f.consultas {
+		if consulta.clave == clave && strings.Contains(r.URL.Query().Get("query"), consulta.fragmento) {
+			f.mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(consulta.estado)
+			_, _ = io.WriteString(w, consulta.cuerpo)
+			return
+		}
 	}
 	f.mu.Unlock()
 

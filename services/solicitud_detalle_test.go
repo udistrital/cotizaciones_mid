@@ -153,7 +153,7 @@ func nuevoServicioDetallePrueba(t *testing.T) *SolicitudService {
 		8195: parametroRespuesta(8195, "Enviada a proveedores", "ENVIADA_PROV_COT", "EST_SOL_COT"),
 		8196: parametroRespuestaConActivo(8196, "Abierta", "ABIERTA", "EST_SOL_COT", false),
 		8213: parametroRespuesta(8213, "Bien", "BIEN", "TIP_NEC_COT"),
-		8216: parametroRespuesta(8216, "Unidad", "UND", "U_COMERCIO"),
+		8216: parametroRespuesta(8216, "Unidad", "UND", "UND_MED_COT"),
 		8454: parametroRespuesta(8454, "Rectoría", "RECTORIA", "UND_EJEC_COT"),
 		8301: parametroRespuesta(8301, "Transferencia", "TRANS", "MPA"),
 		8302: parametroRespuesta(8302, "Convocatoria", "CONV", "TIP_FOR_PAG_COT"),

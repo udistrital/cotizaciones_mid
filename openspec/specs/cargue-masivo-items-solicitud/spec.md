@@ -32,7 +32,7 @@ El sistema SHALL exponer `POST /v1/solicitud/detalle/cargue-masivo/{id}`, donde 
 
 ### Requirement: Estado de la versión
 
-El sistema SHALL aceptar el cargue solo cuando la versión `{id}` está activa, su maestro está activo y la versión está en estado Borrador. La versión SHALL poder ser la vigente o no.
+El sistema SHALL aceptar el cargue solo cuando la versión `{id}` está activa, su maestro está activo, la versión está en estado Borrador y es la versión vigente (`RegistroActual=true`). Una versión de modificación en Borrador (`RegistroActual=false`) SHALL rechazarse con `409` sin crear ítems ni registrar un cargue.
 
 #### Scenario: Versión inexistente o inactiva
 
@@ -43,6 +43,16 @@ El sistema SHALL aceptar el cargue solo cuando la versión `{id}` está activa, 
 
 - **WHEN** la versión existe y está activa, pero no está en Borrador
 - **THEN** el MID responde `409` sin crear ítems y sin registrar un cargue
+
+#### Scenario: Modificación en Borrador
+
+- **WHEN** la versión está en Borrador, activa, con `RegistroActual=false`
+- **THEN** el MID responde `409` sin crear ítems y sin registrar un cargue
+
+#### Scenario: Primer Borrador
+
+- **WHEN** la versión está en Borrador, activa y con `RegistroActual=true`
+- **THEN** el MID procesa el cargue
 
 ### Requirement: Enlace de la plantilla
 
@@ -108,7 +118,7 @@ El sistema SHALL comparar `Tipo` y `Unidad` con los nombres del catálogo sin di
 
 ### Requirement: Validación del tipo y de la unidad
 
-El sistema SHALL validar `Tipo` contra `TIP_NEC_COT` de Parámetros y SHALL aceptar solo `Bien` (8213) o `Servicio` (8214). El sistema SHALL validar `Unidad` contra `U_COMERCIO` de Parámetros, sin restringirla por tipo.
+El sistema SHALL validar `Tipo` contra `TIP_NEC_COT` de Parámetros y SHALL aceptar solo `Bien` (8213) o `Servicio` (8214). El sistema SHALL validar `Unidad` contra `UND_MED_COT` de Parámetros, sin restringirla por tipo.
 
 #### Scenario: Tipo válido
 
