@@ -116,8 +116,11 @@ type DocumentoOferta struct {
 	Obligatorio          bool   `json:"Obligatorio"`
 	DocumentoId          int    `json:"DocumentoId"`
 	TipoDocumentoId      int    `json:"TipoDocumentoId"`
-	Enlace               string `json:"Enlace"`
-	FechaCreacion        string `json:"FechaCreacion"`
+	// Nombre es el nombre original del archivo (documento.nombre, #109);
+	// null si no se guardó.
+	Nombre        *string `json:"Nombre"`
+	Enlace        string  `json:"Enlace"`
+	FechaCreacion string  `json:"FechaCreacion"`
 }
 
 // OfertaDetalle es la respuesta de
@@ -172,6 +175,8 @@ type ItemOfertaRegistro struct {
 type DocumentoOfertaRegistro struct {
 	DocumentoRequeridoId *int    `json:"DocumentoRequeridoId"`
 	Enlace               *string `json:"Enlace"`
+	// Nombre es opcional: el nombre original del archivo (documento.nombre).
+	Nombre *string `json:"Nombre"`
 }
 
 // OfertaActualizacion es el cuerpo de PUT /v1/solicitud/oferta/:idSolicitud:

@@ -470,11 +470,16 @@ func (e *escritorOferta) escribir(ctx context.Context, invitacionID int, entrada
 	for _, d := range entrada.Documentos {
 		requerido := requeridos[*d.DocumentoRequeridoId]
 		enlace := strings.TrimSpace(*d.Enlace)
-		documentoID, err := e.crear(ctx, endpointRecursoDocumento, map[string]any{
+		nombre := nombreDocumento(d)
+		cuerpoDocumento := map[string]any{
 			"TipoDocumentoId":   requerido.TipoDocumentoId,
 			"Enlace":            enlace,
 			"UsuarioCreacionId": e.usuarioID,
-		})
+		}
+		if nombre != nil {
+			cuerpoDocumento["Nombre"] = *nombre
+		}
+		documentoID, err := e.crear(ctx, endpointRecursoDocumento, cuerpoDocumento)
 		if err != nil {
 			return ofertaEscrita{}, err
 		}
@@ -494,6 +499,7 @@ func (e *escritorOferta) escribir(ctx context.Context, invitacionID int, entrada
 			Obligatorio:          requerido.Obligatorio,
 			DocumentoId:          documentoID,
 			TipoDocumentoId:      requerido.TipoDocumentoId,
+			Nombre:               nombre,
 			Enlace:               enlace,
 			FechaCreacion:        fechaEnvio,
 		})
@@ -518,6 +524,16 @@ func (e *escritorOferta) escribir(ctx context.Context, invitacionID int, entrada
 		items:      items,
 		documentos: documentos,
 	}, nil
+}
+
+// nombreDocumento devuelve el nombre original del archivo, sin espacios a los
+// lados, o nil si no viene.
+func nombreDocumento(d models.DocumentoOfertaRegistro) *string {
+	if d.Nombre == nil || strings.TrimSpace(*d.Nombre) == "" {
+		return nil
+	}
+	nombre := strings.TrimSpace(*d.Nombre)
+	return &nombre
 }
 
 // registrarEstado agrega al historial de estados de la oferta el estado de la

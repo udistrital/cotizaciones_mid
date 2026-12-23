@@ -176,9 +176,10 @@ type documentoOfertaCRUD struct {
 		Obligatorio     bool   `json:"Obligatorio"`
 	} `json:"DocumentoRequeridoId"`
 	DocumentoId *struct {
-		Id              int    `json:"Id"`
-		TipoDocumentoId int    `json:"TipoDocumentoId"`
-		Enlace          string `json:"Enlace"`
+		Id              int     `json:"Id"`
+		TipoDocumentoId int     `json:"TipoDocumentoId"`
+		Nombre          *string `json:"Nombre"`
+		Enlace          string  `json:"Enlace"`
 	} `json:"DocumentoId"`
 	Activo        bool   `json:"Activo"`
 	FechaCreacion string `json:"FechaCreacion"`
@@ -817,6 +818,7 @@ func consultarDocumentosOferta(ctx context.Context, ofertaID int) ([]models.Docu
 		if f := d.DocumentoId; f != nil {
 			doc.DocumentoId = f.Id
 			doc.TipoDocumentoId = f.TipoDocumentoId
+			doc.Nombre = f.Nombre
 			doc.Enlace = f.Enlace
 		}
 		documentos = append(documentos, doc)

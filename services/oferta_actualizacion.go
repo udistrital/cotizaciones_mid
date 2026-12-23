@@ -962,11 +962,16 @@ func (e *escritorOferta) escribirNuevos(ctx context.Context, ofertaID, versionID
 	for _, d := range plan.documentosNuevos {
 		requerido := requeridos[*d.DocumentoRequeridoId]
 		enlace := strings.TrimSpace(*d.Enlace)
-		documentoID, err := e.crear(ctx, endpointRecursoDocumento, map[string]any{
+		nombre := nombreDocumento(d)
+		cuerpoDocumento := map[string]any{
 			"TipoDocumentoId":   requerido.TipoDocumentoId,
 			"Enlace":            enlace,
 			"UsuarioCreacionId": e.usuarioID,
-		})
+		}
+		if nombre != nil {
+			cuerpoDocumento["Nombre"] = *nombre
+		}
+		documentoID, err := e.crear(ctx, endpointRecursoDocumento, cuerpoDocumento)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -986,6 +991,7 @@ func (e *escritorOferta) escribirNuevos(ctx context.Context, ofertaID, versionID
 			Obligatorio:          requerido.Obligatorio,
 			DocumentoId:          documentoID,
 			TipoDocumentoId:      requerido.TipoDocumentoId,
+			Nombre:               nombre,
 			Enlace:               enlace,
 			FechaCreacion:        fechaEnvio,
 		})
