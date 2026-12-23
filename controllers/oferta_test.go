@@ -233,7 +233,7 @@ func ejecutarRegistroOferta(t *testing.T, servicio OfertaServicio, idSolicitud, 
 
 const cuerpoOfertaPrueba = `{"FechaVencimiento":"2027-01-31","SoporteCotizacion":"6f1c0000-0000-4000-8000-000000000001",` +
 	`"Items":[{"DetSolicitudCotizacionId":1,"ValorUnitario":1000,"Iva":0.19,"FichaTecnica":"Ficha"}],` +
-	`"Documentos":[{"DocumentoRequeridoId":3,"Enlace":"gestor/abc"}]}`
+	`"Documentos":[{"DocumentoRequeridoId":3,"Enlace":"gestor/abc","Nombre":"rut.pdf"}]}`
 
 func TestRegistroOfertaRespondeCreado(t *testing.T) {
 	f := &servicioOfertaFalso{detalle: models.OfertaDetalle{Id: 7, SolicitudId: 35}}
@@ -242,7 +242,8 @@ func TestRegistroOfertaRespondeCreado(t *testing.T) {
 		t.Fatalf("se esperaba 201, llegó %d: %s", rec.Code, rec.Body.String())
 	}
 	if f.solicitudID != 35 || len(f.registro.Items) != 1 || *f.registro.Items[0].DetSolicitudCotizacionId != 1 ||
-		len(f.registro.Documentos) != 1 || *f.registro.Documentos[0].DocumentoRequeridoId != 3 {
+		len(f.registro.Documentos) != 1 || *f.registro.Documentos[0].DocumentoRequeridoId != 3 ||
+		f.registro.Documentos[0].Nombre == nil || *f.registro.Documentos[0].Nombre != "rut.pdf" {
 		t.Fatalf("el servicio no recibió la ruta y el cuerpo: %d %+v", f.solicitudID, f.registro)
 	}
 	if !strings.Contains(rec.Body.String(), `"Id":7`) {

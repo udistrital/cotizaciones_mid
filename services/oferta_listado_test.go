@@ -103,8 +103,17 @@ func documentoOferta(id, oferta int) string {
 func documentoOfertaRequerido(id, oferta, requerido int) string {
 	return fmt.Sprintf(`{"Id":%d,"CotizacionId":{"Id":%d},`+
 		`"DocumentoRequeridoId":{"Id":%d,"TipoDocumentoId":4,"Descripcion":"Requisito %d","Obligatorio":true},`+
-		`"DocumentoId":{"Id":%d,"TipoDocumentoId":4,"Enlace":"semilla/%d.pdf"},"Activo":true,"FechaCreacion":"2026-12-08T10:30:00-05:00"}`,
-		id, oferta, requerido, requerido, 70+id, id)
+		`"DocumentoId":{"Id":%d,"TipoDocumentoId":4,"Nombre":%s,"Enlace":"semilla/%d.pdf"},"Activo":true,"FechaCreacion":"2026-12-08T10:30:00-05:00"}`,
+		id, oferta, requerido, requerido, 70+id, nombreSemilla(id), id)
+}
+
+// nombreSemilla da nombre original solo al documento 1: los demás son
+// anteriores a documento.nombre (#109) y lo tienen en null.
+func nombreSemilla(id int) string {
+	if id == 1 {
+		return `"Cámara de comercio.pdf"`
+	}
+	return "null"
 }
 
 // crudSolicitudConOfertas reproduce la semilla de #115: tres invitados, dos

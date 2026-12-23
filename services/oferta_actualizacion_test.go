@@ -180,8 +180,15 @@ func TestActualizarOfertaCreaUnaVersionNueva(t *testing.T) {
 	if oferta.Totales != (models.TotalesOferta{Subtotal: 35500000, Iva: 1235000, Total: 36735000}) {
 		t.Fatalf("totales: %+v", oferta.Totales)
 	}
-	if len(oferta.Documentos) != 1 || oferta.Documentos[0].Id != 961 || oferta.Documentos[0].Enlace != "gestor/rut-nuevo" {
+	if len(oferta.Documentos) != 1 || oferta.Documentos[0].Id != 961 || oferta.Documentos[0].Enlace != "gestor/rut-nuevo" ||
+		oferta.Documentos[0].Nombre != nil {
 		t.Fatalf("documentos: %+v", oferta.Documentos)
+	}
+	// Sin Nombre no se envía el campo: el CRUD guarda null.
+	if doc := crud.Cuerpo(rutaPostDocumento); doc["Enlace"] != "gestor/rut-nuevo" {
+		t.Fatalf("cuerpo del documento: %v", doc)
+	} else if _, existe := doc["Nombre"]; existe {
+		t.Fatalf("no debía enviar Nombre: %v", doc)
 	}
 	if q := crud.Consultas(rutaEstadoHistSol); len(q) != 1 ||
 		q[0].Get("query") != fmt.Sprintf("HistMstSolicitudCotizacionId.Id:70,EstadoHistId:%d,Activo:true", idsEstadoPrueba[EstadoEnviadaModificada]) {

@@ -124,7 +124,7 @@ func entradaOferta() models.OfertaRegistro {
 			{DetSolicitudCotizacionId: ptr(1), ValorUnitario: ptr(3000000.0), Iva: ptr(0.0), FichaTecnica: ptr("Ficha 1")},
 		},
 		Documentos: []models.DocumentoOfertaRegistro{
-			{DocumentoRequeridoId: ptr(51), Enlace: ptr("gestor/abc")},
+			{DocumentoRequeridoId: ptr(51), Enlace: ptr("gestor/abc"), Nombre: ptr("  rut.pdf ")},
 		},
 	}
 }
@@ -183,7 +183,8 @@ func TestRegistrarOfertaCreaLosRegistrosEnOrden(t *testing.T) {
 		rel["DetalleId"].(map[string]any)["Id"] != 702.0 {
 		t.Fatalf("cuerpo de la relación: %v", rel)
 	}
-	if doc := crud.Cuerpo(rutaPostDocumento); doc["TipoDocumentoId"] != 4.0 || doc["Enlace"] != "gestor/abc" {
+	if doc := crud.Cuerpo(rutaPostDocumento); doc["TipoDocumentoId"] != 4.0 || doc["Enlace"] != "gestor/abc" ||
+		doc["Nombre"] != "rut.pdf" {
 		t.Fatalf("cuerpo del documento: %v", doc)
 	}
 	if rel := crud.Cuerpo(rutaPostDocOferta); rel["DocumentoRequeridoId"].(map[string]any)["Id"] != 51.0 ||
@@ -206,7 +207,7 @@ func TestRegistrarOfertaCreaLosRegistrosEnOrden(t *testing.T) {
 		t.Fatalf("totales: %+v", oferta.Totales)
 	}
 	if len(oferta.Documentos) != 1 || oferta.Documentos[0].Id != 951 || oferta.Documentos[0].DocumentoId != 901 ||
-		!oferta.Documentos[0].Obligatorio {
+		!oferta.Documentos[0].Obligatorio || oferta.Documentos[0].Nombre == nil || *oferta.Documentos[0].Nombre != "rut.pdf" {
 		t.Fatalf("documentos: %+v", oferta.Documentos)
 	}
 	// La consulta del proveedor filtra por el tercero de la sesión.

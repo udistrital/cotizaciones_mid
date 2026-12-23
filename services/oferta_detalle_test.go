@@ -55,7 +55,8 @@ func TestObtenerOfertaVersionVigente(t *testing.T) {
 		t.Fatalf("totales inesperados: %+v", oferta.Totales)
 	}
 	if len(oferta.Documentos) != 2 || oferta.Documentos[0].Descripcion != "Requisito 51" ||
-		!oferta.Documentos[0].Obligatorio || oferta.Documentos[0].Enlace != "semilla/1.pdf" || oferta.Documentos[0].DocumentoId != 71 {
+		!oferta.Documentos[0].Obligatorio || oferta.Documentos[0].Enlace != "semilla/1.pdf" || oferta.Documentos[0].DocumentoId != 71 ||
+		oferta.Documentos[0].Nombre == nil || *oferta.Documentos[0].Nombre != "Cámara de comercio.pdf" || oferta.Documentos[1].Nombre != nil {
 		t.Fatalf("documentos inesperados: %+v", oferta.Documentos)
 	}
 	if escrituras := crud.Escrituras(); len(escrituras) != 0 {
