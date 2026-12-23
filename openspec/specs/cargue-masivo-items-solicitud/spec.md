@@ -118,7 +118,7 @@ El sistema SHALL comparar `Tipo` y `Unidad` con los nombres del catálogo sin di
 
 ### Requirement: Validación del tipo y de la unidad
 
-El sistema SHALL validar `Tipo` contra `TIP_NEC_COT` de Parámetros y SHALL aceptar solo `Bien` (8213) o `Servicio` (8214). El sistema SHALL validar `Unidad` contra `U_COMERCIO` de Parámetros, sin restringirla por tipo.
+El sistema SHALL validar `Tipo` contra `TIP_NEC_COT` de Parámetros y SHALL aceptar solo `Bien` (8213) o `Servicio` (8214). El sistema SHALL validar `Unidad` contra `UND_MED_COT` de Parámetros, sin restringirla por tipo.
 
 #### Scenario: Tipo válido
 

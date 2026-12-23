@@ -17,7 +17,7 @@ func TestCargarCatalogosCargueConsultaUnidadesUnaSolaVez(t *testing.T) {
 		t.Fatalf("cargarCatalogosCargue err = %v", err)
 	}
 	if falso.llamadas != 1 {
-		t.Fatalf("consultas a Parámetros = %d, se esperaba 1 para U_COMERCIO", falso.llamadas)
+		t.Fatalf("consultas a Parámetros = %d, se esperaba 1 para UND_MED_COT", falso.llamadas)
 	}
 	if id := cat.unidades[normalizarCatalogo("palé/estiba")]; id != 8229 {
 		t.Fatalf("Id de PALÉ / ESTIBA = %d, se esperaba 8229", id)
