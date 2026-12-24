@@ -55,12 +55,19 @@ El sistema SHALL listar los ítems activos de la versión `{id}`, a través de s
 
 ### Requirement: Registro de un ítem en una versión en Borrador
 
-El sistema SHALL crear un ítem y su relación con la versión `{id}` cuando la versión está en estado Borrador. El ítem SHALL tomar `tipo_registro` con el valor `REGISTRO_MANUAL`, como texto libre del CRUD (`design.md`, decisión 1). El ítem y la relación SHALL registrar como `UsuarioCreacionId` el valor del cuerpo del `POST`.
+El sistema SHALL crear un ítem y su relación con la versión `{id}` cuando la versión está activa y en estado `BORRADOR_COT`, o cuando está activa, en estado `MODIFICANDO_SOL_COT` y tiene `RegistroActual=false`. El ítem SHALL tomar `tipo_registro` con el valor `REGISTRO_MANUAL`, como texto libre del CRUD (`design.md`, decisión 1). El ítem y la relación SHALL registrar como `UsuarioCreacionId` el valor del cuerpo del `POST`.
 
 #### Scenario: Registro exitoso
 
-- **WHEN** el `POST` envía campos válidos, `DetSolicitudCotizacionId` y `UsuarioCreacionId` para una versión en Borrador
+- **WHEN** el `POST` envía campos válidos, `DetSolicitudCotizacionId` y `UsuarioCreacionId` para una versión activa en `BORRADOR_COT`
 - **THEN** el MID crea el ítem con `registro_actual=true` y su relación activa con la versión
+- **AND** el ítem y la relación quedan con `usuario_creacion_id` igual a `UsuarioCreacionId`
+- **AND** responde `201` con el ítem creado
+
+#### Scenario: Registro exitoso en Modificando
+
+- **WHEN** el `POST` envía campos válidos, `DetSolicitudCotizacionId` y `UsuarioCreacionId` para una versión activa no vigente en `MODIFICANDO_SOL_COT`
+- **THEN** el MID crea el ítem con `registro_actual=true` y su relación activa con esa versión
 - **AND** el ítem y la relación quedan con `usuario_creacion_id` igual a `UsuarioCreacionId`
 - **AND** responde `201` con el ítem creado
 
@@ -78,7 +85,12 @@ El sistema SHALL crear un ítem y su relación con la versión `{id}` cuando la 
 
 #### Scenario: Versión fuera de Borrador
 
-- **WHEN** la versión `{id}` no está en estado Borrador
+- **WHEN** la versión `{id}` no está activa en `BORRADOR_COT` ni activa, no vigente en `MODIFICANDO_SOL_COT`
+- **THEN** el MID responde `409` sin escribir en el CRUD
+
+#### Scenario: Modificando vigente
+
+- **WHEN** la versión está en `MODIFICANDO_SOL_COT` y tiene `RegistroActual=true`
 - **THEN** el MID responde `409` sin escribir en el CRUD
 
 #### Scenario: Falla al crear la relación
@@ -88,17 +100,23 @@ El sistema SHALL crear un ítem y su relación con la versión `{id}` cuando la 
 
 ### Requirement: Edición de un ítem sin historial
 
-El sistema SHALL actualizar en su lugar el ítem `{detalleId}` cuando la versión `{id}` está en Borrador, el ítem está relacionado con esa versión y ninguna otra versión activa lo usa. Si otra versión activa usa el ítem, el sistema SHALL inactivar primero la relación anterior de `{id}` con el ítem original, crear una copia del ítem con `tipo_registro` igual a `REGISTRO_MANUAL`, relacionarla con `{id}`, y dejar el ítem original y las relaciones de las demás versiones sin cambios. Una versión SHALL NOT tener dos relaciones activas con ítems de igual `DetSolicitudCotizacionId`. La edición en su lugar SHALL NOT cambiar `tipo_registro`. El `PUT` SHALL registrar como `UsuarioModificacionId` el valor del cuerpo.
+El sistema SHALL actualizar en su lugar el ítem `{detalleId}` cuando la versión `{id}` está activa y en `BORRADOR_COT` o está activa, en `MODIFICANDO_SOL_COT` con `RegistroActual=false`; el ítem está relacionado con esa versión y ninguna otra versión activa lo usa. Si otra versión activa usa el ítem, el sistema SHALL inactivar primero la relación anterior de `{id}` con el ítem original, crear una copia del ítem con `tipo_registro` igual a `REGISTRO_MANUAL`, relacionarla con `{id}`, y dejar el ítem original y las relaciones de las demás versiones sin cambios. Una versión SHALL NOT tener dos relaciones activas con ítems de igual `DetSolicitudCotizacionId`. La edición en su lugar SHALL NOT cambiar `tipo_registro`. El `PUT` SHALL registrar como `UsuarioModificacionId` el valor del cuerpo.
 
 #### Scenario: Edición en Borrador
 
-- **WHEN** el `PUT` envía campos válidos y `UsuarioModificacionId` para un ítem que solo tiene relación activa con la versión `{id}`, en Borrador
+- **WHEN** el `PUT` envía campos válidos y `UsuarioModificacionId` para un ítem que solo tiene relación activa con la versión `{id}`, en `BORRADOR_COT`
 - **THEN** el MID actualiza el ítem con `usuario_modificacion_id` igual a `UsuarioModificacionId` y responde `200`
 - **AND** no crea ningún ítem ni relación
 
+#### Scenario: Edición en Modificando
+
+- **WHEN** el `PUT` envía campos válidos y `UsuarioModificacionId` para un ítem relacionado con una versión activa no vigente en `MODIFICANDO_SOL_COT`
+- **THEN** el MID actualiza el ítem de esa versión y responde `200`
+- **AND** conserva las demás versiones y sus relaciones
+
 #### Scenario: Ítem usado por otra versión activa
 
-- **WHEN** el `PUT` se hace sobre un ítem que tiene una relación activa con otra versión activa, y la versión `{id}` está en Borrador
+- **WHEN** el `PUT` se hace sobre un ítem que tiene una relación activa con otra versión activa, y la versión `{id}` está en `BORRADOR_COT` o en `MODIFICANDO_SOL_COT` no vigente
 - **THEN** el MID inactiva la relación anterior entre `{id}` y el ítem original
 - **AND** crea una copia del ítem con los campos editados, `tipo_registro` igual a `REGISTRO_MANUAL` y `UsuarioModificacionId` como usuario de creación
 - **AND** crea la relación activa entre `{id}` y la copia
@@ -137,16 +155,21 @@ El sistema SHALL actualizar en su lugar el ítem `{detalleId}` cuando la versió
 
 #### Scenario: Versión fuera de Borrador
 
-- **WHEN** la versión `{id}` no está en estado Borrador
+- **WHEN** la versión `{id}` no está activa en `BORRADOR_COT` ni activa, no vigente en `MODIFICANDO_SOL_COT`
+- **THEN** el MID responde `409` sin escribir en el CRUD
+
+#### Scenario: Modificando vigente
+
+- **WHEN** la versión está en `MODIFICANDO_SOL_COT` y tiene `RegistroActual=true`
 - **THEN** el MID responde `409` sin escribir en el CRUD
 
 ### Requirement: Eliminación de un ítem de una versión
 
-El sistema SHALL inactivar la relación entre la versión `{id}` y el ítem `{detalleId}`. Si la versión `{id}` es la vigente, el ítem SHALL inactivarse solo si ninguna otra versión activa lo usa. Si la versión `{id}` no es la vigente, el sistema SHALL inactivar solo la relación y SHALL NOT inactivar el ítem.
+El sistema SHALL inactivar la relación entre la versión `{id}` y el ítem `{detalleId}`. Si la versión `{id}` es la vigente, el ítem SHALL inactivarse solo si ninguna otra versión activa lo usa. Si la versión `{id}` no es la vigente, el sistema SHALL inactivar solo la relación y SHALL NOT inactivar el ítem. La eliminación SHALL permitirse en una versión activa en `BORRADOR_COT` o en una versión activa no vigente en `MODIFICANDO_SOL_COT`.
 
 #### Scenario: Eliminación con ítem sin otras versiones
 
-- **WHEN** el `DELETE` se hace sobre un ítem que solo usa esa versión
+- **WHEN** el `DELETE` se hace sobre un ítem que solo usa esa versión en `BORRADOR_COT`
 - **THEN** el MID inactiva la relación y el ítem
 - **AND** responde `200`
 
@@ -158,7 +181,7 @@ El sistema SHALL inactivar la relación entre la versión `{id}` y el ítem `{de
 
 #### Scenario: Eliminación en una modificación
 
-- **WHEN** el `DELETE` se hace sobre un ítem de una versión no vigente en Borrador, aunque el ítem no tenga otras relaciones activas
+- **WHEN** el `DELETE` se hace sobre un ítem de una versión activa no vigente en `MODIFICANDO_SOL_COT`, aunque el ítem no tenga otras relaciones activas
 - **THEN** el MID inactiva solo la relación de `{id}`
 - **AND** el ítem queda activo
 - **AND** responde `200`
@@ -170,7 +193,7 @@ El sistema SHALL inactivar la relación entre la versión `{id}` y el ítem `{de
 
 #### Scenario: Versión fuera de Borrador
 
-- **WHEN** la versión `{id}` no está en estado Borrador
+- **WHEN** la versión `{id}` no está activa en `BORRADOR_COT` ni activa, no vigente en `MODIFICANDO_SOL_COT`
 - **THEN** el MID responde `409` sin escribir en el CRUD
 
 ### Requirement: Validación del cuerpo de un ítem
