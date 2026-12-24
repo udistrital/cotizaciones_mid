@@ -22,10 +22,10 @@ pendientes.
 
 ## 3. Operaciones individuales de ítems
 
-- [ ] 3.1 Permitir crear, actualizar y eliminar ítems en versiones activas no vigentes en `MODIFICANDO_SOL_COT`, manteniendo las reglas de relaciones compartidas; añadir pruebas de las tres operaciones y de rechazo en `EN_REVISION_ORD_COT`.
-- [ ] 3.2 Verificar que el cargue masivo continúa rechazando modificaciones antes de leer o procesar el archivo, y mantener sus pruebas de regresión.
+- [x] 3.1 Permitir crear, actualizar y eliminar ítems en versiones activas no vigentes en `MODIFICANDO_SOL_COT`, manteniendo las reglas de relaciones compartidas; añadir pruebas de las tres operaciones y de rechazo en `EN_REVISION_ORD_COT`.
+- [x] 3.2 Verificar que el cargue masivo continúa rechazando modificaciones antes de leer o procesar el archivo, y mantener sus pruebas de regresión.
 
 ## 4. Integración y validación
 
 - [x] 4.1 Verificar el contrato conjunto con `cotizaciones_crud` —ruta, nombres de parámetros, envelope, total, selección antes de paginar y código de integridad— usando pruebas de integración o un servidor HTTP de prueba; confirmar filtros de solicitante por creador del maestro y de encargado después de seleccionar la versión.
-- [ ] 4.2 Ejecutar `go test ./services ./controllers` y validar el cambio con `openspec validate --change "listado-versiones-solicitud-cotizacion"`; resolver cualquier fallo antes de considerar el cambio listo.
+- [x] 4.2 Ejecutar `go test ./services ./controllers` y validar el cambio con `openspec validate --change "listado-versiones-solicitud-cotizacion"`; resolver cualquier fallo antes de considerar el cambio listo.

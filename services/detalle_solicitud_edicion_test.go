@@ -30,20 +30,22 @@ func detalleTipoRegistroJSON(id, detSolicitud, tipo int, activo bool, tipoRegist
 }
 
 // prepararItemEditable arma el CRUD de la versión 5 (maestro 10) con el estado
-// indicado y el ítem 101 (DetSolicitudCotizacionId 7, tipo_registro "2") activo
-// con su relación a la versión 5. La primera lectura del ítem es bien; la
-// segunda, la del recálculo, es servicio.
-func prepararItemEditable(t *testing.T, estadoVersion int) (*crudRutasFalso, *crudRutasFalso) {
+// indicado y el valor opcional de RegistroActual, que por defecto es true.
+func prepararItemEditable(t *testing.T, estadoVersion int, registroActual ...bool) (*crudRutasFalso, *crudRutasFalso) {
 	t.Helper()
+	esVigente := true
+	if len(registroActual) > 0 {
+		esVigente = registroActual[0]
+	}
 	crud := nuevoCRUDRutasFalso()
-	crud.Responder("GET /v1/hist_mst_solicitud_cotizacion/5", http.StatusOK, histJSON(5, 10, estadoVersion, true, true, "2026-12-10 10:00:00"))
+	crud.Responder("GET /v1/hist_mst_solicitud_cotizacion/5", http.StatusOK, histJSON(5, 10, estadoVersion, true, esVigente, "2026-12-10 10:00:00"))
 	crud.Responder("GET /v1/mst_solicitud_cotizacion/10", http.StatusOK, mstJSON(10, true))
 	crud.Responder("GET /v1/rel_hist_mst_det_solicitud_cotizacion", http.StatusOK, listaRelacionesCRUD(relacionJSON(9101, 5, 101, true)))
 	crud.Secuencia("GET /v1/hist_det_solicitud_cotizacion/101",
 		detalleTipoRegistroJSON(101, 7, idBienPrueba, true, "2"),
 		detalleTipoRegistroJSON(101, 7, idServicioPrueba, true, "2"))
 	crud.Responder("PUT /v1/hist_det_solicitud_cotizacion/101", http.StatusOK, detalleTipoRegistroJSON(101, 7, idServicioPrueba, true, "2"))
-	crud.Responder("PUT /v1/hist_mst_solicitud_cotizacion/5", http.StatusOK, histJSON(5, 10, estadoVersion, true, true, "2026-12-10 10:00:01"))
+	crud.Responder("PUT /v1/hist_mst_solicitud_cotizacion/5", http.StatusOK, histJSON(5, 10, estadoVersion, true, esVigente, "2026-12-10 10:00:01"))
 	nuevoCRUDRutas(t, crud)
 
 	parametros := nuevoCRUDRutasFalso()
@@ -105,6 +107,36 @@ func TestActualizarFueraDeBorradorResponde409SinEscribir(t *testing.T) {
 	comprobarStatus(t, err, http.StatusConflict)
 	if escrituras := crud.Escrituras(); len(escrituras) != 0 {
 		t.Fatalf("hubo escrituras con la versión fuera de Borrador: %v", escrituras)
+	}
+}
+
+func TestActualizarItemEnModificacionNoVigenteEnSuLugar(t *testing.T) {
+	crud, _ := prepararItemEditable(t, estadoModificandoPrueba, false)
+
+	_, err := servicioItemsCodigos().Actualizar(context.Background(), 5, 101, edicionValidaJSON(nil))
+	if err != nil {
+		t.Fatalf("Actualizar devolvió error: %v", err)
+	}
+	esperadas := []string{
+		"PUT /v1/hist_det_solicitud_cotizacion/101",
+		"PUT /v1/hist_mst_solicitud_cotizacion/5",
+	}
+	if escrituras := crud.Escrituras(); !reflect.DeepEqual(escrituras, esperadas) {
+		t.Fatalf("escrituras = %v, se esperaban %v", escrituras, esperadas)
+	}
+	version := crud.Cuerpo("PUT /v1/hist_mst_solicitud_cotizacion/5")
+	if version["EstadoId"] != float64(estadoModificandoPrueba) || version["RegistroActual"] != false {
+		t.Fatalf("la actualización cambió el estado o la vigencia: %v", version)
+	}
+}
+
+func TestActualizarItemRechazaVersionEnRevision(t *testing.T) {
+	crud, _ := prepararItemEditable(t, estadoRevisionPrueba, false)
+
+	_, err := servicioItemsCodigos().Actualizar(context.Background(), 5, 101, edicionValidaJSON(nil))
+	comprobarStatus(t, err, http.StatusConflict)
+	if escrituras := crud.Escrituras(); len(escrituras) != 0 {
+		t.Fatalf("hubo escrituras para una versión en revisión: %v", escrituras)
 	}
 }
 

@@ -46,8 +46,7 @@ type versionDetalle struct {
 }
 
 // DetalleSolicitudService opera los ítems de una versión de solicitud. Usa el
-// SolicitudService de #92 para resolver el estado Borrador y el maestro activo,
-// sin modificar su comportamiento.
+// SolicitudService para resolver los estados editables y validar el maestro activo.
 type DetalleSolicitudService struct {
 	solicitud     *SolicitudService
 	clasificacion *ResolvedorClasificacion
@@ -90,8 +89,8 @@ func (s *DetalleSolicitudService) resolverVersion(ctx context.Context, versionID
 	return versionDetalle{hist: hist, raw: raw, mstID: mstID}, nil
 }
 
-// resolverVersionEscribible resuelve la versión y exige que esté en estado
-// Borrador, sea o no la vigente. Devuelve 409 si no lo está.
+// resolverVersionEscribible resuelve la versión y permite escribir en Borrador
+// o en una modificación activa no vigente. Devuelve 409 para los demás estados.
 func (s *DetalleSolicitudService) resolverVersionEscribible(ctx context.Context, versionID int) (versionDetalle, error) {
 	version, err := s.resolverVersion(ctx, versionID)
 	if err != nil {
@@ -101,7 +100,14 @@ func (s *DetalleSolicitudService) resolverVersionEscribible(ctx context.Context,
 	if err != nil {
 		return versionDetalle{}, err
 	}
-	if version.hist.EstadoId != estadoID {
+	if version.hist.EstadoId == estadoID {
+		return version, nil
+	}
+	estadoModificandoID, _, err := s.solicitud.resolverEstadoSolicitud(ctx, codigoEstadoModificando)
+	if err != nil {
+		return versionDetalle{}, err
+	}
+	if version.hist.EstadoId != estadoModificandoID || version.hist.RegistroActual {
 		return versionDetalle{}, errorSolicitud(http.StatusConflict, msgSolicitudNoBorrador, nil)
 	}
 	return version, nil
@@ -483,17 +489,16 @@ const (
 	msgReemplazarItem = "No fue posible reemplazar el ítem anterior de la versión de la solicitud de cotización"
 )
 
-// Crear registra un ítem nuevo en la versión en Borrador y lo relaciona con ella.
-// Si ya hay un ítem activo con el mismo DetSolicitudCotizacionId, se inactiva
-// solo su relación con la versión; el ítem anterior no se modifica.
+// Crear registra un ítem en una versión en Borrador o en una modificación activa
+// no vigente. Si ya hay un ítem activo con el mismo DetSolicitudCotizacionId,
+// inactiva solo su relación con la versión; el ítem anterior no se modifica.
 //
-// Secuencia: valida el identificador y el cuerpo; exige Borrador; inactiva la
-// relación anterior; crea el ítem con tipo_registro manual; crea su relación y
-// recalcula la clasificación. Las escrituras no se revierten si una falla: un
-// reintento con el mismo DetSolicitudCotizacionId deja una sola relación activa.
+// Secuencia: valida el identificador y el cuerpo; exige un estado editable;
+// inactiva la relación anterior; crea el ítem manual, crea su relación y recalcula
+// la clasificación. Las escrituras no se revierten si una falla.
 //
 // Devuelve 400 si el identificador o el cuerpo no cumplen, 409 si la versión no
-// está en Borrador o si la versión ya tiene ítems duplicados, y 502 si el CRUD
+// está en un estado editable o si ya tiene ítems duplicados, y 502 si el CRUD
 // falla en una escritura o en el recálculo.
 func (s *DetalleSolicitudService) Crear(ctx context.Context, versionID int, cuerpo []byte) (models.DetalleSolicitud, error) {
 	if versionID <= 0 {
@@ -670,7 +675,7 @@ func tieneOtraVersionActiva(relaciones []relacionDetalle, versionID int) bool {
 //
 // Devuelve 400 si un identificador o el cuerpo no cumplen, 404 si el ítem no
 // está relacionado con la versión o está inactivo, 409 si la versión no está en
-// Borrador y 502 si el CRUD falla o no puede restaurar la relación original.
+// un estado editable y 502 si el CRUD falla o no puede restaurar la relación original.
 func (s *DetalleSolicitudService) Actualizar(ctx context.Context, versionID, detalleID int, cuerpo []byte) (models.DetalleSolicitud, error) {
 	if versionID <= 0 {
 		return models.DetalleSolicitud{}, errorSolicitud(http.StatusBadRequest, msgIDInvalido, nil)
@@ -805,16 +810,17 @@ func actualizarItemCRUD(ctx context.Context, detalleID int, campos map[string]js
 // Mensaje público del borrado de ítems.
 const msgEliminarItem = "No fue posible eliminar el ítem de la solicitud de cotización"
 
-// Eliminar retira un ítem de la versión en Borrador. Inactiva la relación con la
-// versión. Si la versión es vigente, también inactiva el ítem cuando ninguna
-// otra versión activa lo usa. Una modificación conserva el ítem.
+// Eliminar retira un ítem de una versión en Borrador o de una modificación
+// activa no vigente. Inactiva la relación con la versión. Si la versión es
+// vigente, también inactiva el ítem cuando ninguna otra versión activa lo usa.
+// Una modificación conserva el ítem.
 //
 // Si la baja del ítem o el recálculo falla, lo ya aplicado no se revierte. Un
 // reintento responde 404, porque la relación ya no está activa.
 //
 // Devuelve 400 si un identificador no es positivo, 404 si el ítem no está
-// relacionado con la versión, 409 si la versión no está en Borrador, y 502 si el
-// CRUD falla.
+// relacionado con la versión, 409 si la versión no está en un estado editable,
+// y 502 si el CRUD falla.
 func (s *DetalleSolicitudService) Eliminar(ctx context.Context, versionID, detalleID int) error {
 	if versionID <= 0 {
 		return errorSolicitud(http.StatusBadRequest, msgIDInvalido, nil)

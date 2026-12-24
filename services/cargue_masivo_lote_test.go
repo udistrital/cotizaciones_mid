@@ -146,11 +146,15 @@ func TestCargueLoteFueraDeBorradorAlInicioResponde409SinEscribir(t *testing.T) {
 func TestCargueMasivoModificacionResponde409AntesDeLeerArchivo(t *testing.T) {
 	crud := nuevoCRUDRutasFalso()
 	crud.Responder(rutaVersionLote, http.StatusOK,
-		histJSON(5, 10, estadoBorradorPrueba, true, false, "2026-12-10 10:00:00"))
+		histJSON(5, 10, estadoModificandoPrueba, true, false, "2026-12-10 10:00:00"))
 	crud.Responder("GET /v1/mst_solicitud_cotizacion/10", http.StatusOK, mstJSON(10, true))
 	nuevoCRUDRutas(t, crud)
 
-	_, err := servicioItemsCodigos().CargueMasivo(
+	servicio := servicioItemsCodigos()
+	if _, err := servicio.resolverVersionEscribible(context.Background(), 5); err != nil {
+		t.Fatalf("la versión no vigente en Modificando debe pasar la validación compartida: %v", err)
+	}
+	_, err := servicio.CargueMasivo(
 		context.Background(), 5, []byte("contenido que no es una plantilla"), "https://x", usuarioCargueLote)
 	comprobarStatus(t, err, http.StatusConflict)
 	if n := len(crud.Escrituras()); n != 0 {

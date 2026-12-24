@@ -16,12 +16,17 @@ const (
 	usuarioEdicionCompartido    = 6635
 )
 
-// prepararCopiaItem arma la versión 5 en Borrador con el ítem 101 compartido con la
-// versión 6. Las escrituras de copia y de relación responden éxito salvo que la
-// prueba cambie la secuencia.
-func prepararCopiaItem(t *testing.T) *crudRutasFalso {
+// prepararCopiaItem arma la versión 5 en el estado indicado, con el ítem 101
+// compartido con la versión 6. Por defecto usa Borrador vigente.
+func prepararCopiaItem(t *testing.T, estados ...int) *crudRutasFalso {
 	t.Helper()
-	crud, _ := prepararItemEditable(t, estadoBorradorPrueba)
+	estado := estadoBorradorPrueba
+	registroActual := true
+	if len(estados) > 0 {
+		estado = estados[0]
+		registroActual = estado != estadoModificandoPrueba
+	}
+	crud, _ := prepararItemEditable(t, estado, registroActual)
 	crud.ResponderConsulta("GET /v1/rel_hist_mst_det_solicitud_cotizacion", "DetalleId.Id:101",
 		http.StatusOK, listaRelacionesCRUD(
 			relacionJSON(9101, 5, 101, true),
@@ -75,6 +80,28 @@ func TestActualizarItemCompartidoCreaCopiaConRelacionNuevaYSinTocarElOriginal(t 
 	relacion := crud.Cuerpo("POST /v1/rel_hist_mst_det_solicitud_cotizacion")
 	comprobarCampoEnviado(t, relacion, "MaestroId", map[string]any{"Id": float64(5)})
 	comprobarCampoEnviado(t, relacion, "DetalleId", map[string]any{"Id": float64(idCopiaItemPrueba)})
+}
+
+func TestActualizarItemCompartidoEnModificacionConservaLaOtraVersion(t *testing.T) {
+	crud := prepararCopiaItem(t, estadoModificandoPrueba)
+
+	item, err := servicioItemsCodigos().Actualizar(context.Background(), 5, 101, edicionValidaJSON(map[string]string{
+		"Nombre":                `"Resma reemplazo"`,
+		"UsuarioModificacionId": "6635",
+	}))
+	if err != nil {
+		t.Fatalf("Actualizar devolvió error: %v", err)
+	}
+	if item.Id != idCopiaItemPrueba {
+		t.Fatalf("Id = %d, se esperaba la copia %d", item.Id, idCopiaItemPrueba)
+	}
+	if escrituras := crud.Escrituras(); !reflect.DeepEqual(escrituras, escriturasCopiaItem) {
+		t.Fatalf("escrituras = %v, se esperaban %v", escrituras, escriturasCopiaItem)
+	}
+	version := crud.Cuerpo("PUT /v1/hist_mst_solicitud_cotizacion/5")
+	if version["EstadoId"] != float64(estadoModificandoPrueba) || version["RegistroActual"] != false {
+		t.Fatalf("la versión modificada cambió su estado o vigencia: %v", version)
+	}
 }
 
 func TestActualizarItemCompartidoFalloAlInactivarOriginalResponde502SinCrearNada(t *testing.T) {

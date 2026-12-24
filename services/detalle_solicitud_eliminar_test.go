@@ -8,12 +8,15 @@ import (
 )
 
 // prepararEliminacion arma el CRUD de la versión 5 (maestro 10) con el estado
-// indicado y las respuestas de las escrituras de borrado y recálculo. Las
-// relaciones de cada prueba se fijan con Secuencia.
-func prepararEliminacion(t *testing.T, estadoVersion int) *crudRutasFalso {
+// indicado y el valor opcional de RegistroActual, que por defecto es true.
+func prepararEliminacion(t *testing.T, estadoVersion int, registroActual ...bool) *crudRutasFalso {
 	t.Helper()
+	esVigente := true
+	if len(registroActual) > 0 {
+		esVigente = registroActual[0]
+	}
 	crud := nuevoCRUDRutasFalso()
-	crud.Responder("GET /v1/hist_mst_solicitud_cotizacion/5", http.StatusOK, histJSON(5, 10, estadoVersion, true, true, "2026-12-10 10:00:00"))
+	crud.Responder("GET /v1/hist_mst_solicitud_cotizacion/5", http.StatusOK, histJSON(5, 10, estadoVersion, true, esVigente, "2026-12-10 10:00:00"))
 	crud.Responder("GET /v1/mst_solicitud_cotizacion/10", http.StatusOK, mstJSON(10, true))
 	crud.Responder("GET /v1/hist_det_solicitud_cotizacion/101", http.StatusOK, detalleTipoRegistroJSON(101, 7, idBienPrueba, true, "1"))
 	crud.Responder("DELETE /v1/rel_hist_mst_det_solicitud_cotizacion/9101", http.StatusOK, `{"Success":true,"Status":"200","Data":{"Id":9101,"Activo":false}}`)
@@ -67,9 +70,7 @@ func TestEliminarItemCompartidoQuedaActivo(t *testing.T) {
 }
 
 func TestEliminarEnModificacionSoloInactivaRelacionAunqueElItemNoTengaOtrasVersiones(t *testing.T) {
-	crud := prepararEliminacion(t, estadoBorradorPrueba)
-	crud.Responder("GET /v1/hist_mst_solicitud_cotizacion/5", http.StatusOK,
-		histJSON(5, 10, estadoBorradorPrueba, true, false, "2026-12-10 10:00:00"))
+	crud := prepararEliminacion(t, estadoModificandoPrueba, false)
 	crud.Secuencia("GET /v1/rel_hist_mst_det_solicitud_cotizacion",
 		listaRelacionesCRUD(relacionJSON(9101, 5, 101, true)),
 		listaRelacionesCRUD())
@@ -83,6 +84,18 @@ func TestEliminarEnModificacionSoloInactivaRelacionAunqueElItemNoTengaOtrasVersi
 	}
 	if escrituras := crud.Escrituras(); !reflect.DeepEqual(escrituras, esperadas) {
 		t.Fatalf("escrituras = %v, se esperaban %v: en una modificación solo se inactiva la relación", escrituras, esperadas)
+	}
+}
+
+func TestEliminarItemRechazaVersionEnRevision(t *testing.T) {
+	crud := prepararEliminacion(t, estadoRevisionPrueba, false)
+	crud.Responder("GET /v1/rel_hist_mst_det_solicitud_cotizacion", http.StatusOK,
+		listaRelacionesCRUD(relacionJSON(9101, 5, 101, true)))
+
+	err := servicioItemsCodigos().Eliminar(context.Background(), 5, 101)
+	comprobarStatus(t, err, http.StatusConflict)
+	if escrituras := crud.Escrituras(); len(escrituras) != 0 {
+		t.Fatalf("hubo escrituras para una versión en revisión: %v", escrituras)
 	}
 }
 
