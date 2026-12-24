@@ -113,9 +113,9 @@ func TestAbrirFalloDelBorradoResponde502YUnaNuevaAperturaResponde409(t *testing.
 	_, err := servicio.Abrir(context.Background(), idMstModificacionPrueba, cuerpoModificacionPrueba)
 	esperarErrorSolicitud(t, err, http.StatusBadGateway, msgModificacionSinRevertir)
 
-	// La versión quedó activa en Borrador: la siguiente apertura debe rechazarse.
-	abierta := versionModificacionJSON(idAbiertaModificacionPrueba, idMstModificacionPrueba, estadoBorradorPrueba, false, true)
-	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", "RegistroActual:false",
+	// La versión quedó activa en Modificando: la siguiente apertura debe rechazarse.
+	abierta := versionModificacionJSON(idAbiertaModificacionPrueba, idMstModificacionPrueba, estadoModificandoPrueba, false, true)
+	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", fmt.Sprintf("EstadoId:%d", estadoModificandoPrueba),
 		http.StatusOK, listaModificacionJSON(abierta))
 	escriturasAntes := len(crud.Escrituras())
 

@@ -146,11 +146,11 @@ func (s *SolicitudListadoService) listar(ctx context.Context, visibilidad string
 		parametrosCRUD.Set("modo", modo)
 		parametrosCRUD.Set("estados", strings.Join(ids, "|"))
 	} else {
-		estadoModificando, err := s.resolverEstadoPrioritario(ctx, "MODIFICANDO_SOL_COT")
+		estadoModificando, err := s.resolverEstadoPrioritario(ctx, codigoEstadoModificando)
 		if err != nil {
 			return models.SolicitudListadoData{}, err
 		}
-		estadoRevision, err := s.resolverEstadoPrioritario(ctx, "EN_REVISION_ORD_COT")
+		estadoRevision, err := s.resolverEstadoPrioritario(ctx, codigoEstadoEnRevisionOrden)
 		if err != nil {
 			return models.SolicitudListadoData{}, err
 		}

@@ -27,35 +27,36 @@ const (
 
 // Mensajes públicos del dominio de solicitudes. No revelan host, puerto ni URL.
 const (
-	msgUsuarioCreacion            = "UsuarioCreacionId debe ser un entero positivo"
-	msgUsuarioModificacion        = "UsuarioModificacionId debe ser un entero positivo"
-	msgResponsableInvalido        = "ResponsableTerceroId debe ser un entero positivo"
-	msgVigenciaInvalida           = "Vigencia debe ser un entero positivo"
-	msgUnidadInvalida             = "UnidadEjecutoraId debe ser un entero positivo"
-	msgTituloObligatorio          = "Titulo es obligatorio"
-	msgIDInvalido                 = "El identificador de la versión de la solicitud debe ser un entero positivo"
-	msgSolicitudNoExiste          = "La solicitud de cotización no existe"
-	msgSolicitudNoBorrador        = "La solicitud de cotización no está en estado Borrador"
-	msgVersionNoExiste            = "La versión de la solicitud de cotización no existe"
-	msgVersionConflicto           = "La versión de la solicitud cambió durante la actualización. Intente de nuevo"
-	msgCrearSolicitud             = "No fue posible registrar la solicitud de cotización"
-	msgActualizarSolicitud        = "No fue posible actualizar la solicitud de cotización"
-	msgConsultarSolicitud         = "No fue posible consultar la solicitud de cotización"
-	msgConsultarEstado            = "No fue posible consultar el estado de la solicitud en Parámetros"
-	msgServicioNoConfigurado      = "El servicio de solicitudes no está configurado correctamente"
-	msgAutenticacionRequerida     = "Se requiere un token de autenticación válido"
-	msgSinPermisoParametros       = "No tiene permisos para consultar el estado de la solicitud"
-	msgNumeroNecesidad            = "NumeroNecesidad debe ser un entero o un código NEC-AAAA-NNNN"
-	msgNumeroNecesidadObligatorio = "NumeroNecesidad es obligatorio"
-	msgOrdenadorObligatorio       = "OrdenadorGastoId es obligatorio"
-	msgFechaInvalida              = "Las fechas deben tener formato YYYY-MM-DD"
-	msgCierreMenor                = "FechaCierre debe ser posterior a FechaApertura"
-	msgPaso2Incompleto            = "El paso 2 requiere dependencias, fechas y criterio de selección"
-	msgVersionNoCreada            = "No se pudo crear la versión vigente de la solicitud"
-	msgEstadoNoCreado             = "No se pudo registrar el historial de estado de la solicitud"
-	msgCancelarSolicitud          = "No fue posible cancelar la solicitud de cotización"
-	msgSinPermisoCancelar         = "No tiene permisos para cancelar esta solicitud de cotización"
-	msgJustificacionCancelacion   = "La justificación de la cancelación es obligatoria"
+	msgUsuarioCreacion               = "UsuarioCreacionId debe ser un entero positivo"
+	msgUsuarioModificacion           = "UsuarioModificacionId debe ser un entero positivo"
+	msgResponsableInvalido           = "ResponsableTerceroId debe ser un entero positivo"
+	msgVigenciaInvalida              = "Vigencia debe ser un entero positivo"
+	msgUnidadInvalida                = "UnidadEjecutoraId debe ser un entero positivo"
+	msgTituloObligatorio             = "Titulo es obligatorio"
+	msgIDInvalido                    = "El identificador de la versión de la solicitud debe ser un entero positivo"
+	msgSolicitudNoExiste             = "La solicitud de cotización no existe"
+	msgSolicitudNoBorrador           = "La solicitud de cotización no está en estado Borrador"
+	msgVersionNoExiste               = "La versión de la solicitud de cotización no existe"
+	msgVersionConflicto              = "La versión de la solicitud cambió durante la actualización. Intente de nuevo"
+	msgModificacionVigenteNoEditable = "La versión en Modificando debe ser no vigente para editarse"
+	msgCrearSolicitud                = "No fue posible registrar la solicitud de cotización"
+	msgActualizarSolicitud           = "No fue posible actualizar la solicitud de cotización"
+	msgConsultarSolicitud            = "No fue posible consultar la solicitud de cotización"
+	msgConsultarEstado               = "No fue posible consultar el estado de la solicitud en Parámetros"
+	msgServicioNoConfigurado         = "El servicio de solicitudes no está configurado correctamente"
+	msgAutenticacionRequerida        = "Se requiere un token de autenticación válido"
+	msgSinPermisoParametros          = "No tiene permisos para consultar el estado de la solicitud"
+	msgNumeroNecesidad               = "NumeroNecesidad debe ser un entero o un código NEC-AAAA-NNNN"
+	msgNumeroNecesidadObligatorio    = "NumeroNecesidad es obligatorio"
+	msgOrdenadorObligatorio          = "OrdenadorGastoId es obligatorio"
+	msgFechaInvalida                 = "Las fechas deben tener formato YYYY-MM-DD"
+	msgCierreMenor                   = "FechaCierre debe ser posterior a FechaApertura"
+	msgPaso2Incompleto               = "El paso 2 requiere dependencias, fechas y criterio de selección"
+	msgVersionNoCreada               = "No se pudo crear la versión vigente de la solicitud"
+	msgEstadoNoCreado                = "No se pudo registrar el historial de estado de la solicitud"
+	msgCancelarSolicitud             = "No fue posible cancelar la solicitud de cotización"
+	msgSinPermisoCancelar            = "No tiene permisos para cancelar esta solicitud de cotización"
+	msgJustificacionCancelacion      = "La justificación de la cancelación es obligatoria"
 )
 
 var patronNumeroNecesidad = regexp.MustCompile(`^NEC-\d{4}-(\d+)$`)
@@ -244,12 +245,11 @@ func (s *SolicitudService) Crear(ctx context.Context, entrada models.SolicitudCr
 	}, nil
 }
 
-// Actualizar aplica un cuerpo parcial sobre la versión en estado Borrador, sea o
-// no la vigente. El {id} de la ruta es hist_mst_solicitud_cotizacion.id. El cuerpo
-// se mezcla: los campos omitidos conservan su valor y los enviados como null se
-// limpian. RegistroActual conserva el valor almacenado. El paso 1 se puede
-// corregir sobre la misma versión; el MF controla que el paso 2 esté completo
-// antes de avanzar al paso 3.
+// Actualizar aplica un cuerpo parcial sobre una versión en Borrador o sobre una
+// versión activa no vigente en Modificando. El {id} de la ruta es
+// hist_mst_solicitud_cotizacion.id. El cuerpo se mezcla: los campos omitidos
+// conservan su valor y los enviados como null se limpian. EstadoId y
+// RegistroActual conservan los valores almacenados.
 //
 // Antes de escribir, compara FechaModificacion con una lectura hecha justo antes
 // del PUT. Si cambió, repite la lectura y la mezcla una vez; si vuelve a cambiar,
@@ -304,7 +304,18 @@ func (s *SolicitudService) intentarActualizacion(
 		return SolicitudResultado{}, false, err
 	}
 	if hist.EstadoId != estadoID {
-		return SolicitudResultado{}, false, errorSolicitud(http.StatusConflict, msgSolicitudNoBorrador, nil)
+		estadoModificandoID, estadoModificandoCodigo, err := s.resolverEstadoSolicitud(ctx, codigoEstadoModificando)
+		if err != nil {
+			return SolicitudResultado{}, false, err
+		}
+		if hist.EstadoId != estadoModificandoID {
+			return SolicitudResultado{}, false, errorSolicitud(http.StatusConflict, msgSolicitudNoBorrador, nil)
+		}
+		if hist.RegistroActual {
+			return SolicitudResultado{}, false, errorSolicitud(http.StatusConflict, msgModificacionVigenteNoEditable, nil)
+		}
+		estadoID = estadoModificandoID
+		estadoCodigo = estadoModificandoCodigo
 	}
 
 	var campos map[string]json.RawMessage

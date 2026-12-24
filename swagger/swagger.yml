@@ -88,7 +88,7 @@ paths:
       tags:
       - github.com/udistrital/cotizaciones_mid/controllersSolicitudController
       description: |-
-        Actualiza parcialmente la versión vigente de la solicitud de cotización
+        Actualiza parcialmente una versión en Borrador o una versión activa no vigente en MODIFICANDO_SOL_COT
         <br>
       operationId: SolicitudController.Put
       parameters:
@@ -122,7 +122,7 @@ paths:
         "404":
           description: la versión de la solicitud no existe
         "409":
-          description: la versión no está en Borrador o cambió durante la actualización
+          description: la versión no es editable o cambió durante la actualización
         "500":
           description: configuración incompleta
         "502":

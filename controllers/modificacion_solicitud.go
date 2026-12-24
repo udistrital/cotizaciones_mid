@@ -29,15 +29,15 @@ type ModificacionSolicitudController struct {
 
 // Post abre una modificación de una solicitud que ya no está en Borrador.
 // @Title Abrir modificación
-// @Description Crea una versión de modificación en Borrador sobre la solicitud de cotización
+// @Description Crea una versión activa no vigente en MODIFICANDO_SOL_COT sobre la solicitud de cotización
 // @Param idMst path int true "Id del maestro de la solicitud de cotización"
 // @Param body body models.SolicitudModificacion true "usuario que abre la modificación"
 // @Success 201 {object} models.SolicitudData
 // @Failure 400 petición inválida
 // @Failure 404 la solicitud no existe, está inactiva o no tiene versión vigente
-// @Failure 409 la versión vigente está en Borrador o ya hay una modificación abierta
+// @Failure 409 la versión vigente está en Borrador, hay una versión abierta o existe un conflicto de integridad
 // @Failure 500 servicio no configurado
-// @Failure 502 cotizaciones_crud no disponible
+// @Failure 502 cotizaciones_crud no disponible o resultado del POST inicial desconocido
 // @router /solicitud/modificar/:idMst [post]
 func (c *ModificacionSolicitudController) Post() {
 	idMst, ok := leerIDRuta(&c.Controller, ":idMst", msgIDSolicitudMst)
@@ -60,7 +60,7 @@ func (c *ModificacionSolicitudController) Post() {
 		return
 	}
 	responderResultadoSolicitud(&c.Controller, resultado, http.StatusCreated,
-		"Modificación de solicitud de cotización abierta en Borrador")
+		"Modificación de solicitud de cotización abierta en Modificando")
 }
 
 // msgIDSolicitudMst es el mensaje de un identificador de maestro inválido.

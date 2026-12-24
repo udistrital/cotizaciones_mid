@@ -45,10 +45,12 @@ func listaModificacionJSON(entradas ...string) string {
 // de las pruebas.
 func servicioModificacionPrueba() *ModificacionSolicitudService {
 	resolvedor := &resolvedorCodigosItems{ids: map[string]int{
-		"BORRADOR_COT":     estadoBorradorPrueba,
-		"BIEN":             idBienPrueba,
-		"SERVICIO":         idServicioPrueba,
-		"BIENES_SERVICIOS": idMixtaPrueba,
+		"BORRADOR_COT":        estadoBorradorPrueba,
+		"MODIFICANDO_SOL_COT": estadoModificandoPrueba,
+		"EN_REVISION_ORD_COT": estadoRevisionPrueba,
+		"BIEN":                idBienPrueba,
+		"SERVICIO":            idServicioPrueba,
+		"BIENES_SERVICIOS":    idMixtaPrueba,
 	}}
 	solicitud := NewSolicitudService(
 		SolicitudConfig{TipoParametroEstadoSolicitud: "EST_SOL_COT", CodigoEstadoBorrador: "BORRADOR_COT"},
@@ -61,15 +63,19 @@ func servicioModificacionPrueba() *ModificacionSolicitudService {
 // prepararApertura levanta el CRUD simulado con el maestro activo, la versión
 // vigente y las modificaciones abiertas que se pasan. Sin modificaciones abiertas
 // la consulta responde Total 0.
-func prepararApertura(t *testing.T, mstActivo bool, vigentes []string, abiertas ...string) *crudRutasFalso {
+func prepararApertura(t *testing.T, mstActivo bool, vigentes []string) *crudRutasFalso {
 	t.Helper()
 	crud := nuevoCRUDRutasFalso()
 	crud.Responder(fmt.Sprintf("GET /v1/mst_solicitud_cotizacion/%d", idMstModificacionPrueba),
 		http.StatusOK, mstJSON(idMstModificacionPrueba, mstActivo))
 	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", "RegistroActual:true",
 		http.StatusOK, listaModificacionJSON(vigentes...))
-	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", "RegistroActual:false",
-		http.StatusOK, listaModificacionJSON(abiertas...))
+	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", fmt.Sprintf("EstadoId:%d", estadoModificandoPrueba),
+		http.StatusOK, listaModificacionJSON())
+	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", fmt.Sprintf("EstadoId:%d", estadoRevisionPrueba),
+		http.StatusOK, listaModificacionJSON())
+	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", fmt.Sprintf("EstadoId:%d", estadoBorradorPrueba),
+		http.StatusOK, listaModificacionJSON())
 	nuevoCRUDRutas(t, crud)
 	return crud
 }
@@ -153,14 +159,43 @@ func TestAbrirVersionVigenteEnBorradorResponde409SinEscribir(t *testing.T) {
 	}
 }
 
-func TestAbrirConModificacionAbiertaEnBorradorResponde409SinEscribir(t *testing.T) {
-	vigente := versionModificacionJSON(idVigenteModificacionPrueba, idMstModificacionPrueba, estadoEnviadaPrueba, true, true)
-	abierta := versionModificacionJSON(idAbiertaModificacionPrueba, idMstModificacionPrueba, estadoBorradorPrueba, false, true)
-	crud := prepararApertura(t, true, []string{vigente}, abierta)
+// TestAbrirModificacionAbiertaEnEstadosPrioritariosResponde409 rechaza ambos estados abiertos.
+func TestAbrirModificacionAbiertaEnEstadosPrioritariosResponde409(t *testing.T) {
+	for _, caso := range []struct {
+		nombre   string
+		estadoID int
+	}{
+		{"Modificando", estadoModificandoPrueba},
+		{"EnRevision", estadoRevisionPrueba},
+	} {
+		t.Run(caso.nombre, func(t *testing.T) {
+			abierta := versionModificacionJSON(idAbiertaModificacionPrueba, idMstModificacionPrueba, caso.estadoID, false, true)
+			crud := prepararCreacion(t)
+			crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", fmt.Sprintf("EstadoId:%d", caso.estadoID),
+				http.StatusOK, listaModificacionJSON(abierta))
+
+			_, err := servicioModificacionPrueba().Abrir(context.Background(), idMstModificacionPrueba, cuerpoModificacionPrueba)
+			esperarErrorSolicitud(t, err, http.StatusConflict, msgModificacionAbierta)
+			if escrituras := crud.Escrituras(); len(escrituras) != 0 {
+				t.Fatalf("hubo escrituras con una modificación abierta: %v", escrituras)
+			}
+		})
+	}
+}
+
+// TestAbrirDatosDuplicadosEnEstadosPrioritariosResponde409DeIntegridad distingue duplicidad de una apertura normal.
+func TestAbrirDatosDuplicadosEnEstadosPrioritariosResponde409DeIntegridad(t *testing.T) {
+	modificando := versionModificacionJSON(idAbiertaModificacionPrueba, idMstModificacionPrueba, estadoModificandoPrueba, false, true)
+	enRevision := versionModificacionJSON(idAbiertaModificacionPrueba+1, idMstModificacionPrueba, estadoRevisionPrueba, false, true)
+	crud := prepararCreacion(t)
+	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", fmt.Sprintf("EstadoId:%d", estadoModificandoPrueba),
+		http.StatusOK, listaModificacionJSON(modificando))
+	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", fmt.Sprintf("EstadoId:%d", estadoRevisionPrueba),
+		http.StatusOK, listaModificacionJSON(enRevision))
 
 	_, err := servicioModificacionPrueba().Abrir(context.Background(), idMstModificacionPrueba, cuerpoModificacionPrueba)
-	esperarErrorSolicitud(t, err, http.StatusConflict, msgModificacionAbierta)
+	esperarErrorSolicitud(t, err, http.StatusConflict, msgModificacionIntegridad)
 	if escrituras := crud.Escrituras(); len(escrituras) != 0 {
-		t.Fatalf("hubo escrituras con una modificación abierta: %v", escrituras)
+		t.Fatalf("hubo escrituras ante datos duplicados: %v", escrituras)
 	}
 }

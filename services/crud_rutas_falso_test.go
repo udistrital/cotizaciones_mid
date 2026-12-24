@@ -29,6 +29,8 @@ type crudRutasFalso struct {
 	rutas      map[string]*respuestaRuta
 	visitas    map[string]int
 	escrituras []string
+	// desconecta simula escrituras recibidas cuyo resultado no llega al cliente.
+	desconecta map[string]bool
 	cuerpos    map[string]map[string]any
 	// consultas responde GET según un fragmento del parámetro query. Tiene
 	// prioridad sobre rutas.
@@ -50,6 +52,7 @@ func nuevoCRUDRutasFalso() *crudRutasFalso {
 	return &crudRutasFalso{
 		rutas:        map[string]*respuestaRuta{},
 		visitas:      map[string]int{},
+		desconecta:   map[string]bool{},
 		cuerpos:      map[string]map[string]any{},
 		cuerposTodos: map[string][]map[string]any{},
 	}
@@ -60,6 +63,13 @@ func (f *crudRutasFalso) Responder(clave string, estado int, cuerpo string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.rutas[clave] = &respuestaRuta{estados: []int{estado}, cuerpos: []string{cuerpo}}
+}
+
+// Desconectar cierra la conexión después de recibir la petición sin enviar respuesta.
+func (f *crudRutasFalso) Desconectar(clave string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.desconecta[clave] = true
 }
 
 // ResponderConsulta fija la respuesta de un GET cuyo parámetro query contiene
@@ -135,6 +145,7 @@ func (f *crudRutasFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	clave := r.Method + " " + r.URL.Path
 	f.mu.Lock()
 	ruta, existe := f.rutas[clave]
+	desconecta := f.desconecta[clave]
 	indice := f.visitas[clave]
 	f.visitas[clave]++
 	if r.Method != http.MethodGet {
@@ -156,6 +167,18 @@ func (f *crudRutasFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
+	if desconecta {
+		hijacker, ok := w.(http.Hijacker)
+		if !ok {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		conn, _, err := hijacker.Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+		return
+	}
 	if !existe {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"Success":false,"Status":"404","Data":null}`)

@@ -79,10 +79,9 @@ func (c *SolicitudController) Post() {
 		"Solicitud de cotización registrada en Borrador")
 }
 
-// Put actualiza parcialmente la versión vigente: corrige el paso 1 o completa
-// el paso 2 sobre la misma solicitud.
+// Put actualiza parcialmente una versión en Borrador o una modificación no vigente.
 // @Title Put
-// @Description Actualiza parcialmente la versión vigente de la solicitud de cotización
+// @Description Actualiza parcialmente una versión en Borrador o una versión activa no vigente en MODIFICANDO_SOL_COT
 // @Param id path int true "Id de la versión de la solicitud de cotización"
 // @Param body body models.SolicitudActualizacion true "campos editables del paso 1 y del paso 2"
 // @Success 200 {object} models.SolicitudData
@@ -91,7 +90,7 @@ func (c *SolicitudController) Post() {
 // @Failure 401 Parámetros rechazó el token
 // @Failure 403 sin permiso para consultar Parámetros
 // @Failure 404 la versión de la solicitud no existe
-// @Failure 409 la versión no está en Borrador o cambió durante la actualización
+// @Failure 409 la versión no es editable o cambió durante la actualización
 // @Failure 500 configuración incompleta
 // @Failure 502 cotizaciones_crud no disponible
 // @router /solicitud/:id [put]
@@ -202,7 +201,7 @@ func (c *SolicitudController) GetIdByNumeroSolicitud() {
 		"Solicitud consultada correctamente",
 		map[string]int{"SolicitudId": id})
 }
-    
+
 // Cancelar cambia el estado de una versión en Borrador a Cancelada y registra
 // la justificación en el historial. Solo lo permite el creador o el ordenador
 // del gasto.

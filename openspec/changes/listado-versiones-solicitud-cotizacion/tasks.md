@@ -16,9 +16,9 @@ pendientes.
 
 ## 2. Estado y actualización de modificaciones
 
-- [ ] 2.1 Crear versiones de modificación e historial en `MODIFICANDO_SOL_COT`, y detectar como abiertas las versiones activas no vigentes en `MODIFICANDO_SOL_COT` o `EN_REVISION_ORD_COT`; añadir pruebas de apertura, conflicto por cada estado y datos duplicados.
-- [ ] 2.2 Permitir el `PUT` de una versión activa no vigente en `MODIFICANDO_SOL_COT` conservando su estado y `RegistroActual`; probar edición exitosa, rechazo de versión vigente en Modificando y rechazo de estados no editables, sin regresiones en Borrador.
-- [ ] 2.3 Cubrir el resultado remoto desconocido del `POST` inicial de modificación: comprobar que se devuelve `502`, no se reintenta a ciegas ni se hace una compensación sin ID, y que un intento posterior detecta la modificación abierta si el CRUD sí la creó.
+- [x] 2.1 Crear versiones de modificación e historial en `MODIFICANDO_SOL_COT`, y detectar como abiertas las versiones activas no vigentes en `MODIFICANDO_SOL_COT` o `EN_REVISION_ORD_COT`; añadir pruebas de apertura, conflicto por cada estado y datos duplicados.
+- [x] 2.2 Permitir el `PUT` de una versión activa no vigente en `MODIFICANDO_SOL_COT` conservando su estado y `RegistroActual`; probar edición exitosa, rechazo de versión vigente en Modificando y rechazo de estados no editables, sin regresiones en Borrador.
+- [x] 2.3 Cubrir el resultado remoto desconocido del `POST` inicial de modificación: comprobar que se devuelve `502`, no se reintenta a ciegas ni se hace una compensación sin ID, y que un intento posterior detecta la modificación abierta si el CRUD sí la creó.
 
 ## 3. Operaciones individuales de ítems
 

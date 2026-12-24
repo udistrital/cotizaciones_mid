@@ -58,8 +58,8 @@ func TestPostModificacionExitosaResponde201(t *testing.T) {
 		Data: models.SolicitudData{
 			Id:          versionID,
 			SolicitudId: 10,
-			EstadoId:    8194,
-			Estado:      "BORRADOR_COT",
+			EstadoId:    8461,
+			Estado:      "MODIFICANDO_SOL_COT",
 		},
 	}}
 
@@ -74,14 +74,17 @@ func TestPostModificacionExitosaResponde201(t *testing.T) {
 	var resp struct {
 		Success bool `json:"Success"`
 		Data    struct {
-			Id          int `json:"Id"`
-			SolicitudId int `json:"SolicitudId"`
+			Id          int    `json:"Id"`
+			SolicitudId int    `json:"SolicitudId"`
+			EstadoId    int    `json:"EstadoId"`
+			Estado      string `json:"Estado"`
 		} `json:"Data"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("respuesta no es JSON válido: %v", err)
 	}
-	if !resp.Success || resp.Data.Id != versionID || resp.Data.SolicitudId != 10 {
+	if !resp.Success || resp.Data.Id != versionID || resp.Data.SolicitudId != 10 ||
+		resp.Data.EstadoId != 8461 || resp.Data.Estado != "MODIFICANDO_SOL_COT" {
 		t.Fatalf("respuesta = %s", rec.Body.String())
 	}
 }
@@ -103,7 +106,7 @@ func TestPostModificacionIdNoNumericoResponde400SinLlamarServicio(t *testing.T) 
 func TestPostModificacionErrorDeServicioSeTraduceAlCodigo(t *testing.T) {
 	servicio := &servicioModificacionFalso{err: &services.SolicitudError{
 		StatusCode: http.StatusConflict,
-		Message:    "La solicitud de cotización ya tiene una modificación abierta en Borrador",
+		Message:    "La solicitud de cotización ya tiene una modificación abierta",
 	}}
 
 	rec := ejecutarModificacion(t, servicio, "10", `{"UsuarioCreacionId":77}`)
@@ -111,7 +114,7 @@ func TestPostModificacionErrorDeServicioSeTraduceAlCodigo(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("código = %d, se esperaba 409", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "ya tiene una modificación abierta en Borrador") {
+	if !strings.Contains(rec.Body.String(), "ya tiene una modificación abierta") {
 		t.Fatalf("el mensaje del servicio no llegó a la respuesta: %s", rec.Body.String())
 	}
 }

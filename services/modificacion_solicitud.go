@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -14,17 +15,24 @@ import (
 
 // Mensajes públicos de la apertura de una modificación. No revelan host, puerto ni URL.
 const (
-	msgIDSolicitudInvalido     = "El identificador de la solicitud debe ser un entero positivo"
-	msgVersionVigenteNoExiste  = "La solicitud de cotización no tiene una versión vigente"
-	msgVigenteEnBorrador       = "La versión vigente de la solicitud está en Borrador: se edita directamente, sin modificación"
-	msgModificacionAbierta     = "La solicitud de cotización ya tiene una modificación abierta en Borrador"
-	msgAbrirModificacion       = "No fue posible abrir la modificación de la solicitud de cotización"
-	msgModificacionSinRevertir = "La modificación no se pudo completar ni revertir: puede quedar abierta y requiere revisión manual"
+	msgIDSolicitudInvalido              = "El identificador de la solicitud debe ser un entero positivo"
+	msgVersionVigenteNoExiste           = "La solicitud de cotización no tiene una versión vigente"
+	msgVigenteEnBorrador                = "La versión vigente de la solicitud está en Borrador: se edita directamente, sin modificación"
+	msgModificacionAbierta              = "La solicitud de cotización ya tiene una modificación abierta"
+	msgModificacionIntegridad           = "La solicitud tiene varias versiones activas en estados prioritarios; no se puede abrir otra modificación"
+	msgAbrirModificacion                = "No fue posible abrir la modificación de la solicitud de cotización"
+	msgResultadoModificacionDesconocido = "No se pudo confirmar la apertura; la modificación pudo quedar creada. Verifique la solicitud antes de volver a intentar"
+	msgModificacionSinRevertir          = "La modificación no se pudo completar ni revertir: puede quedar abierta y requiere revisión manual"
 )
 
-// limiteModificacionesAbiertas es el número máximo de modificaciones que se leen
-// para decidir si hay una abierta. Si el CRUD devuelve más, la lectura se detiene.
-const limiteModificacionesAbiertas = 10
+// CodigosEstadoModificacion identifican los estados que bloquean otra apertura.
+const (
+	codigoEstadoModificando     = "MODIFICANDO_SOL_COT"
+	codigoEstadoEnRevisionOrden = "EN_REVISION_ORD_COT"
+)
+
+// limiteModificacionesAbiertas basta para detectar duplicados de cada estado.
+const limiteModificacionesAbiertas = 2
 
 // ModificacionSolicitudService abre modificaciones sobre solicitudes de cotización.
 type ModificacionSolicitudService struct {
@@ -42,12 +50,13 @@ func NewModificacionSolicitudService(solicitud *SolicitudService, detalle *Detal
 //
 // Secuencia: exige un identificador de solicitud positivo y un usuario en el
 // cuerpo; comprueba que el maestro esté activo; lee la versión vigente; rechaza
-// si la vigente está en Borrador; rechaza si ya hay una modificación abierta en
-// Borrador.
+// si la vigente está en Borrador o si ya hay una versión abierta en Modificando
+// o En revisión; luego crea la versión y su historial en Modificando.
 //
 // Devuelve 400 si el identificador o el cuerpo no cumplen, 404 si el maestro
 // está inactivo o no tiene versión vigente, 409 si la vigente está en Borrador o
-// ya hay una modificación abierta en Borrador, y 502 si el CRUD falla.
+// ya existe una versión prioritaria abierta, y 502 si el CRUD falla. Si se pierde
+// la respuesta del POST inicial, el resultado remoto puede ser desconocido.
 func (m *ModificacionSolicitudService) Abrir(ctx context.Context, idMst int, cuerpo []byte) (SolicitudResultado, error) {
 	if idMst <= 0 {
 		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest, msgIDSolicitudInvalido, nil)
@@ -74,14 +83,22 @@ func (m *ModificacionSolicitudService) Abrir(ctx context.Context, idMst int, cue
 	if err != nil {
 		return SolicitudResultado{}, err
 	}
-	estadoBorradorID, estadoBorradorCodigo, err := m.solicitud.resolverBorrador(ctx)
+	estadoBorradorID, _, err := m.solicitud.resolverBorrador(ctx)
 	if err != nil {
 		return SolicitudResultado{}, err
 	}
 	if vigente.EstadoId == estadoBorradorID {
 		return SolicitudResultado{}, errorSolicitud(http.StatusConflict, msgVigenteEnBorrador, nil)
 	}
-	if err := m.verificarSinModificacionAbierta(ctx, idMst, estadoBorradorID); err != nil {
+	estadoModificandoID, estadoModificandoCodigo, err := m.solicitud.resolverEstadoSolicitud(ctx, codigoEstadoModificando)
+	if err != nil {
+		return SolicitudResultado{}, err
+	}
+	estadoRevisionID, _, err := m.solicitud.resolverEstadoSolicitud(ctx, codigoEstadoEnRevisionOrden)
+	if err != nil {
+		return SolicitudResultado{}, err
+	}
+	if err := m.verificarSinModificacionAbierta(ctx, idMst, estadoModificandoID, estadoRevisionID); err != nil {
 		return SolicitudResultado{}, err
 	}
 
@@ -99,7 +116,7 @@ func (m *ModificacionSolicitudService) Abrir(ctx context.Context, idMst int, cue
 	if err != nil {
 		return SolicitudResultado{}, err
 	}
-	return m.crearModificacion(ctx, idMst, vigente, campos, relaciones, ids, estadoBorradorID, estadoBorradorCodigo, *entrada.UsuarioCreacionId)
+	return m.crearModificacion(ctx, idMst, vigente, campos, relaciones, ids, estadoModificandoID, estadoModificandoCodigo, *entrada.UsuarioCreacionId)
 }
 
 // leerRelacionesVigente devuelve las relaciones activas de la versión vigente con
@@ -113,8 +130,8 @@ func leerRelacionesVigente(ctx context.Context, versionID int) ([]relacionDetall
 	return listarRelacionesActivas(ctx, filtros)
 }
 
-// crearModificacion crea la versión de modificación en Borrador con los datos de
-// negocio de la vigente y registra su historial de estado BORRADOR_COT.
+// crearModificacion crea la versión de modificación en Modificando con los datos
+// de negocio de la vigente y registra su historial con el mismo estado.
 func (m *ModificacionSolicitudService) crearModificacion(
 	ctx context.Context,
 	idMst int,
@@ -220,9 +237,9 @@ var camposNoCopiadosModificacion = map[string]bool{
 }
 
 // construirPayloadModificacion arma el POST de la versión de modificación. Copia
-// los campos de negocio de la vigente y fija el estado Borrador, RegistroActual en
-// false, AnteriorId con la vigente y el usuario del cuerpo. La clasificación queda
-// en null.
+// los campos de negocio de la vigente y fija el estado recibido, RegistroActual
+// en false, AnteriorId con la vigente y el usuario del cuerpo. La clasificación
+// queda en null.
 func construirPayloadModificacion(
 	idMst, vigenteID, estadoID, usuarioID int,
 	campos map[string]json.RawMessage,
@@ -242,24 +259,46 @@ func construirPayloadModificacion(
 	return payload
 }
 
-// crearVersionModificacion hace el POST de la versión y devuelve su Id y el
-// registro devuelto. Un fallo del CRUD responde 502.
+// crearVersionModificacion hace una sola petición POST y devuelve el Id y el
+// registro cuando el CRUD confirma la creación. Ante una respuesta perdida,
+// devuelve 502 sin reintentar ni compensar porque aún no conoce el Id.
 func crearVersionModificacion(ctx context.Context, payload map[string]any) (int, map[string]any, error) {
 	var respuesta respuestaConData
-	ok, _, err := PostCotizaciones(ctx, endpointHistSolicitud, payload, &respuesta)
+	ok, status, err := PostCotizaciones(ctx, endpointHistSolicitud, payload, &respuesta)
 	if !ok {
-		return 0, nil, errorSolicitud(http.StatusBadGateway, msgAbrirModificacion, err)
+		mensaje := msgAbrirModificacion
+		if resultadoPostInicialDesconocido(status, err) {
+			mensaje = msgResultadoModificacionDesconocido
+		}
+		return 0, nil, errorSolicitud(http.StatusBadGateway, mensaje, err)
 	}
 	id, err := extraerId(respuesta.Data)
-	if err != nil || id <= 0 {
-		return 0, nil, errorSolicitud(http.StatusBadGateway, msgAbrirModificacion,
+	if err != nil {
+		return 0, nil, errorSolicitud(http.StatusBadGateway, msgResultadoModificacionDesconocido,
 			fmt.Errorf("el CRUD respondió sin el Id de la versión: %w", err))
+	}
+	if id <= 0 {
+		return 0, nil, errorSolicitud(http.StatusBadGateway, msgResultadoModificacionDesconocido,
+			errors.New("el CRUD respondió con un Id de versión no positivo"))
 	}
 	histMap, err := mapaDesdeRaw(respuesta.Data)
 	if err != nil {
-		return 0, nil, errorSolicitud(http.StatusBadGateway, msgAbrirModificacion, err)
+		return 0, nil, errorSolicitud(http.StatusBadGateway, msgResultadoModificacionDesconocido, err)
 	}
 	return id, histMap, nil
+}
+
+// resultadoPostInicialDesconocido indica si el fallo puede ocultar una creación
+// ya confirmada por el CRUD.
+func resultadoPostInicialDesconocido(status int, err error) bool {
+	if status >= http.StatusOK && status <= 226 {
+		return true
+	}
+	if status < http.StatusInternalServerError {
+		return false
+	}
+	var publico *errPublico
+	return !errors.As(err, &publico) || publico.msg != msgConfiguracionCotizaciones
 }
 
 // leerVersionVigente obtiene la versión activa con RegistroActual en true del
@@ -306,32 +345,50 @@ func (m *ModificacionSolicitudService) leerVersionVigente(
 	return vigente, campos, nil
 }
 
-// verificarSinModificacionAbierta responde 409 si el maestro tiene una versión
-// activa con RegistroActual en false y estado Borrador. Las modificaciones en
-// otros estados no bloquean la apertura.
-func (m *ModificacionSolicitudService) verificarSinModificacionAbierta(ctx context.Context, idMst, estadoBorradorID int) error {
-	filtros := url.Values{
-		"query": {fmt.Sprintf("MstSolicitudCotizacionId.Id:%d,RegistroActual:false,Activo:true,EstadoId:%d", idMst, estadoBorradorID)},
-		"limit": {fmt.Sprintf("%d", limiteModificacionesAbiertas)},
-	}
-	var raw json.RawMessage
-	ok, _, err := GetAllCotizaciones(ctx, endpointHistSolicitud, filtros, &raw)
-	if !ok {
-		return errorSolicitud(http.StatusBadGateway, msgConsultarSolicitud, err)
-	}
-	lista, err := decodeAPIListWithTotal[histSolicitud](raw)
-	if err != nil {
-		return errorSolicitud(http.StatusBadGateway, msgConsultarSolicitud, err)
-	}
-	if lista.Total > len(lista.Data) {
-		return errorSolicitud(http.StatusBadGateway, msgConsultarSolicitud,
-			fmt.Errorf("el CRUD indicó %d modificaciones y devolvió %d", lista.Total, len(lista.Data)))
-	}
-	// El CRUD responde [{}] cuando no hay registros, así que se descartan los vacíos.
-	for _, version := range lista.Data {
-		if version.Id > 0 && version.Activo && !version.RegistroActual && version.EstadoId == estadoBorradorID {
-			return errorSolicitud(http.StatusConflict, msgModificacionAbierta, nil)
+// verificarSinModificacionAbierta responde 409 si existe una versión activa no
+// vigente en Modificando o En revisión. Si encuentra más de una, informa un
+// conflicto de integridad en lugar de escoger una versión.
+func (m *ModificacionSolicitudService) verificarSinModificacionAbierta(
+	ctx context.Context,
+	idMst, estadoModificandoID, estadoRevisionID int,
+) error {
+	abiertas := 0
+	for _, estadoID := range []int{estadoModificandoID, estadoRevisionID} {
+		filtros := url.Values{
+			"query": {fmt.Sprintf("MstSolicitudCotizacionId.Id:%d,RegistroActual:false,Activo:true,EstadoId:%d", idMst, estadoID)},
+			"limit": {fmt.Sprintf("%d", limiteModificacionesAbiertas)},
 		}
+		var raw json.RawMessage
+		ok, _, err := GetAllCotizaciones(ctx, endpointHistSolicitud, filtros, &raw)
+		if !ok {
+			return errorSolicitud(http.StatusBadGateway, msgConsultarSolicitud, err)
+		}
+		lista, err := decodeAPIListWithTotal[histSolicitud](raw)
+		if err != nil {
+			return errorSolicitud(http.StatusBadGateway, msgConsultarSolicitud, err)
+		}
+		if lista.Total > 1 || len(lista.Data) > 1 {
+			return errorSolicitud(http.StatusConflict, msgModificacionIntegridad, nil)
+		}
+		if lista.Total == 0 {
+			continue
+		}
+		if len(lista.Data) != 1 {
+			return errorSolicitud(http.StatusBadGateway, msgConsultarSolicitud,
+				fmt.Errorf("el CRUD indicó una modificación en estado %d sin devolverla", estadoID))
+		}
+		version := lista.Data[0]
+		if version.Id <= 0 || !version.Activo || version.RegistroActual || version.EstadoId != estadoID {
+			return errorSolicitud(http.StatusBadGateway, msgConsultarSolicitud,
+				fmt.Errorf("el CRUD devolvió una versión inválida para el estado %d", estadoID))
+		}
+		abiertas++
+	}
+	if abiertas > 1 {
+		return errorSolicitud(http.StatusConflict, msgModificacionIntegridad, nil)
+	}
+	if abiertas == 1 {
+		return errorSolicitud(http.StatusConflict, msgModificacionAbierta, nil)
 	}
 	return nil
 }

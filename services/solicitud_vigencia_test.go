@@ -79,6 +79,41 @@ func TestActualizarVersionNoVigenteBorradorConservaRegistroActualFalso(t *testin
 	}
 }
 
+// TestActualizarVersionModificandoNoVigenteConservaEstado valida la edición en sitio de una modificación abierta.
+func TestActualizarVersionModificandoNoVigenteConservaEstado(t *testing.T) {
+	objeto := versionCRUD(20, estadoModificandoPrueba, false, true, "F0", "obs")
+	crud := nuevoCRUDVersion(t, listaVersionCRUD(objeto))
+	crud.Responder("GET /v1/hist_mst_solicitud_cotizacion/20", http.StatusOK, objetoVersionCRUD(objeto))
+	crud.Responder("PUT /v1/hist_mst_solicitud_cotizacion/20", http.StatusOK, objetoVersionCRUD(objeto))
+
+	resultado, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, []byte(cuerpoActualizacionVersion))
+	if err != nil {
+		t.Fatalf("la versión activa no vigente en Modificando debe actualizarse: %v", err)
+	}
+	cuerpo := crud.Cuerpo("PUT /v1/hist_mst_solicitud_cotizacion/20")
+	if cuerpo["EstadoId"] != float64(estadoModificandoPrueba) {
+		t.Fatalf("EstadoId enviado = %v, se esperaba conservar %d", cuerpo["EstadoId"], estadoModificandoPrueba)
+	}
+	if registro, ok := cuerpo["RegistroActual"].(bool); !ok || registro {
+		t.Fatalf("RegistroActual enviado = %v, se esperaba false conservado", cuerpo["RegistroActual"])
+	}
+	if resultado.Data.EstadoId != estadoModificandoPrueba || resultado.Data.Estado != "MODIFICANDO_SOL_COT" {
+		t.Fatalf("estado de respuesta = (%d, %q)", resultado.Data.EstadoId, resultado.Data.Estado)
+	}
+}
+
+// TestActualizarVersionModificandoVigenteResponde409 verifica que solo las modificaciones no vigentes son editables.
+func TestActualizarVersionModificandoVigenteResponde409(t *testing.T) {
+	objeto := versionCRUD(20, estadoModificandoPrueba, true, true, "F0", "obs")
+	crud := nuevoCRUDVersion(t, listaVersionCRUD(objeto))
+
+	_, err := nuevoServicioPrueba().Actualizar(context.Background(), 20, []byte(cuerpoActualizacionVersion))
+	esperarErrorSolicitud(t, err, http.StatusConflict, "La versión en Modificando debe ser no vigente para editarse")
+	if escrituras := crud.Escrituras(); len(escrituras) != 0 {
+		t.Fatalf("escrituras = %v, se esperaba ninguna", escrituras)
+	}
+}
+
 func TestActualizarVersionInactivaResponde404SinEscribir(t *testing.T) {
 	crud := nuevoCRUDVersion(t, listaVersionCRUD(versionCRUD(20, estadoBorradorPrueba, true, false, "F0", "obs")))
 

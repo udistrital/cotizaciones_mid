@@ -39,25 +39,29 @@ func prepararCreacion(t *testing.T, relacionesVigente ...string) *crudRutasFalso
 		http.StatusOK, mstJSON(idMstModificacionPrueba, true))
 	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", "RegistroActual:true",
 		http.StatusOK, listaModificacionJSON(vigenteCompletaJSON(idVigenteModificacionPrueba, idMstModificacionPrueba, estadoEnviadaPrueba)))
-	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", "RegistroActual:false",
+	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", fmt.Sprintf("EstadoId:%d", estadoModificandoPrueba),
+		http.StatusOK, listaModificacionJSON())
+	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", fmt.Sprintf("EstadoId:%d", estadoRevisionPrueba),
+		http.StatusOK, listaModificacionJSON())
+	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", fmt.Sprintf("EstadoId:%d", estadoBorradorPrueba),
 		http.StatusOK, listaModificacionJSON())
 	crud.ResponderConsulta("GET /v1/rel_hist_mst_det_solicitud_cotizacion",
 		fmt.Sprintf("MaestroId.Id:%d,Activo:true", idVigenteModificacionPrueba),
 		http.StatusOK, listaRelacionesCRUD(relacionesVigente...))
 	crud.Responder("POST /v1/hist_mst_solicitud_cotizacion", http.StatusCreated,
-		versionCreadaJSON(idAbiertaModificacionPrueba, idMstModificacionPrueba, estadoBorradorPrueba))
+		versionCreadaJSON(idAbiertaModificacionPrueba, idMstModificacionPrueba, estadoModificandoPrueba))
 	crud.Responder("POST /v1/hist_mst_solicitud_cotizacion_estado_hist", http.StatusCreated,
 		fmt.Sprintf(`{"Success":true,"Status":"201","Data":{"Id":%d}}`, idHistorialModificacionPrueba))
 	crud.Responder("POST /v1/rel_hist_mst_det_solicitud_cotizacion", http.StatusCreated,
 		fmt.Sprintf(`{"Success":true,"Status":"201","Data":{"Id":%d}}`, idCopiaRelacionPrueba))
 	// Lecturas y escritura de la clasificación de la versión nueva.
 	crud.Responder(fmt.Sprintf("GET /v1/hist_mst_solicitud_cotizacion/%d", idAbiertaModificacionPrueba),
-		http.StatusOK, objetoVersionCRUD(versionModificacionJSON(idAbiertaModificacionPrueba, idMstModificacionPrueba, estadoBorradorPrueba, false, true)))
+		http.StatusOK, objetoVersionCRUD(versionModificacionJSON(idAbiertaModificacionPrueba, idMstModificacionPrueba, estadoModificandoPrueba, false, true)))
 	crud.ResponderConsulta("GET /v1/rel_hist_mst_det_solicitud_cotizacion",
 		fmt.Sprintf("MaestroId.Id:%d,Activo:true", idAbiertaModificacionPrueba),
 		http.StatusOK, listaRelacionesCRUD())
 	crud.Responder(fmt.Sprintf("PUT /v1/hist_mst_solicitud_cotizacion/%d", idAbiertaModificacionPrueba),
-		http.StatusOK, objetoVersionCRUD(versionModificacionJSON(idAbiertaModificacionPrueba, idMstModificacionPrueba, estadoBorradorPrueba, false, true)))
+		http.StatusOK, objetoVersionCRUD(versionModificacionJSON(idAbiertaModificacionPrueba, idMstModificacionPrueba, estadoModificandoPrueba, false, true)))
 	crud.Responder(fmt.Sprintf("DELETE /v1/hist_mst_solicitud_cotizacion/%d", idAbiertaModificacionPrueba),
 		http.StatusOK, fmt.Sprintf(`{"Success":true,"Status":"200","Data":{"Id":%d,"Activo":false}}`, idAbiertaModificacionPrueba))
 	nuevoCRUDRutas(t, crud)
@@ -97,7 +101,7 @@ func TestAbrirCreaVersionDeModificacionConDatosDeNegocio(t *testing.T) {
 
 	cuerpo := crud.Cuerpo("POST /v1/hist_mst_solicitud_cotizacion")
 	comprobarCampoEnviado(t, cuerpo, "MstSolicitudCotizacionId", map[string]any{"Id": float64(10)})
-	comprobarCampoEnviado(t, cuerpo, "EstadoId", float64(8194))
+	comprobarCampoEnviado(t, cuerpo, "EstadoId", float64(estadoModificandoPrueba))
 	comprobarCampoEnviado(t, cuerpo, "RegistroActual", false)
 	comprobarCampoEnviado(t, cuerpo, "AnteriorId", map[string]any{"Id": float64(20)})
 	// El usuario de creación viene del cuerpo de la petición (77), no de la vigente (100).
@@ -123,12 +127,13 @@ func TestAbrirCreaVersionDeModificacionConDatosDeNegocio(t *testing.T) {
 	if anterior := resultado.Data.Solicitud["AnteriorId"]; !reflect.DeepEqual(anterior, map[string]any{"Id": idVigenteModificacionPrueba}) {
 		t.Fatalf("Solicitud.AnteriorId = %v, se esperaba {Id: %d}", anterior, idVigenteModificacionPrueba)
 	}
-	if resultado.Data.EstadoId != estadoBorradorPrueba || resultado.Data.Estado != "BORRADOR_COT" {
-		t.Fatalf("estado = (%d, %q), se esperaba (%d, BORRADOR_COT)", resultado.Data.EstadoId, resultado.Data.Estado, estadoBorradorPrueba)
+	if resultado.Data.EstadoId != estadoModificandoPrueba || resultado.Data.Estado != "MODIFICANDO_SOL_COT" {
+		t.Fatalf("estado = (%d, %q), se esperaba (%d, MODIFICANDO_SOL_COT)", resultado.Data.EstadoId, resultado.Data.Estado, estadoModificandoPrueba)
 	}
 }
 
-func TestAbrirRegistraHistorialBorradorCotDeLaVersionNueva(t *testing.T) {
+// TestAbrirRegistraHistorialModificandoDeLaVersionNueva mantiene el estado de versión e historial sincronizados.
+func TestAbrirRegistraHistorialModificandoDeLaVersionNueva(t *testing.T) {
 	crud := prepararCreacion(t)
 
 	if _, err := servicioModificacionPrueba().Abrir(context.Background(), idMstModificacionPrueba, cuerpoModificacionPrueba); err != nil {
@@ -137,7 +142,7 @@ func TestAbrirRegistraHistorialBorradorCotDeLaVersionNueva(t *testing.T) {
 
 	historial := crud.Cuerpo("POST /v1/hist_mst_solicitud_cotizacion_estado_hist")
 	comprobarCampoEnviado(t, historial, "HistMstSolicitudCotizacionId", map[string]any{"Id": float64(idAbiertaModificacionPrueba)})
-	comprobarCampoEnviado(t, historial, "EstadoHistId", float64(estadoBorradorPrueba))
+	comprobarCampoEnviado(t, historial, "EstadoHistId", float64(estadoModificandoPrueba))
 	comprobarCampoEnviado(t, historial, "ResponsableTerceroId", float64(55))
 	comprobarCampoEnviado(t, historial, "UsuarioCreacionId", float64(77))
 	if justificacion, _ := historial["Justificacion"].(string); justificacion == "" {
@@ -145,12 +150,43 @@ func TestAbrirRegistraHistorialBorradorCotDeLaVersionNueva(t *testing.T) {
 	}
 }
 
-func TestAbrirFalloAlCrearVersionResponde502SinEscribirMas(t *testing.T) {
+// TestAbrirResultadoRemotoDesconocidoNoReintentaNiCompensa valida que una respuesta
+// perdida del CRUD no provoque otra escritura y que un intento posterior detecte la versión creada.
+func TestAbrirResultadoRemotoDesconocidoNoReintentaNiCompensa(t *testing.T) {
+	crud := prepararCreacion(t)
+	rutaPost := "POST /v1/hist_mst_solicitud_cotizacion"
+	crud.Desconectar(rutaPost)
+	servicio := servicioModificacionPrueba()
+
+	_, err := servicio.Abrir(context.Background(), idMstModificacionPrueba, cuerpoModificacionPrueba)
+	esperarErrorSolicitud(t, err, http.StatusBadGateway, msgResultadoModificacionDesconocido)
+	if visitas := crud.Visitas(rutaPost); visitas != 1 {
+		t.Fatalf("POST de versión = %d llamadas, se esperaba una", visitas)
+	}
+	if escrituras := crud.Escrituras(); !reflect.DeepEqual(escrituras, []string{rutaPost}) {
+		t.Fatalf("escrituras = %v, no se debía reintentar ni compensar", escrituras)
+	}
+
+	abierta := versionModificacionJSON(idAbiertaModificacionPrueba, idMstModificacionPrueba, estadoModificandoPrueba, false, true)
+	crud.ResponderConsulta("GET /v1/hist_mst_solicitud_cotizacion", fmt.Sprintf("EstadoId:%d", estadoModificandoPrueba),
+		http.StatusOK, listaModificacionJSON(abierta))
+	_, err = servicio.Abrir(context.Background(), idMstModificacionPrueba, cuerpoModificacionPrueba)
+	esperarErrorSolicitud(t, err, http.StatusConflict, msgModificacionAbierta)
+	if visitas := crud.Visitas(rutaPost); visitas != 1 {
+		t.Fatalf("el nuevo intento volvió a ejecutar el POST (%d llamadas)", visitas)
+	}
+	if escrituras := crud.Escrituras(); !reflect.DeepEqual(escrituras, []string{rutaPost}) {
+		t.Fatalf("el nuevo intento escribió después de detectar la versión abierta: %v", escrituras)
+	}
+}
+
+// TestAbrirFalloDelPOSTResponde502SinEscribirMas evita escrituras posteriores a un POST fallido.
+func TestAbrirFalloDelPOSTResponde502SinEscribirMas(t *testing.T) {
 	crud := prepararCreacion(t)
 	crud.Responder("POST /v1/hist_mst_solicitud_cotizacion", http.StatusInternalServerError, `{"Success":false}`)
 
 	_, err := servicioModificacionPrueba().Abrir(context.Background(), idMstModificacionPrueba, cuerpoModificacionPrueba)
-	esperarErrorSolicitud(t, err, http.StatusBadGateway, msgAbrirModificacion)
+	esperarErrorSolicitud(t, err, http.StatusBadGateway, msgResultadoModificacionDesconocido)
 	if escrituras := crud.Escrituras(); !reflect.DeepEqual(escrituras, []string{"POST /v1/hist_mst_solicitud_cotizacion"}) {
 		t.Fatalf("escrituras = %v: si no se crea la versión no debe haber más escrituras ni borrados", escrituras)
 	}

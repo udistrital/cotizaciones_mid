@@ -110,7 +110,7 @@ func TestAbrirRespuestaMuestraLaClasificacionGuardada(t *testing.T) {
 	crud.Responder(fmt.Sprintf("GET /v1/hist_mst_solicitud_cotizacion/%d", idAbiertaModificacionPrueba),
 		http.StatusOK, objetoVersionCRUD(fmt.Sprintf(
 			`{"Id":%d,"MstSolicitudCotizacionId":{"Id":%d},"EstadoId":%d,"RegistroActual":false,"Activo":true,"TipoBienServicioId":%d}`,
-			idAbiertaModificacionPrueba, idMstModificacionPrueba, estadoBorradorPrueba, idMixtaPrueba)))
+			idAbiertaModificacionPrueba, idMstModificacionPrueba, estadoModificandoPrueba, idMixtaPrueba)))
 
 	resultado, err := servicioModificacionPrueba().Abrir(context.Background(), idMstModificacionPrueba, cuerpoModificacionPrueba)
 	if err != nil {
