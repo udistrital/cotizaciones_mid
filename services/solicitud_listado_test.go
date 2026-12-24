@@ -6,25 +6,29 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strings"
 	"sync"
 	"testing"
 
 	beego "github.com/beego/beego/v2/server/web"
 )
 
+// listadoCRUDFalso captura las peticiones del listado y devuelve una respuesta
+// configurable para las pruebas del servicio.
 type listadoCRUDFalso struct {
 	mu         sync.Mutex
 	status     int
 	body       string
 	llamadas   int
+	ruta       string
 	parametros url.Values
 }
 
+// ServeHTTP records the request and writes the configured CRUD response.
 func (f *listadoCRUDFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.llamadas++
+	f.ruta = r.URL.Path
 	f.parametros = r.URL.Query()
 	w.Header().Set("Content-Type", "application/json")
 	status := f.status
@@ -46,6 +50,7 @@ func nuevoListadoCRUDFalso(t *testing.T, f *listadoCRUDFalso) {
 	t.Cleanup(func() { _ = beego.AppConfig.Set("CotizacionesCrudHost", anterior) })
 }
 
+// resolvedorListadoFalso simulates Parámetros codes and catalog responses.
 type resolvedorListadoFalso struct {
 	mu               sync.Mutex
 	porCodigo        map[string]int
@@ -56,6 +61,7 @@ type resolvedorListadoFalso struct {
 	llamadasCatalogo int
 }
 
+// ResolverPorCodigo simula la resolución de códigos por ambiente.
 func (r *resolvedorListadoFalso) ResolverPorCodigo(_ context.Context, tipo, codigo string) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -65,6 +71,12 @@ func (r *resolvedorListadoFalso) ResolverPorCodigo(_ context.Context, tipo, codi
 	}
 	if id, ok := r.porCodigo[tipo+"|"+codigo]; ok {
 		return id, nil
+	}
+	if tipo == "EST_SOL_COT" && codigo == "MODIFICANDO_SOL_COT" {
+		return 8461, nil
+	}
+	if tipo == "EST_SOL_COT" && codigo == "EN_REVISION_ORD_COT" {
+		return 8462, nil
 	}
 	return 0, errParametroNoEncontrado
 }
@@ -94,11 +106,13 @@ func nuevoServicioListadoFalso(parametros ResolvedorCatalogo) *SolicitudListadoS
 
 func entero(v int) *int { return &v }
 
+// TestListarSolicitanteConstruyeFiltrosYPaginacion verifies typed CRUD filters,
+// version pagination, totals, and public row mapping.
 func TestListarSolicitanteConstruyeFiltrosYPaginacion(t *testing.T) {
 	crud := &listadoCRUDFalso{body: `{
 		"Success":true,"Status":"200","Total":42,"Data":[{
 			"Id":15,
-			"MstSolicitudCotizacionId":{"Id":10},
+			"MstSolicitudCotizacionId":10,
 			"NumeroSolicitud":null,
 			"Vigencia":2026,
 			"UnidadEjecutoraId":8454,
@@ -123,9 +137,9 @@ func TestListarSolicitanteConstruyeFiltrosYPaginacion(t *testing.T) {
 	resultado, err := servicio.ListarSolicitante(context.Background(), 100, SolicitudListadoFiltros{
 		Vigencia:        entero(2026),
 		UnidadEjecutora: entero(8454),
-		Estado:          entero(8194),
+		Estados:         []int{8194, 8195},
 		Tipo:            " bien ",
-		Busqueda:        " equipos | red ",
+		Busqueda:        " equipos, | red ",
 		Pagina:          2,
 		Tamanio:         25,
 	})
@@ -133,30 +147,28 @@ func TestListarSolicitanteConstruyeFiltrosYPaginacion(t *testing.T) {
 		t.Fatalf("ListarSolicitante devolvió error: %v", err)
 	}
 
-	query := crud.parametros.Get("query")
-	for _, esperado := range []string{
-		"UsuarioCreacionId:100",
-		"RegistroActual:true",
-		"Activo:true",
-		"MstSolicitudCotizacionId__Activo:true",
-		"Vigencia:2026",
-		"UnidadEjecutoraId:8454",
-		"EstadoId:8194",
-		"TipoBienServicioId:8213",
-		`Titulo__icontains:equipos \| red`,
+	if crud.ruta != "/v1/solicitudes-cotizacion/listado-versiones" {
+		t.Fatalf("ruta = %q", crud.ruta)
+	}
+	for nombre, esperado := range map[string]string{
+		"modo":               "estados",
+		"visibilidad":        "solicitante",
+		"terceroId":          "100",
+		"estados":            "8194|8195",
+		"vigencia":           "2026",
+		"unidadEjecutoraId":  "8454",
+		"tipoBienServicioId": "8213",
+		"busqueda":           "equipos, | red",
+		"pagina":             "2",
+		"tamanio":            "25",
 	} {
-		if !strings.Contains(query, esperado) {
-			t.Fatalf("query = %q, no contiene %q", query, esperado)
+		if valor := crud.parametros.Get(nombre); valor != esperado {
+			t.Errorf("parámetro %s = %q, se esperaba %q", nombre, valor, esperado)
 		}
 	}
-	if strings.Contains(query, "OrdenadorGastoId") {
-		t.Fatalf("la consulta de solicitante no debe filtrar por OrdenadorGastoId: %q", query)
-	}
-	if crud.parametros.Get("sortby") != "Id" || crud.parametros.Get("order") != "desc" {
-		t.Fatalf("orden = %q %q", crud.parametros.Get("sortby"), crud.parametros.Get("order"))
-	}
-	if crud.parametros.Get("limit") != "25" || crud.parametros.Get("offset") != "50" {
-		t.Fatalf("paginación = limit %q offset %q", crud.parametros.Get("limit"), crud.parametros.Get("offset"))
+	if crud.parametros.Has("query") || crud.parametros.Has("estado") ||
+		crud.parametros.Has("estadoModificandoId") || crud.parametros.Has("estadoRevisionId") {
+		t.Fatalf("el modo estados envió filtros ajenos: %v", crud.parametros)
 	}
 	if resultado.Total != 42 || resultado.Pagina != 2 || resultado.TamanioPagina != 25 {
 		t.Fatalf("resultado = %+v", resultado)
@@ -174,10 +186,156 @@ func TestListarSolicitanteConstruyeFiltrosYPaginacion(t *testing.T) {
 	}
 }
 
+// TestListarSolicitanteUsaEndpointEspecializadoPrioritario verifies the typed
+// CRUD contract and the mapping of its scalar master identifier.
+func TestListarSolicitanteUsaEndpointEspecializadoPrioritario(t *testing.T) {
+	var requestPath string
+	var requestParams url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestPath = r.URL.Path
+		requestParams = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"Success":true,"Status":"200","Message":"Request successful","Total":42,
+			"Data":[{
+				"Id":15,"MstSolicitudCotizacionId":10,"EstadoId":8194,
+				"NumeroSolicitud":"COT-2026-001","Vigencia":2026,
+				"UnidadEjecutoraId":8454,"TipoBienServicioId":8213,
+				"Titulo":"Equipos de red","FechaApertura":"2026-03-02",
+				"FechaCierre":"2026-03-23","DependenciaSolicitanteId":20,
+				"FechaModificacion":"2026-02-18T11:40:00-05:00"
+			}]
+		}`))
+	}))
+	t.Cleanup(srv.Close)
+	anterior, _ := beego.AppConfig.String("CotizacionesCrudHost")
+	if err := beego.AppConfig.Set("CotizacionesCrudHost", srv.URL+"/v1"); err != nil {
+		t.Fatalf("no se pudo configurar CotizacionesCrudHost: %v", err)
+	}
+	t.Cleanup(func() { _ = beego.AppConfig.Set("CotizacionesCrudHost", anterior) })
+
+	resolvedor := &resolvedorListadoFalso{
+		porCodigo: map[string]int{
+			"EST_SOL_COT|MODIFICANDO_SOL_COT": 8461,
+			"EST_SOL_COT|EN_REVISION_ORD_COT": 8462,
+			"TIP_NEC_COT|BIEN":                8213,
+		},
+		catalogos: map[string]map[int]string{
+			"EST_SOL_COT": {8194: "BORRADOR_COT"},
+			"TIP_NEC_COT": {8213: "BIEN"},
+		},
+	}
+	servicio := nuevoServicioListadoFalso(resolvedor)
+	resultado, err := servicio.ListarSolicitante(context.Background(), 100, SolicitudListadoFiltros{
+		Vigencia:        entero(2026),
+		UnidadEjecutora: entero(8454),
+		Tipo:            "BIEN",
+		Busqueda:        "Equipos",
+		Pagina:          2,
+		Tamanio:         25,
+	})
+	if err != nil {
+		t.Fatalf("ListarSolicitante devolvió error: %v", err)
+	}
+
+	if requestPath != "/v1/solicitudes-cotizacion/listado-versiones" {
+		t.Fatalf("ruta CRUD = %q", requestPath)
+	}
+	for nombre, esperado := range map[string]string{
+		"modo":                "prioritaria",
+		"visibilidad":         "solicitante",
+		"terceroId":           "100",
+		"estadoModificandoId": "8461",
+		"estadoRevisionId":    "8462",
+		"vigencia":            "2026",
+		"unidadEjecutoraId":   "8454",
+		"tipoBienServicioId":  "8213",
+		"busqueda":            "Equipos",
+		"pagina":              "2",
+		"tamanio":             "25",
+	} {
+		if valor := requestParams.Get(nombre); valor != esperado {
+			t.Errorf("parámetro %s = %q, se esperaba %q", nombre, valor, esperado)
+		}
+	}
+	if requestParams.Has("query") || requestParams.Has("estado") || requestParams.Has("estados") {
+		t.Fatalf("el modo prioritario envió filtros libres o de estados: %v", requestParams)
+	}
+	if resultado.Total != 42 || resultado.Pagina != 2 || resultado.TamanioPagina != 25 ||
+		len(resultado.Data) != 1 {
+		t.Fatalf("resultado = %+v", resultado)
+	}
+	fila := resultado.Data[0]
+	if fila.Id != 15 || fila.SolicitudId != 10 || fila.EstadoId != 8194 ||
+		fila.Estado != "BORRADOR_COT" || fila.Tipo != "BIEN" ||
+		fila.NumeroSolicitud == nil || *fila.NumeroSolicitud != "COT-2026-001" ||
+		fila.FechaModificacion == nil || *fila.FechaModificacion != "2026-02-18T11:40:00-05:00" {
+		t.Fatalf("fila = %+v", fila)
+	}
+}
+
+// TestListarSolicitanteEstadosNoDeduplicaNiAplicaFallback verifies all matching
+// versions are returned as-is in estados mode.
+func TestListarSolicitanteEstadosNoDeduplicaNiAplicaFallback(t *testing.T) {
+	crud := &listadoCRUDFalso{body: `{
+		"Success":true,"Status":"200","Total":2,"Data":[
+			{"Id":20,"MstSolicitudCotizacionId":10,"EstadoId":8461},
+			{"Id":21,"MstSolicitudCotizacionId":10,"EstadoId":8462}
+		]
+	}`}
+	nuevoListadoCRUDFalso(t, crud)
+	resolvedor := &resolvedorListadoFalso{
+		catalogos: map[string]map[int]string{
+			"EST_SOL_COT": {8461: "MODIFICANDO_SOL_COT", 8462: "EN_REVISION_ORD_COT"},
+			"TIP_NEC_COT": {},
+		},
+	}
+
+	resultado, err := nuevoServicioListadoFalso(resolvedor).ListarSolicitante(
+		context.Background(), 100, SolicitudListadoFiltros{Estados: []int{8461, 8462}, Tamanio: 10})
+	if err != nil {
+		t.Fatalf("ListarSolicitante devolvió error: %v", err)
+	}
+	if crud.parametros.Get("modo") != "estados" || crud.parametros.Get("estados") != "8461|8462" ||
+		crud.parametros.Has("estadoModificandoId") || crud.parametros.Has("estadoRevisionId") {
+		t.Fatalf("parámetros = %v", crud.parametros)
+	}
+	if resultado.Total != 2 || len(resultado.Data) != 2 ||
+		resultado.Data[0].SolicitudId != resultado.Data[1].SolicitudId {
+		t.Fatalf("el listado deduplicó o aplicó fallback: %+v", resultado)
+	}
+	if resolvedor.llamadasCodigo != 0 {
+		t.Fatalf("los IDs explícitos no deben resolverse por código (llamadas=%d)", resolvedor.llamadasCodigo)
+	}
+}
+
+// TestListarSolicitanteEstadosSinCoincidenciasDevuelveVacio verifies a missing
+// state ID is a successful empty result rather than a fallback to the current version.
+func TestListarSolicitanteEstadosSinCoincidenciasDevuelveVacio(t *testing.T) {
+	crud := &listadoCRUDFalso{body: `{"Success":true,"Status":"200","Total":0,"Data":[]}`}
+	nuevoListadoCRUDFalso(t, crud)
+	resolvedor := &resolvedorListadoFalso{}
+
+	resultado, err := nuevoServicioListadoFalso(resolvedor).ListarSolicitante(
+		context.Background(), 100, SolicitudListadoFiltros{Estados: []int{999999}, Tamanio: 10})
+	if err != nil {
+		t.Fatalf("ListarSolicitante devolvió error: %v", err)
+	}
+	if crud.parametros.Get("modo") != "estados" || crud.parametros.Get("estados") != "999999" ||
+		resultado.Total != 0 || resultado.Data == nil || len(resultado.Data) != 0 {
+		t.Fatalf("parámetros/resultado = %v %+v", crud.parametros, resultado)
+	}
+	if resolvedor.llamadasCatalogo != 0 {
+		t.Fatalf("una lista vacía no debe consultar catálogos (llamadas=%d)", resolvedor.llamadasCatalogo)
+	}
+}
+
+// TestListarSolicitanteTraduceEstadoHistoricoInactivo verifies explicit IDs are
+// sent directly and state names are added only to the public response.
 func TestListarSolicitanteTraduceEstadoHistoricoInactivo(t *testing.T) {
 	crud := &listadoCRUDFalso{body: `{"Success":true,"Status":"200","Total":1,"Data":[{
 		"Id":16,
-		"MstSolicitudCotizacionId":{"Id":11},
+		"MstSolicitudCotizacionId":11,
 		"Vigencia":2026,
 		"UnidadEjecutoraId":8454,
 		"Titulo":"Registro histórico",
@@ -195,7 +353,7 @@ func TestListarSolicitanteTraduceEstadoHistoricoInactivo(t *testing.T) {
 	servicio := nuevoServicioListadoFalso(resolvedor)
 
 	resultado, err := servicio.ListarSolicitante(context.Background(), 100, SolicitudListadoFiltros{
-		Estado: entero(8196), Pagina: 0, Tamanio: 10,
+		Estados: []int{8196}, Pagina: 0, Tamanio: 10,
 	})
 	if err != nil {
 		t.Fatalf("ListarSolicitante devolvió error: %v", err)
@@ -204,11 +362,12 @@ func TestListarSolicitanteTraduceEstadoHistoricoInactivo(t *testing.T) {
 		resultado.Data[0].Estado != "ABIERTA" {
 		t.Fatalf("resultado = %+v", resultado.Data)
 	}
-	if !strings.Contains(crud.parametros.Get("query"), "EstadoId:8196") {
-		t.Fatalf("query = %q", crud.parametros.Get("query"))
+	if crud.parametros.Get("modo") != "estados" || crud.parametros.Get("estados") != "8196" {
+		t.Fatalf("parámetros = %v", crud.parametros)
 	}
 }
 
+// TestListarEncargadoFiltraPorOrdenadorGasto verifies the visibility contract.
 func TestListarEncargadoFiltraPorOrdenadorGasto(t *testing.T) {
 	crud := &listadoCRUDFalso{body: `{"Success":true,"Status":"200","Total":0,"Data":[]}`}
 	nuevoListadoCRUDFalso(t, crud)
@@ -222,12 +381,11 @@ func TestListarEncargadoFiltraPorOrdenadorGasto(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListarEncargado devolvió error: %v", err)
 	}
-	query := crud.parametros.Get("query")
-	if !strings.Contains(query, "OrdenadorGastoId:292829") {
-		t.Fatalf("query = %q", query)
-	}
-	if strings.Contains(query, "UsuarioCreacionId") {
-		t.Fatalf("la consulta de encargado no debe filtrar por UsuarioCreacionId: %q", query)
+	if crud.ruta != "/v1/solicitudes-cotizacion/listado-versiones" ||
+		crud.parametros.Get("modo") != "prioritaria" ||
+		crud.parametros.Get("visibilidad") != "encargado" ||
+		crud.parametros.Get("terceroId") != "292829" {
+		t.Fatalf("ruta/parámetros = %q %v", crud.ruta, crud.parametros)
 	}
 	if resultado.Total != 0 || resultado.Data == nil || len(resultado.Data) != 0 {
 		t.Fatalf("resultado = %+v", resultado)
@@ -237,6 +395,8 @@ func TestListarEncargadoFiltraPorOrdenadorGasto(t *testing.T) {
 	}
 }
 
+// TestListarSolicitanteValidaParametros verifies invalid inputs are rejected
+// before the CRUD is contacted.
 func TestListarSolicitanteValidaParametros(t *testing.T) {
 	casos := []struct {
 		nombre  string
@@ -244,13 +404,18 @@ func TestListarSolicitanteValidaParametros(t *testing.T) {
 		filtros SolicitudListadoFiltros
 	}{
 		{"tercero inválido", 0, SolicitudListadoFiltros{Tamanio: 10}},
+		{"tercero fuera de rango", 1 << 31, SolicitudListadoFiltros{Tamanio: 10}},
 		{"vigencia cero", 100, SolicitudListadoFiltros{Vigencia: entero(0), Tamanio: 10}},
+		{"vigencia fuera de rango", 100, SolicitudListadoFiltros{Vigencia: entero(32768), Tamanio: 10}},
 		{"unidad negativa", 100, SolicitudListadoFiltros{UnidadEjecutora: entero(-1), Tamanio: 10}},
-		{"estado cero", 100, SolicitudListadoFiltros{Estado: entero(0), Tamanio: 10}},
+		{"unidad fuera de rango", 100, SolicitudListadoFiltros{UnidadEjecutora: entero(1 << 31), Tamanio: 10}},
+		{"estado cero", 100, SolicitudListadoFiltros{Estados: []int{0}, Tamanio: 10}},
+		{"estados vacío", 100, SolicitudListadoFiltros{Estados: []int{}, Tamanio: 10}},
+		{"estados repetidos", 100, SolicitudListadoFiltros{Estados: []int{8194, 8194}, Tamanio: 10}},
+		{"estado fuera de rango", 100, SolicitudListadoFiltros{Estados: []int{1 << 31}, Tamanio: 10}},
 		{"tipo inválido", 100, SolicitudListadoFiltros{Tipo: "OTRO", Tamanio: 10}},
 		{"página negativa", 100, SolicitudListadoFiltros{Pagina: -1, Tamanio: 10}},
 		{"tamaño excesivo", 100, SolicitudListadoFiltros{Tamanio: 101}},
-		{"búsqueda con coma", 100, SolicitudListadoFiltros{Busqueda: "equipos,red", Tamanio: 10}},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
@@ -285,9 +450,47 @@ func TestListarSolicitanteTraduceFalloDelCRUD(t *testing.T) {
 	}
 }
 
+// TestListarSolicitanteTraduceConflictoDeIntegridad verifies the CRUD priority
+// conflict is exposed as an explicit gateway integrity error.
+func TestListarSolicitanteTraduceConflictoDeIntegridad(t *testing.T) {
+	crud := &listadoCRUDFalso{
+		status: http.StatusConflict,
+		body:   `{"Success":false,"Status":"409","Message":"integrity conflict","Data":null}`,
+	}
+	nuevoListadoCRUDFalso(t, crud)
+
+	_, err := nuevoServicioListadoFalso(&resolvedorListadoFalso{}).ListarSolicitante(
+		context.Background(), 100, SolicitudListadoFiltros{Tamanio: 10})
+	var solicitudErr *SolicitudError
+	if !errors.As(err, &solicitudErr) || solicitudErr.StatusCode != http.StatusBadGateway ||
+		solicitudErr.Message != "No fue posible listar las solicitudes por un conflicto de integridad de versiones" {
+		t.Fatalf("error = %#v", err)
+	}
+}
+
+// TestListarSolicitanteTraduceFalloDeTransporte verifies a failed CRUD connection
+// remains a gateway error without returning a success-shaped result.
+func TestListarSolicitanteTraduceFalloDeTransporte(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	anterior, _ := beego.AppConfig.String("CotizacionesCrudHost")
+	if err := beego.AppConfig.Set("CotizacionesCrudHost", srv.URL+"/v1"); err != nil {
+		t.Fatalf("no se pudo configurar CotizacionesCrudHost: %v", err)
+	}
+	srv.Close()
+	t.Cleanup(func() { _ = beego.AppConfig.Set("CotizacionesCrudHost", anterior) })
+
+	_, err := nuevoServicioListadoFalso(&resolvedorListadoFalso{}).ListarSolicitante(
+		context.Background(), 100, SolicitudListadoFiltros{Tamanio: 10})
+	var solicitudErr *SolicitudError
+	if !errors.As(err, &solicitudErr) || solicitudErr.StatusCode != http.StatusBadGateway ||
+		solicitudErr.Message != msgListadoConsultar {
+		t.Fatalf("error = %#v", err)
+	}
+}
+
 func TestListarSolicitanteTraduceFalloDeCatalogo(t *testing.T) {
 	crud := &listadoCRUDFalso{body: `{"Success":true,"Status":"200","Total":1,"Data":[{
-		"Id":15,"MstSolicitudCotizacionId":{"Id":10},"EstadoId":8194
+		"Id":15,"MstSolicitudCotizacionId":10,"EstadoId":8194
 	}]}`}
 	nuevoListadoCRUDFalso(t, crud)
 

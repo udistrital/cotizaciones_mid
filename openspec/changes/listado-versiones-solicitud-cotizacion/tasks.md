@@ -9,10 +9,10 @@ pendientes.
 
 ## 1. Listado de versiones
 
-- [ ] 1.1 Reemplazar la lectura de `estado` por el parsing de `estados` como IDs positivos separados por `|`; añadir pruebas del controlador para varios IDs, valores vacíos/no numéricos/no positivos y ausencia de llamada al servicio ante entrada inválida.
-- [ ] 1.2 Implementar en el servicio la resolución de `MODIFICANDO_SOL_COT` y `EN_REVISION_ORD_COT`, y consumir el endpoint especializado del CRUD con filtros tipados; verificar con pruebas del servicio los parámetros enviados, el mapeo de filas y el total/página recibidos.
-- [ ] 1.3 Añadir pruebas del intercambio HTTP con el CRUD para modo prioritario, filtro `estados` directo, ID sin coincidencias, respuesta de integridad por más de una versión prioritaria, errores de transporte/decodificación y ausencia de fallback en modo `estados`.
-- [ ] 1.4 Actualizar la documentación de los endpoints de solicitante y encargado para documentar `estados`, los IDs numéricos, la paginación por versiones y el comportamiento del parámetro legado; verificar que la especificación API generada o documentada coincide con el contrato.
+- [x] 1.1 Reemplazar la lectura de `estado` por el parsing de `estados` como IDs positivos separados por `|`; añadir pruebas del controlador para varios IDs, valores vacíos/no numéricos/no positivos y ausencia de llamada al servicio ante entrada inválida.
+- [x] 1.2 Implementar en el servicio la resolución de `MODIFICANDO_SOL_COT` y `EN_REVISION_ORD_COT`, y consumir el endpoint especializado del CRUD con filtros tipados; verificar con pruebas del servicio los parámetros enviados, el mapeo de filas y el total/página recibidos.
+- [x] 1.3 Añadir pruebas del intercambio HTTP con el CRUD para modo prioritario, filtro `estados` directo, ID sin coincidencias, respuesta de integridad por más de una versión prioritaria, errores de transporte/decodificación y ausencia de fallback en modo `estados`.
+- [x] 1.4 Actualizar la documentación de los endpoints de solicitante y encargado para documentar `estados`, los IDs numéricos, la paginación por versiones y el comportamiento del parámetro legado; verificar que la especificación API generada o documentada coincide con el contrato.
 
 ## 2. Estado y actualización de modificaciones
 
@@ -27,5 +27,5 @@ pendientes.
 
 ## 4. Integración y validación
 
-- [ ] 4.1 Verificar el contrato conjunto con `cotizaciones_crud` —ruta, nombres de parámetros, envelope, total, selección antes de paginar y código de integridad— usando pruebas de integración o un servidor HTTP de prueba; confirmar filtros de solicitante por creador del maestro y de encargado después de seleccionar la versión.
+- [x] 4.1 Verificar el contrato conjunto con `cotizaciones_crud` —ruta, nombres de parámetros, envelope, total, selección antes de paginar y código de integridad— usando pruebas de integración o un servidor HTTP de prueba; confirmar filtros de solicitante por creador del maestro y de encargado después de seleccionar la versión.
 - [ ] 4.2 Ejecutar `go test ./services ./controllers` y validar el cambio con `openspec validate --change "listado-versiones-solicitud-cotizacion"`; resolver cualquier fallo antes de considerar el cambio listo.

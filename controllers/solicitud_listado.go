@@ -16,6 +16,7 @@ import (
 const (
 	msgListadoPaginaInvalida  = "El parámetro pagina debe ser un entero no negativo"
 	msgListadoTamanioInvalido = "El parámetro tamanio debe ser un entero entre 1 y 100"
+	msgListadoEstadosInvalido = "El parámetro estados debe contener IDs positivos y distintos separados por |"
 )
 
 // SolicitudListadoServicio es lo que el controller de listado necesita de la
@@ -44,13 +45,16 @@ func (c *SolicitudListadoController) URLMapping() {
 	c.Mapping("GetAllEncargado", c.GetAllEncargado)
 }
 
-// GetAllSolicitante lista las solicitudes creadas por el tercero indicado.
+// GetAllSolicitante lista las versiones de solicitud creadas por el tercero,
+// aplicando filtros y paginación sobre el conjunto elegido por el CRUD.
 // @Title GetAll Solicitante
-// @Description Lista las solicitudes de cotización creadas por el tercero, con filtros y paginación base 0
-// @Param terceroId path int true "Id del tercero creador"
-// @Param vigencia query int false "Vigencia"
-// @Param unidadEjecutora query int false "Id de la unidad ejecutora en Parámetros"
-// @Param estado query int false "Id del estado en Parámetros"
+// @Description Lista versiones de solicitudes de cotización creadas por el tercero, con filtros y paginación base 0
+// @Description Sin estados, el CRUD prioriza una versión en modificación, revisión y luego la versión vigente; la paginación y Total cuentan versiones seleccionadas.
+// @Description Con estados, devuelve todas las versiones activas coincidentes, sin fallback a la versión vigente. El parámetro legado estado se ignora.
+// @Param terceroId path int true "Id positivo de 32 bits del tercero creador"
+// @Param vigencia query int false "Vigencia entre 1 y 32767"
+// @Param unidadEjecutora query int false "Id positivo de 32 bits de la unidad ejecutora en Parámetros"
+// @Param estados query string false "IDs positivos de 32 bits y distintos de EST_SOL_COT separados por |; se filtran directamente"
 // @Param tipo query string false "Código de clasificación: BIEN, SERVICIO o BIENES_SERVICIOS"
 // @Param busqueda query string false "Texto a buscar en el título"
 // @Param pagina query int false "Página base 0 (default 0)"
@@ -60,20 +64,22 @@ func (c *SolicitudListadoController) URLMapping() {
 // @Failure 401 Parámetros rechazó el token
 // @Failure 403 sin permiso para consultar Parámetros
 // @Failure 500 configuración incompleta
-// @Failure 502 cotizaciones_crud o Parámetros no disponibles
+// @Failure 502 cotizaciones_crud o Parámetros no disponibles, o conflicto de integridad en versiones prioritarias
 // @router /solicitudes-cotizacion/solicitante/:terceroId [get]
 func (c *SolicitudListadoController) GetAllSolicitante() {
 	c.listar("solicitante")
 }
 
-// GetAllEncargado lista las solicitudes asignadas al tercero como ordenador
-// del gasto encargado.
+// GetAllEncargado lista las versiones asignadas al tercero como ordenador del
+// gasto, aplicando filtros y paginación sobre el conjunto elegido por el CRUD.
 // @Title GetAll Encargado
-// @Description Lista las solicitudes de cotización asignadas al tercero como encargado, con filtros y paginación base 0
-// @Param terceroId path int true "Id del tercero encargado"
-// @Param vigencia query int false "Vigencia"
-// @Param unidadEjecutora query int false "Id de la unidad ejecutora en Parámetros"
-// @Param estado query int false "Id del estado en Parámetros"
+// @Description Lista versiones de solicitudes de cotización asignadas al tercero como encargado, con filtros y paginación base 0
+// @Description Sin estados, el CRUD prioriza una versión en modificación, revisión y luego la versión vigente; la paginación y Total cuentan versiones seleccionadas.
+// @Description Con estados, devuelve todas las versiones activas coincidentes, sin fallback a la versión vigente. El parámetro legado estado se ignora.
+// @Param terceroId path int true "Id positivo de 32 bits del tercero encargado"
+// @Param vigencia query int false "Vigencia entre 1 y 32767"
+// @Param unidadEjecutora query int false "Id positivo de 32 bits de la unidad ejecutora en Parámetros"
+// @Param estados query string false "IDs positivos de 32 bits y distintos de EST_SOL_COT separados por |; se filtran directamente"
 // @Param tipo query string false "Código de clasificación: BIEN, SERVICIO o BIENES_SERVICIOS"
 // @Param busqueda query string false "Texto a buscar en el título"
 // @Param pagina query int false "Página base 0 (default 0)"
@@ -83,7 +89,7 @@ func (c *SolicitudListadoController) GetAllSolicitante() {
 // @Failure 401 Parámetros rechazó el token
 // @Failure 403 sin permiso para consultar Parámetros
 // @Failure 500 configuración incompleta
-// @Failure 502 cotizaciones_crud o Parámetros no disponibles
+// @Failure 502 cotizaciones_crud o Parámetros no disponibles, o conflicto de integridad en versiones prioritarias
 // @router /solicitudes-cotizacion/encargado/:terceroId [get]
 func (c *SolicitudListadoController) GetAllEncargado() {
 	c.listar("encargado")
@@ -125,7 +131,7 @@ func (c *SolicitudListadoController) listar(tipoListado string) {
 }
 
 // leerFiltrosListado lee y valida los parámetros de consulta del listado. Si
-// alguno es inválido ya escribió la respuesta 400 y devuelve false.
+// alguno es inválido, escribe una respuesta 400 y devuelve false.
 func leerFiltrosListado(c *beego.Controller) (services.SolicitudListadoFiltros, bool) {
 	filtros := services.SolicitudListadoFiltros{}
 
@@ -143,12 +149,14 @@ func leerFiltrosListado(c *beego.Controller) (services.SolicitudListadoFiltros, 
 	}
 	filtros.UnidadEjecutora = unidad
 
-	estado, ok := leerEnteroPositivoOpcional(c, "estado",
-		"El parámetro estado debe ser un entero positivo")
-	if !ok {
-		return filtros, false
+	if valores, presente := c.Ctx.Request.URL.Query()["estados"]; presente {
+		estados, valido := parsearEstadosListado(valores)
+		if !valido {
+			utils.WriteError(c, http.StatusBadRequest, msgListadoEstadosInvalido, nil)
+			return filtros, false
+		}
+		filtros.Estados = estados
 	}
-	filtros.Estado = estado
 
 	filtros.Tipo = strings.TrimSpace(c.GetString("tipo"))
 	filtros.Busqueda = strings.TrimSpace(c.GetString("busqueda"))
@@ -175,6 +183,30 @@ func leerFiltrosListado(c *beego.Controller) (services.SolicitudListadoFiltros, 
 	}
 	filtros.Tamanio = tamanio
 	return filtros, true
+}
+
+// parsearEstadosListado convierte un único parámetro estados en IDs positivos
+// de 32 bits distintos. Devuelve false para listas vacías, inválidas o repetidas.
+func parsearEstadosListado(valores []string) ([]int, bool) {
+	if len(valores) != 1 || strings.TrimSpace(valores[0]) == "" {
+		return nil, false
+	}
+	partes := strings.Split(valores[0], "|")
+	estados := make([]int, 0, len(partes))
+	vistos := make(map[int]struct{}, len(partes))
+	for _, parte := range partes {
+		valor, err := strconv.ParseInt(strings.TrimSpace(parte), 10, 32)
+		if err != nil || valor <= 0 {
+			return nil, false
+		}
+		id := int(valor)
+		if _, repetido := vistos[id]; repetido {
+			return nil, false
+		}
+		vistos[id] = struct{}{}
+		estados = append(estados, id)
+	}
+	return estados, true
 }
 
 func leerEnteroPositivoOpcional(c *beego.Controller, nombre, mensaje string) (*int, bool) {

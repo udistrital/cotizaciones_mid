@@ -87,13 +87,14 @@ func leerRespuestaListado(t *testing.T, rec *httptest.ResponseRecorder) utils.AP
 	return resp
 }
 
+// TestGetAllSolicitanteExitoso verifies filters and pagination reach the service.
 func TestGetAllSolicitanteExitoso(t *testing.T) {
 	servicio := &servicioListadoFalso{resultado: models.SolicitudListadoData{
 		Total: 1, Pagina: 2, TamanioPagina: 25,
 		Data: []models.SolicitudListadoItem{{Id: 15, Titulo: strPtr("Equipos")}},
 	}}
 	rec := ejecutarListado(t, servicio, "GetAllSolicitante", "100",
-		"vigencia=2026&unidadEjecutora=8454&estado=8194&tipo=BIEN&busqueda=equipos&pagina=2&tamanio=25")
+		"vigencia=2026&unidadEjecutora=8454&estados=8194|8195&tipo=BIEN&busqueda=equipos&pagina=2&tamanio=25")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("código = %d, se esperaba 200\n%s", rec.Code, rec.Body.String())
@@ -108,7 +109,7 @@ func TestGetAllSolicitanteExitoso(t *testing.T) {
 	filtros := servicio.filtros
 	if filtros.Vigencia == nil || *filtros.Vigencia != 2026 ||
 		filtros.UnidadEjecutora == nil || *filtros.UnidadEjecutora != 8454 ||
-		filtros.Estado == nil || *filtros.Estado != 8194 ||
+		len(filtros.Estados) != 2 || filtros.Estados[0] != 8194 || filtros.Estados[1] != 8195 ||
 		filtros.Tipo != "BIEN" || filtros.Busqueda != "equipos" ||
 		filtros.Pagina != 2 || filtros.Tamanio != 25 {
 		t.Fatalf("filtros = %+v", filtros)
@@ -120,6 +121,63 @@ func TestGetAllSolicitanteExitoso(t *testing.T) {
 	}
 }
 
+// TestGetAllListadoRechazaEstadosInvalidos verifies invalid state lists do not
+// reach the listing service.
+func TestGetAllListadoRechazaEstadosInvalidos(t *testing.T) {
+	casos := []struct {
+		nombre  string
+		estados string
+	}{
+		{"vacío", ""},
+		{"no numérico", "abc"},
+		{"cero", "8194|0"},
+		{"negativo", "-1"},
+		{"segmento vacío", "8194|"},
+		{"segmento no numérico", "8194|abc"},
+		{"repetido", "8194|8194"},
+		{"fuera de rango", "2147483648"},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			servicio := &servicioListadoFalso{}
+			rec := ejecutarListado(t, servicio, "GetAllSolicitante", "100",
+				"estados="+caso.estados)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("código = %d, se esperaba 400\n%s", rec.Code, rec.Body.String())
+			}
+			if servicio.llamado {
+				t.Fatal("no se debía llamar al service")
+			}
+		})
+	}
+}
+
+// TestGetAllListadoRechazaEstadosEnParametrosRepetidos verifies estados is
+// accepted as one delimited query value only.
+func TestGetAllListadoRechazaEstadosEnParametrosRepetidos(t *testing.T) {
+	servicio := &servicioListadoFalso{}
+	rec := ejecutarListado(t, servicio, "GetAllSolicitante", "100",
+		"estados=8194&estados=8195")
+	if rec.Code != http.StatusBadRequest || servicio.llamado {
+		t.Fatalf("código = %d, service llamado = %v, respuesta = %s",
+			rec.Code, servicio.llamado, rec.Body.String())
+	}
+}
+
+// TestGetAllListadoIgnoraEstadoLegado verifies the singular legacy parameter
+// no longer filters or rejects the request.
+func TestGetAllListadoIgnoraEstadoLegado(t *testing.T) {
+	servicio := &servicioListadoFalso{}
+	rec := ejecutarListado(t, servicio, "GetAllSolicitante", "100", "estado=no-numérico")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("código = %d, se esperaba 200\n%s", rec.Code, rec.Body.String())
+	}
+	if !servicio.llamado || len(servicio.filtros.Estados) != 0 {
+		t.Fatalf("servicio = %+v", servicio)
+	}
+}
+
+// TestGetAllEncargadoExitosoYDefaults verifies encargado defaults and routing.
 func TestGetAllEncargadoExitosoYDefaults(t *testing.T) {
 	servicio := &servicioListadoFalso{resultado: models.SolicitudListadoData{
 		Total: 0, Pagina: 0, TamanioPagina: 10, Data: []models.SolicitudListadoItem{},
@@ -133,7 +191,7 @@ func TestGetAllEncargadoExitosoYDefaults(t *testing.T) {
 	}
 	if servicio.filtros.Pagina != 0 || servicio.filtros.Tamanio != 10 ||
 		servicio.filtros.Vigencia != nil || servicio.filtros.UnidadEjecutora != nil ||
-		servicio.filtros.Estado != nil || servicio.filtros.Tipo != "" || servicio.filtros.Busqueda != "" {
+		len(servicio.filtros.Estados) != 0 || servicio.filtros.Tipo != "" || servicio.filtros.Busqueda != "" {
 		t.Fatalf("filtros = %+v", servicio.filtros)
 	}
 }
@@ -149,7 +207,6 @@ func TestGetAllListadoParametrosInvalidos(t *testing.T) {
 		{"vigencia no numérica", "100", "vigencia=abc"},
 		{"vigencia cero", "100", "vigencia=0"},
 		{"unidad cero", "100", "unidadEjecutora=0"},
-		{"estado negativo", "100", "estado=-2"},
 		{"página negativa", "100", "pagina=-1"},
 		{"página no numérica", "100", "pagina=abc"},
 		{"tamaño cero", "100", "tamanio=0"},
