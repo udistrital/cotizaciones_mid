@@ -52,6 +52,12 @@ func (f *servicioOfertaFalso) Obtener(_ context.Context, solicitudID, proveedorI
 	return f.detalle, f.err
 }
 
+func (f *servicioOfertaFalso) ObtenerPropia(_ context.Context, solicitudID, versionID int) (models.OfertaDetalle, error) {
+	f.llamado = true
+	f.solicitudID, f.versionID = solicitudID, versionID
+	return f.detalle, f.err
+}
+
 func (f *servicioOfertaFalso) Listar(_ context.Context, solicitudID int) (models.ListadoOfertas, error) {
 	f.llamado = true
 	f.solicitudID = solicitudID
@@ -207,6 +213,65 @@ func TestDetalleOfertaPropagaErroresDelServicio(t *testing.T) {
 	for _, estado := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusBadGateway} {
 		f := &servicioOfertaFalso{err: &services.SolicitudError{StatusCode: estado, Message: "mensaje"}}
 		if rec := ejecutarDetalleOferta(t, f, "35", "1001", ""); rec.Code != estado {
+			t.Fatalf("se esperaba %d, llegó %d", estado, rec.Code)
+		}
+	}
+}
+
+func ejecutarOfertaPropia(t *testing.T, servicio OfertaServicio, idSolicitud, consulta string) *httptest.ResponseRecorder {
+	t.Helper()
+	anterior := ofertaServicio
+	ConfigurarOfertaService(servicio)
+	t.Cleanup(func() { ConfigurarOfertaService(anterior) })
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/v1/solicitud/oferta/proveedor/"+idSolicitud+"?"+consulta, nil)
+	ctx := beecontext.NewContext()
+	ctx.Reset(rec, req)
+	ctx.Input.SetParam(":idSolicitud", idSolicitud)
+	c := &OfertaController{}
+	c.Init(ctx, "OfertaController", "GetPropia", c)
+	c.GetPropia()
+	return rec
+}
+
+func TestOfertaPropiaLeeRutaYVersion(t *testing.T) {
+	f := &servicioOfertaFalso{detalle: models.OfertaDetalle{Id: 500, ProveedorId: 1001}}
+	rec := ejecutarOfertaPropia(t, f, "35", "version=600")
+	if rec.Code != http.StatusOK || f.solicitudID != 35 || f.versionID != 600 {
+		t.Fatalf("status=%d llamada=(%d,%d) cuerpo=%s", rec.Code, f.solicitudID, f.versionID, rec.Body.String())
+	}
+	var cuerpo struct {
+		Message string
+		Data    models.OfertaDetalle
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &cuerpo); err != nil || cuerpo.Message != "Oferta consultada" || cuerpo.Data.Id != 500 {
+		t.Fatalf("respuesta inesperada: %s", rec.Body.String())
+	}
+
+	sinVersion := &servicioOfertaFalso{}
+	ejecutarOfertaPropia(t, sinVersion, "35", "")
+	if sinVersion.versionID != 0 {
+		t.Fatalf("sin ?version= se pide la vigente (0), llegó %d", sinVersion.versionID)
+	}
+}
+
+func TestOfertaPropiaRechazaIdsInvalidos(t *testing.T) {
+	for _, c := range []struct{ solicitud, consulta string }{
+		{"0", ""}, {"abc", ""}, {"35", "version=uno"},
+	} {
+		f := &servicioOfertaFalso{}
+		rec := ejecutarOfertaPropia(t, f, c.solicitud, c.consulta)
+		if rec.Code != http.StatusBadRequest || f.llamado {
+			t.Fatalf("%+v: status=%d llamado=%v", c, rec.Code, f.llamado)
+		}
+	}
+}
+
+func TestOfertaPropiaPropagaErroresDelServicio(t *testing.T) {
+	for _, estado := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusBadGateway} {
+		f := &servicioOfertaFalso{err: &services.SolicitudError{StatusCode: estado, Message: "mensaje"}}
+		if rec := ejecutarOfertaPropia(t, f, "35", ""); rec.Code != estado {
 			t.Fatalf("se esperaba %d, llegó %d", estado, rec.Code)
 		}
 	}
