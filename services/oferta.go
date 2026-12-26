@@ -37,9 +37,12 @@ const (
 	msgOfertaAntesDelCierre  = "La oferta no está disponible antes del cierre de la solicitud"
 	msgProveedorNoInvitado   = "El proveedor no está invitado a la solicitud"
 	msgProveedorSinOferta    = "El proveedor no ha enviado oferta"
-	msgVersionNoEncontrada   = "Versión de la oferta no encontrada"
-	msgProveedorIDInvalido   = "El identificador del proveedor debe ser un entero positivo"
-	msgVersionIDInvalido     = "version debe ser un entero positivo"
+	// msgProveedorSinOfertaRegistrada es para el propio proveedor: incluye el
+	// borrador, así que lo que falta es el registro, no el envío.
+	msgProveedorSinOfertaRegistrada = "El proveedor no ha registrado oferta en esta solicitud"
+	msgVersionNoEncontrada          = "Versión de la oferta no encontrada"
+	msgProveedorIDInvalido          = "El identificador del proveedor debe ser un entero positivo"
+	msgVersionIDInvalido            = "version debe ser un entero positivo"
 )
 
 // tamanoLoteIds limita cuántos ids viajan en un filtro __in, para no armar
@@ -661,19 +664,58 @@ func (s *OfertaService) Obtener(ctx context.Context, solicitudID, proveedorID, v
 	if err != nil {
 		return models.OfertaDetalle{}, err
 	}
-	ofertas, err := listarPorIds[ofertaCRUD](ctx, endpointOferta, "RelSolicitudCotizacionProveedorId.Id", []int{invitacion.Id}, "Activo:true")
+	return s.armarDetalleOferta(ctx, solicitudID, proveedorID, invitacion.Id, versionID, false)
+}
+
+// ObtenerPropia devuelve la oferta del proveedor de la sesión en la solicitud,
+// incluida la que todavía no envió (APLICANDO_POST) o venció sin enviarse: el
+// proveedor necesita recuperarla para corregirla, enviarla o ajustarla. No
+// aplica RN-29: la reserva de las ofertas es frente al solicitante, no frente
+// a su autor.
+//
+// Orden de validación: ids (400), sesión (401), rol (403), solicitud (404),
+// proveedor del usuario e invitación (403), oferta y versión (404).
+func (s *OfertaService) ObtenerPropia(ctx context.Context, solicitudID, versionID int) (models.OfertaDetalle, error) {
+	switch {
+	case solicitudID <= 0:
+		return models.OfertaDetalle{}, errorSolicitud(http.StatusBadRequest, msgSolicitudIDInvalido, nil)
+	case versionID < 0:
+		return models.OfertaDetalle{}, errorSolicitud(http.StatusBadRequest, msgVersionIDInvalido, nil)
+	}
+	if err := s.verificarConfiguracion(); err != nil {
+		return models.OfertaDetalle{}, err
+	}
+	p, err := s.participacionProveedor(ctx, solicitudID)
+	if err != nil {
+		return models.OfertaDetalle{}, err
+	}
+	return s.armarDetalleOferta(ctx, solicitudID, p.proveedorID, p.invitacionID, versionID, true)
+}
+
+// armarDetalleOferta lee la oferta activa de la invitación y arma su detalle:
+// la versión vigente, o la indicada en versionID (0 = vigente), con sus ítems,
+// totales, documentos y la lista de versiones. Con incluirNoEnviadas en false
+// (vista del solicitante) una oferta en borrador o vencida sin enviar responde
+// 404, como si no existiera.
+func (s *OfertaService) armarDetalleOferta(ctx context.Context, solicitudID, proveedorID, invitacionID, versionID int,
+	incluirNoEnviadas bool) (models.OfertaDetalle, error) {
+	msgSinOferta := msgProveedorSinOferta
+	if incluirNoEnviadas {
+		msgSinOferta = msgProveedorSinOfertaRegistrada
+	}
+	ofertas, err := listarPorIds[ofertaCRUD](ctx, endpointOferta, "RelSolicitudCotizacionProveedorId.Id", []int{invitacionID}, "Activo:true")
 	if err != nil {
 		return models.OfertaDetalle{}, err
 	}
 	ofertaID := 0
 	for _, o := range ofertas {
 		if o.Activo && o.RelSolicitudCotizacionProveedorId != nil &&
-			o.RelSolicitudCotizacionProveedorId.Id == invitacion.Id && o.Id > ofertaID {
+			o.RelSolicitudCotizacionProveedorId.Id == invitacionID && o.Id > ofertaID {
 			ofertaID = o.Id
 		}
 	}
 	if ofertaID == 0 {
-		return models.OfertaDetalle{}, errorSolicitud(http.StatusNotFound, msgProveedorSinOferta, nil)
+		return models.OfertaDetalle{}, errorSolicitud(http.StatusNotFound, msgSinOferta, nil)
 	}
 
 	todas, err := listarPorIds[versionOfertaCRUD](ctx, endpointVersionOferta, "MstCotizacionId.Id", []int{ofertaID}, "Activo:true")
@@ -687,7 +729,7 @@ func (s *OfertaService) Obtener(ctx context.Context, solicitudID, proveedorID, v
 		}
 	}
 	if len(versiones) == 0 {
-		return models.OfertaDetalle{}, errorSolicitud(http.StatusNotFound, msgProveedorSinOferta, nil)
+		return models.OfertaDetalle{}, errorSolicitud(http.StatusNotFound, msgSinOferta, nil)
 	}
 	ordenarVersiones(versiones)
 	vigente := indiceVigente(versiones)
@@ -695,10 +737,10 @@ func (s *OfertaService) Obtener(ctx context.Context, solicitudID, proveedorID, v
 	if err != nil {
 		return models.OfertaDetalle{}, err
 	}
-	if estadosNoEnviados(estadosOferta)[versiones[vigente].EstadoId] {
+	if !incluirNoEnviadas && estadosNoEnviados(estadosOferta)[versiones[vigente].EstadoId] {
 		// La oferta está en borrador o venció sin enviarse: para el
 		// solicitante el proveedor no presentó oferta.
-		return models.OfertaDetalle{}, errorSolicitud(http.StatusNotFound, msgProveedorSinOferta, nil)
+		return models.OfertaDetalle{}, errorSolicitud(http.StatusNotFound, msgSinOferta, nil)
 	}
 	elegida := vigente
 	if versionID > 0 {
@@ -748,7 +790,7 @@ func (s *OfertaService) Obtener(ctx context.Context, solicitudID, proveedorID, v
 		Id:           ofertaID,
 		SolicitudId:  solicitudID,
 		ProveedorId:  proveedorID,
-		InvitacionId: invitacion.Id,
+		InvitacionId: invitacionID,
 		Version: models.VersionOferta{
 			Id:                 version.Id,
 			Numero:             elegida + 1,

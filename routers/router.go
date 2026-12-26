@@ -27,6 +27,7 @@ func init() {
 		beego.NSRouter("/solicitud", &controllers.SolicitudConsultaController{}, "get:GetAll"),
 		beego.NSRouter("/solicitud/estado/:idSolicitud", &controllers.EstadoSolicitudController{}, "post:Post"),
 		beego.NSRouter("/solicitud/oferta/estado/:idSolicitud", &controllers.OfertaController{}, "post:CambiarEstado"),
+		beego.NSRouter("/solicitud/oferta/proveedor/:idSolicitud", &controllers.OfertaController{}, "get:GetPropia"),
 		beego.NSRouter("/solicitud/oferta/:idSolicitud", &controllers.OfertaController{}, "get:GetAll;post:Post;put:Put"),
 		beego.NSRouter("/solicitud/oferta/:idSolicitud/:idProveedor", &controllers.OfertaController{}, "get:GetOne"),
 	)

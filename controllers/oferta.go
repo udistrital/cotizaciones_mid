@@ -15,6 +15,7 @@ import (
 type OfertaServicio interface {
 	Listar(ctx context.Context, solicitudID int) (models.ListadoOfertas, error)
 	Obtener(ctx context.Context, solicitudID, proveedorID, versionID int) (models.OfertaDetalle, error)
+	ObtenerPropia(ctx context.Context, solicitudID, versionID int) (models.OfertaDetalle, error)
 	Registrar(ctx context.Context, solicitudID int, entrada models.OfertaRegistro) (models.OfertaDetalle, error)
 	Actualizar(ctx context.Context, solicitudID int, entrada models.OfertaActualizacion) (models.OfertaDetalle, error)
 	CambiarEstado(ctx context.Context, solicitudID int, entrada models.CambioEstadoOfertaEntrada) (models.CambioEstadoOferta, error)
@@ -100,6 +101,43 @@ func (c *OfertaController) GetOne() {
 		return
 	}
 	oferta, err := ofertaServicio.Obtener(c.Ctx.Request.Context(), solicitudID, proveedorID, versionID)
+	if err != nil {
+		responderErrorSolicitud(&c.Controller, err)
+		return
+	}
+	utils.WriteSuccess(&c.Controller, http.StatusOK, "Oferta consultada", oferta)
+}
+
+// GetPropia devuelve la oferta del proveedor de la sesión en la solicitud,
+// incluida la que todavía no envió. El proveedor no viaja en la ruta: se toma
+// del token.
+// @Title GetPropia
+// @Description Consulta la oferta del proveedor de la sesión: versión (también en borrador), ítems con totales, documentos y lista de versiones. No aplica RN-29: es la propia oferta.
+// @Param	idSolicitud	path	int	true	"Id de la solicitud (mst_solicitud_cotizacion.id)"
+// @Param	version		query	int	false	"Id de la versión (hist_mst_cotizacion.id); por defecto la vigente"
+// @Success 200 {object} models.OfertaDetalle
+// @Failure 400 identificador inválido
+// @Failure 401 sin sesión o token rechazado
+// @Failure 403 rol no autorizado, el usuario no es proveedor o no está invitado a la solicitud
+// @Failure 404 la solicitud no existe, el proveedor no ha registrado oferta o la versión no es de la oferta
+// @Failure 502 el CRUD de cotizaciones, Gestión de Proveedores, Parámetros o el autenticador no respondieron correctamente
+// @router /solicitud/oferta/proveedor/:idSolicitud [get]
+func (c *OfertaController) GetPropia() {
+	solicitudID, ok := leerIDRuta(&c.Controller, ":idSolicitud",
+		"El identificador de la solicitud debe ser un entero positivo")
+	if !ok {
+		return
+	}
+	versionID, ok := leerEnteroConsulta(&c.Controller, "version", "version debe ser un entero positivo")
+	if !ok {
+		return
+	}
+	if ofertaServicio == nil {
+		utils.WriteError(&c.Controller, http.StatusInternalServerError,
+			"El servicio de ofertas no está configurado", nil)
+		return
+	}
+	oferta, err := ofertaServicio.ObtenerPropia(c.Ctx.Request.Context(), solicitudID, versionID)
 	if err != nil {
 		responderErrorSolicitud(&c.Controller, err)
 		return
