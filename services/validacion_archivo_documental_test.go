@@ -254,8 +254,8 @@ func TestTieneEstructuraPDFReconoceSeparadoresValidosEnXRefStream(t *testing.T) 
 		nombre    string
 		separador string
 	}{
-		{nombre: "espacio", separador: " "},
-		{nombre: "sin espacio", separador: ""},
+		{nombre: "/Type /XRef", separador: " "},
+		{nombre: "/Type/XRef", separador: ""},
 		{nombre: "tabulador", separador: "\t"},
 		{nombre: "salto de línea", separador: "\n"},
 		{nombre: "comentario", separador: "% comentario\n"},
