@@ -81,6 +81,17 @@ func validarSolicitudEditable(
 	config SolicitudEditabilidadConfig,
 	parametros ResolvedorEstadoSolicitud,
 ) error {
+	return validarSolicitudEditableConConsultaCabecera(
+		ctx, solicitudID, config, parametros, consultarCabeceraVigenteCompartida)
+}
+
+func validarSolicitudEditableConConsultaCabecera(
+	ctx context.Context,
+	solicitudID int,
+	config SolicitudEditabilidadConfig,
+	parametros ResolvedorEstadoSolicitud,
+	consultarCabecera func(context.Context, int) (cabeceraSolicitudCRUD, error),
+) error {
 	if solicitudID <= 0 {
 		return nuevoErrorEditabilidad(errorEditabilidadIDInvalido, http.StatusBadRequest, nil)
 	}
@@ -90,7 +101,8 @@ func validarSolicitudEditable(
 	if err := consultarSolicitudActiva(ctx, solicitudID); err != nil {
 		return err
 	}
-	return validarVersionSolicitudEditable(ctx, solicitudID, config, parametros)
+	return validarVersionSolicitudEditableConConsultaCabecera(
+		ctx, solicitudID, config, parametros, consultarCabecera)
 }
 
 // validarVersionSolicitudEditable permite validar la versión después de que
@@ -101,6 +113,17 @@ func validarVersionSolicitudEditable(
 	config SolicitudEditabilidadConfig,
 	parametros ResolvedorEstadoSolicitud,
 ) error {
+	return validarVersionSolicitudEditableConConsultaCabecera(
+		ctx, solicitudID, config, parametros, consultarCabeceraVigenteCompartida)
+}
+
+func validarVersionSolicitudEditableConConsultaCabecera(
+	ctx context.Context,
+	solicitudID int,
+	config SolicitudEditabilidadConfig,
+	parametros ResolvedorEstadoSolicitud,
+	consultarCabecera func(context.Context, int) (cabeceraSolicitudCRUD, error),
+) error {
 	if solicitudID <= 0 {
 		return nuevoErrorEditabilidad(errorEditabilidadIDInvalido, http.StatusBadRequest, nil)
 	}
@@ -108,7 +131,7 @@ func validarVersionSolicitudEditable(
 		return err
 	}
 
-	cabecera, err := consultarCabeceraVigenteCompartida(ctx, solicitudID)
+	cabecera, err := consultarCabecera(ctx, solicitudID)
 	if err != nil {
 		return err
 	}
@@ -211,4 +234,15 @@ func consultarCabeceraVigenteCompartida(
 			fmt.Errorf("la solicitud %d tiene %d versiones vigentes", solicitudID, lista.Total))
 	}
 	return lista.Data[0], nil
+}
+
+func consultarCabeceraVigente(
+	ctx context.Context,
+	solicitudID int,
+) (cabeceraSolicitudCRUD, error) {
+	cabecera, err := consultarCabeceraVigenteCompartida(ctx, solicitudID)
+	if err != nil {
+		return cabeceraSolicitudCRUD{}, adaptarErrorEditabilidadDocumentoRequerido(err)
+	}
+	return cabecera, nil
 }

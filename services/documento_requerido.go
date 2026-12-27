@@ -371,7 +371,7 @@ func (s *DocumentoRequeridoService) validarTipoDocumento(
 // que su versión vigente esté en estado Borrador: solo en ese estado se pueden
 // gestionar sus documentos requeridos.
 func (s *DocumentoRequeridoService) verificarSolicitudEditable(ctx context.Context, solicitudID int) error {
-	return adaptarErrorEditabilidadDocumentoRequerido(validarSolicitudEditable(
+	return adaptarErrorEditabilidadDocumentoRequerido(validarSolicitudEditableConConsultaCabecera(
 		ctx,
 		solicitudID,
 		SolicitudEditabilidadConfig{
@@ -379,6 +379,7 @@ func (s *DocumentoRequeridoService) verificarSolicitudEditable(ctx context.Conte
 			CodigoEstadoEditable:         s.config.CodigoEstadoBorrador,
 		},
 		s.parametros,
+		consultarCabeceraVigente,
 	))
 }
 

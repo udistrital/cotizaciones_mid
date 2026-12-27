@@ -28,6 +28,10 @@ func init() {
 		beego.NSRouter("/documento/solicitud/:idSolicitud/:idDocumento", &controllers.DocumentoRequeridoController{}, "put:Put;delete:Delete"),
 		beego.NSInclude(&controllers.SolicitudListadoController{}),
 		beego.NSRouter("/solicitudes-cotizacion/oferentes/:solicitudId", &controllers.OferentesSolicitudController{}, "get:GetAll"),
+		beego.NSRouter("/solicitud", &controllers.SolicitudConsultaController{}, "get:GetAll"),
+		beego.NSRouter("/solicitud/estado/:idSolicitud", &controllers.EstadoSolicitudController{}, "post:Post"),
+		beego.NSRouter("/solicitud/oferta/:idSolicitud", &controllers.OfertaController{}, "get:GetAll"),
+		beego.NSRouter("/solicitud/oferta/:idSolicitud/:idProveedor", &controllers.OfertaController{}, "get:GetOne"),
 	)
 	beego.AddNamespace(ns)
 }
