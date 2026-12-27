@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync"
 	"testing"
 
@@ -29,15 +30,25 @@ type crudRutasFalso struct {
 	visitas    map[string]int
 	escrituras []string
 	cuerpos    map[string]map[string]any
+	consultas  map[string][]url.Values
 }
 
 // nuevoCRUDRutasFalso crea el simulado con respuestas vacías.
 func nuevoCRUDRutasFalso() *crudRutasFalso {
 	return &crudRutasFalso{
-		rutas:   map[string]*respuestaRuta{},
-		visitas: map[string]int{},
-		cuerpos: map[string]map[string]any{},
+		rutas:     map[string]*respuestaRuta{},
+		visitas:   map[string]int{},
+		cuerpos:   map[string]map[string]any{},
+		consultas: map[string][]url.Values{},
 	}
+}
+
+// Consultas devuelve los parámetros de consulta de cada llamada a una ruta,
+// en orden.
+func (f *crudRutasFalso) Consultas(clave string) []url.Values {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]url.Values(nil), f.consultas[clave]...)
 }
 
 // Responder fija la respuesta de una ruta. La clave es "METODO /ruta".
@@ -92,6 +103,7 @@ func (f *crudRutasFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ruta, existe := f.rutas[clave]
 	indice := f.visitas[clave]
 	f.visitas[clave]++
+	f.consultas[clave] = append(f.consultas[clave], r.URL.Query())
 	if r.Method != http.MethodGet {
 		f.escrituras = append(f.escrituras, clave)
 		var cuerpo map[string]any

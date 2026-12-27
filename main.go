@@ -220,19 +220,16 @@ func textoEnvODefecto(nombre, defecto string) string {
 }
 
 // listaEnvODefecto lee una variable de entorno con valores separados por
-// comas y utiliza el valor por defecto cuando no está definida.
+// comas (por ejemplo, roles) y usa el valor por defecto si no está definida.
 func listaEnvODefecto(nombre, defecto string) []string {
 	var valores []string
-
 	for _, v := range strings.Split(textoEnvODefecto(nombre, defecto), ",") {
 		if v = strings.TrimSpace(v); v != "" {
 			valores = append(valores, v)
 		}
 	}
-
 	if len(valores) == 0 {
 		log.Fatalf("la variable de entorno %s debe tener al menos un valor", nombre)
 	}
-
 	return valores
 }
