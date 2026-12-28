@@ -41,6 +41,9 @@ func main() {
 		parametros,
 	)
 	controllers.ConfigurarSolicitudService(solicitud)
+	controllers.ConfigurarSolicitudVersionesService(
+		services.NewSolicitudVersionesService(solicitud),
+	)
 	controllers.ConfigurarDetalleSolicitudService(services.NewDetalleSolicitudService(
 		solicitud,
 		services.NewResolvedorClasificacion(parametros),

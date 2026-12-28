@@ -168,7 +168,54 @@ func (s *SolicitudConsultaService) Listar(ctx context.Context, filtro models.Fil
 			FechaModificacion:        v.FechaModificacion,
 		})
 	}
+	if len(solicitudes) > 0 {
+		if err := completarNumerosVersion(ctx, solicitudes); err != nil {
+			return models.ListadoSolicitudes{}, err
+		}
+	}
 	return models.ListadoSolicitudes{Solicitudes: solicitudes, Total: lista.Total}, nil
+}
+
+// completarNumerosVersion consulta en un solo lote las versiones activas de
+// las solicitudes de la página y asigna a cada fila vigente su número dentro
+// del historial y el total de versiones.
+func completarNumerosVersion(ctx context.Context, solicitudes []models.SolicitudResumen) error {
+	raices := make([]int, 0, len(solicitudes))
+	for _, s := range solicitudes {
+		raices = append(raices, s.SolicitudId)
+	}
+	raices = idsUnicos(raices)
+	if len(raices) == 0 {
+		return nil
+	}
+	filtros := url.Values{
+		"query":  {fmt.Sprintf("MstSolicitudCotizacionId.Id__in:%s,Activo:true", unirIDs(raices))},
+		"sortby": {"Id"},
+		"order":  {"asc"},
+		"limit":  {"0"},
+	}
+	var raw json.RawMessage
+	ok, status, err := GetAllCotizaciones(ctx, endpointCabeceraSolicitud, filtros, &raw)
+	if !ok {
+		if status == http.StatusNotFound {
+			return nil
+		}
+		return errorSolicitud(http.StatusBadGateway, msgListarSolicitudes, err)
+	}
+	lista, err := decodeAPIListWithTotal[histSolicitud](raw)
+	if err != nil {
+		return errorSolicitud(http.StatusBadGateway, msgListarSolicitudes, err)
+	}
+	resumenes := numerarVersionesPorRaiz(lista.Data)
+	for i := range solicitudes {
+		resumen, ok := resumenes[solicitudes[i].SolicitudId]
+		if !ok {
+			continue
+		}
+		solicitudes[i].NumeroVersion = resumen.Numeros[solicitudes[i].VersionId]
+		solicitudes[i].CantidadVersiones = resumen.Total
+	}
+	return nil
 }
 
 // validarFiltroSolicitudes aplica los valores por defecto y los límites.
