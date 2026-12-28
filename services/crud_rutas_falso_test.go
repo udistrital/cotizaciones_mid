@@ -1,3 +1,4 @@
+
 package services
 
 import (
@@ -30,7 +31,7 @@ type crudRutasFalso struct {
 	visitas    map[string]int
 	escrituras []string
 	cuerpos    map[string]map[string]any
-	consultas  map[string]url.Values
+	consultas  map[string][]url.Values
 }
 
 // nuevoCRUDRutasFalso crea el simulado con respuestas vacías.
@@ -39,32 +40,56 @@ func nuevoCRUDRutasFalso() *crudRutasFalso {
 		rutas:     map[string]*respuestaRuta{},
 		visitas:   map[string]int{},
 		cuerpos:   map[string]map[string]any{},
-		consultas: map[string]url.Values{},
+		consultas: map[string][]url.Values{},
 	}
+}
+
+// Consultas devuelve los parámetros de consulta de cada llamada a una ruta,
+// en orden.
+func (f *crudRutasFalso) Consultas(clave string) []url.Values {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	consultas := f.consultas[clave]
+	resultado := make([]url.Values, len(consultas))
+	for i, consulta := range consultas {
+		resultado[i] = consulta.Clone()
+	}
+	return resultado
 }
 
 // Responder fija la respuesta de una ruta. La clave es "METODO /ruta".
 func (f *crudRutasFalso) Responder(clave string, estado int, cuerpo string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.rutas[clave] = &respuestaRuta{estados: []int{estado}, cuerpos: []string{cuerpo}}
+
+	f.rutas[clave] = &respuestaRuta{
+		estados: []int{estado},
+		cuerpos: []string{cuerpo},
+	}
 }
 
 // Secuencia fija una secuencia de cuerpos para una ruta GET, con estado 200.
 func (f *crudRutasFalso) Secuencia(clave string, cuerpos ...string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	estados := make([]int, len(cuerpos))
 	for i := range estados {
 		estados[i] = http.StatusOK
 	}
-	f.rutas[clave] = &respuestaRuta{estados: estados, cuerpos: cuerpos}
+
+	f.rutas[clave] = &respuestaRuta{
+		estados: estados,
+		cuerpos: cuerpos,
+	}
 }
 
 // Bloquear hace que una ruta espere hasta que el cliente cancele.
 func (f *crudRutasFalso) Bloquear(clave string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	f.rutas[clave] = &respuestaRuta{bloquea: true}
 }
 
@@ -72,6 +97,7 @@ func (f *crudRutasFalso) Bloquear(clave string) {
 func (f *crudRutasFalso) Visitas(clave string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	return f.visitas[clave]
 }
 
@@ -79,34 +105,49 @@ func (f *crudRutasFalso) Visitas(clave string) int {
 func (f *crudRutasFalso) Escrituras() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	return append([]string(nil), f.escrituras...)
 }
 
-// Consulta devuelve los parámetros GET recibidos en una ruta.
+// Consulta devuelve los parámetros GET de la última llamada a una ruta.
 func (f *crudRutasFalso) Consulta(clave string) url.Values {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.consultas[clave]
+
+	consultas := f.consultas[clave]
+	if len(consultas) == 0 {
+		return nil
+	}
+
+	return consultas[len(consultas)-1].Clone()
 }
 
 // Cuerpo devuelve el último cuerpo recibido en una escritura.
 func (f *crudRutasFalso) Cuerpo(clave string) map[string]any {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	return f.cuerpos[clave]
 }
 
 func (f *crudRutasFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	clave := r.Method + " " + r.URL.Path
+
 	f.mu.Lock()
 	ruta, existe := f.rutas[clave]
 	indice := f.visitas[clave]
 	f.visitas[clave]++
+
 	if r.Method == http.MethodGet {
-		f.consultas[clave] = r.URL.Query()
+		f.consultas[clave] = append(
+			f.consultas[clave],
+			r.URL.Query().Clone(),
+		)
 	}
+
 	if r.Method != http.MethodGet {
 		f.escrituras = append(f.escrituras, clave)
+
 		var cuerpo map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&cuerpo)
 		f.cuerpos[clave] = cuerpo
@@ -114,18 +155,25 @@ func (f *crudRutasFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
+
 	if !existe {
 		w.WriteHeader(http.StatusNotFound)
-		_, _ = io.WriteString(w, `{"Success":false,"Status":"404","Data":null}`)
+		_, _ = io.WriteString(
+			w,
+			`{"Success":false,"Status":"404","Data":null}`,
+		)
 		return
 	}
+
 	if ruta.bloquea {
 		<-r.Context().Done()
 		return
 	}
+
 	if indice >= len(ruta.estados) {
 		indice = len(ruta.estados) - 1
 	}
+
 	w.WriteHeader(ruta.estados[indice])
 	_, _ = io.WriteString(w, ruta.cuerpos[indice])
 }
@@ -133,24 +181,44 @@ func (f *crudRutasFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // nuevoCRUDRutas levanta el simulado y apunta CotizacionesCrudHost a él.
 func nuevoCRUDRutas(t *testing.T, f *crudRutasFalso) {
 	t.Helper()
+
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
+
 	anterior, _ := beego.AppConfig.String("CotizacionesCrudHost")
 	if err := beego.AppConfig.Set("CotizacionesCrudHost", srv.URL+"/v1"); err != nil {
 		t.Fatalf("no se pudo configurar CotizacionesCrudHost: %v", err)
 	}
-	t.Cleanup(func() { _ = beego.AppConfig.Set("CotizacionesCrudHost", anterior) })
+
+	t.Cleanup(func() {
+		_ = beego.AppConfig.Set("CotizacionesCrudHost", anterior)
+	})
 }
 
 // histJSON arma la respuesta GET de una versión de solicitud.
-func histJSON(id, mstID, estadoID int, activo, registroActual bool, fechaModificacion string) string {
-	return fmt.Sprintf(`{"Success":true,"Status":"200","Data":{"Id":%d,"MstSolicitudCotizacionId":{"Id":%d},"EstadoId":%d,"Activo":%t,"RegistroActual":%t,"Titulo":"Titulo de prueba","FechaModificacion":%q}}`,
-		id, mstID, estadoID, activo, registroActual, fechaModificacion)
+func histJSON(
+	id, mstID, estadoID int,
+	activo, registroActual bool,
+	fechaModificacion string,
+) string {
+	return fmt.Sprintf(
+		`{"Success":true,"Status":"200","Data":{"Id":%d,"MstSolicitudCotizacionId":{"Id":%d},"EstadoId":%d,"Activo":%t,"RegistroActual":%t,"Titulo":"Titulo de prueba","FechaModificacion":%q}}`,
+		id,
+		mstID,
+		estadoID,
+		activo,
+		registroActual,
+		fechaModificacion,
+	)
 }
 
 // mstJSON arma la respuesta GET de un maestro de solicitud.
 func mstJSON(id int, activo bool) string {
-	return fmt.Sprintf(`{"Success":true,"Status":"200","Data":{"Id":%d,"Activo":%t}}`, id, activo)
+	return fmt.Sprintf(
+		`{"Success":true,"Status":"200","Data":{"Id":%d,"Activo":%t}}`,
+		id,
+		activo,
+	)
 }
 
 // listaRelacionesJSON arma la lista de relaciones activas de una versión.
@@ -160,14 +228,27 @@ func listaRelacionesJSON(detalles ...int) string {
 		if i > 0 {
 			datos += ","
 		}
-		datos += fmt.Sprintf(`{"Id":%d,"DetalleId":{"Id":%d},"Activo":true}`, 9000+d, d)
+		datos += fmt.Sprintf(
+			`{"Id":%d,"DetalleId":{"Id":%d},"Activo":true}`,
+			9000+d,
+			d,
+		)
 	}
 	datos += "]"
-	return fmt.Sprintf(`{"Success":true,"Status":"200","Data":%s,"Total":%d}`, datos, len(detalles))
+
+	return fmt.Sprintf(
+		`{"Success":true,"Status":"200","Data":%s,"Total":%d}`,
+		datos,
+		len(detalles),
+	)
 }
 
 // detalleJSON arma la respuesta GET de un ítem.
 func detalleJSON(id, tipoBienServicio int, activo bool) string {
-	return fmt.Sprintf(`{"Success":true,"Status":"200","Data":{"Id":%d,"TipoBienServicioId":%d,"Activo":%t,"Nombre":"Ítem de prueba"}}`,
-		id, tipoBienServicio, activo)
+	return fmt.Sprintf(
+		`{"Success":true,"Status":"200","Data":{"Id":%d,"TipoBienServicioId":%d,"Activo":%t,"Nombre":"Ítem de prueba"}}`,
+		id,
+		tipoBienServicio,
+		activo,
+	)
 }
