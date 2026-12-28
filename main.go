@@ -96,19 +96,23 @@ func configurarCORS() {
 // configurarPropagacionAuthorization registra el contexto compartido que
 // permite a los clientes HTTP reenviar el encabezado recibido por el MID.
 func configurarPropagacionAuthorization() {
-	beego.InsertFilter("*", beego.BeforeExec, func(ctx *beecontext.Context) {
-		authorization := ctx.Request.Header.Get("Authorization")
-		if strings.TrimSpace(authorization) == "" {
-			return
-		}
+	beego.InsertFilter("*", beego.BeforeExec, propagarAuthorization)
+}
 
-		requestContext := context.WithValue(
-			ctx.Request.Context(),
-			"Authorization",
-			authorization,
-		)
-		ctx.Request = ctx.Request.WithContext(requestContext)
-	})
+// propagarAuthorization incorpora Authorization al contexto HTTP
+// para que utils_oas lo reenvíe en las peticiones a los CRUD.
+func propagarAuthorization(ctx *beecontext.Context) {
+	authorization := ctx.Request.Header.Get("Authorization")
+	if strings.TrimSpace(authorization) == "" {
+		return
+	}
+
+	requestContext := context.WithValue(
+		ctx.Request.Context(),
+		"Authorization",
+		authorization,
+	)
+	ctx.Request = ctx.Request.WithContext(requestContext)
 }
 
 func configuracionSolicitud() services.SolicitudConfig {

@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"net/http/httptest"
+	"testing"
+
+	beecontext "github.com/beego/beego/v2/server/web/context"
+)
 
 func TestConfiguracionPorDefectoUsaCodigosNuevos(t *testing.T) {
 	for _, clave := range []string{
@@ -37,5 +42,53 @@ func TestConfiguracionRespetaVariablesDeEntorno(t *testing.T) {
 	documento := configuracionDocumentoRequerido()
 	if documento.CodigoEstadoBorrador != "BORRADOR_PERSONALIZADO" {
 		t.Fatalf("configuracionDocumentoRequerido = %+v", documento)
+	}
+}
+
+func TestPropagarAuthorization(t *testing.T) {
+	casos := []struct {
+		nombre        string
+		authorization string
+		esperado      string
+	}{
+		{
+			nombre:        "propaga token Bearer",
+			authorization: "Bearer token-prueba-112",
+			esperado:      "Bearer token-prueba-112",
+		},
+		{
+			nombre:   "no propaga encabezado ausente",
+			esperado: "",
+		},
+		{
+			nombre:        "no propaga encabezado con espacios",
+			authorization: "   ",
+			esperado:      "",
+		},
+	}
+
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			request := httptest.NewRequest("GET", "/v1/test", nil)
+			if caso.authorization != "" {
+				request.Header.Set("Authorization", caso.authorization)
+			}
+
+			ctx := beecontext.NewContext()
+			ctx.Reset(httptest.NewRecorder(), request)
+
+			propagarAuthorization(ctx)
+
+			valor := ctx.Request.Context().Value("Authorization")
+			obtenido, _ := valor.(string)
+
+			if obtenido != caso.esperado {
+				t.Fatalf(
+					"Authorization = %q, se esperaba %q",
+					obtenido,
+					caso.esperado,
+				)
+			}
+		})
 	}
 }

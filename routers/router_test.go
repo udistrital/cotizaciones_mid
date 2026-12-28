@@ -172,3 +172,30 @@ func TestCargueMasivoNuevaRutaPasaVersionAlServicio(t *testing.T) {
 		t.Fatalf("servicio recibió %+v", *registro)
 	}
 }
+
+// TestRutasObservacionesValidanIdentificadores comprueba que las cinco
+// operaciones HTTP están registradas y rechazan identificadores inválidos.
+func TestRutasObservacionesValidanIdentificadores(t *testing.T) {
+	casos := []struct {
+		nombre string
+		metodo string
+		ruta   string
+	}{
+		{"listar observaciones relacion invalida", http.MethodGet, "/v1/observaciones/relacion/0/version/7"},
+		{"registrar observacion relacion invalida", http.MethodPost, "/v1/observaciones/relacion/0/version/7"},
+		{"listar respuestas", http.MethodGet, "/v1/observaciones/0/respuestas"},
+		{"registrar respuesta", http.MethodPost, "/v1/observaciones/0/respuestas"},
+		{"editar respuesta", http.MethodPut, "/v1/observaciones/0/respuestas"},
+		{"listar observaciones version invalida", http.MethodGet, "/v1/observaciones/relacion/7/version/0"},
+	}
+
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			rec := servirRuta(caso.metodo, caso.ruta, "")
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("respuesta %d, se esperaba %d; cuerpo: %s",
+					rec.Code, http.StatusBadRequest, rec.Body.String())
+			}
+		})
+	}
+}

@@ -133,6 +133,7 @@ type histSolicitud struct {
 	Titulo                   *string     `json:"Titulo"`
 	FechaApertura            *string     `json:"FechaApertura"`
 	FechaCierre              *string     `json:"FechaCierre"`
+	FechaLimiteObservaciones *string     `json:"FechaLimiteObservaciones"`
 	Objetivo                 *string     `json:"Objetivo"`
 	Requisitos               *string     `json:"Requisitos"`
 	Observaciones            *string     `json:"Observaciones"`
@@ -295,7 +296,7 @@ func (s *SolicitudService) intentarActualizacion(
 	cuerpo []byte,
 	entrada models.SolicitudActualizacion,
 ) (SolicitudResultado, bool, error) {
-	hist, actualRaw, mstID, err := s.cargarVersionPorID(ctx, id)
+	hist, actualRaw, mstID, err := cargarVersionPorID(ctx, id)
 	if err != nil {
 		return SolicitudResultado{}, false, err
 	}
@@ -424,7 +425,7 @@ func (s *SolicitudService) Cancelar(
 	}
 	usuarioID := *entrada.UsuarioModificacionId
 
-	hist, actualRaw, mstID, err := s.cargarVersionPorID(ctx, id)
+	hist, actualRaw, mstID, err := cargarVersionPorID(ctx, id)
 	if err != nil {
 		return SolicitudResultado{}, err
 	}
@@ -506,7 +507,7 @@ func (s *SolicitudService) Obtener(ctx context.Context, id int, terceroID *int) 
 	if id <= 0 {
 		return SolicitudResultado{}, errorSolicitud(http.StatusBadRequest, msgIDInvalido, nil)
 	}
-	hist, actualRaw, mstID, err := s.cargarVersionPorID(ctx, id)
+	hist, actualRaw, mstID, err := cargarVersionPorID(ctx, id)
 	if err != nil {
 		return SolicitudResultado{}, err
 	}
@@ -640,7 +641,7 @@ func (s *SolicitudService) resolverEstadoSolicitud(
 // cargarVersionPorID recupera una versión por su Id y valida que esté activa y
 // que su solicitud raíz también lo esté. No exige que sea la vigente. Devuelve
 // también el Id de la raíz.
-func (s *SolicitudService) cargarVersionPorID(
+func cargarVersionPorID(
 	ctx context.Context,
 	versionID int,
 ) (histSolicitud, map[string]json.RawMessage, int, error) {

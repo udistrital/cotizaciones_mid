@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync"
 	"testing"
 
@@ -29,14 +30,16 @@ type crudRutasFalso struct {
 	visitas    map[string]int
 	escrituras []string
 	cuerpos    map[string]map[string]any
+	consultas  map[string]url.Values
 }
 
 // nuevoCRUDRutasFalso crea el simulado con respuestas vacías.
 func nuevoCRUDRutasFalso() *crudRutasFalso {
 	return &crudRutasFalso{
-		rutas:   map[string]*respuestaRuta{},
-		visitas: map[string]int{},
-		cuerpos: map[string]map[string]any{},
+		rutas:     map[string]*respuestaRuta{},
+		visitas:   map[string]int{},
+		cuerpos:   map[string]map[string]any{},
+		consultas: map[string]url.Values{},
 	}
 }
 
@@ -79,6 +82,13 @@ func (f *crudRutasFalso) Escrituras() []string {
 	return append([]string(nil), f.escrituras...)
 }
 
+// Consulta devuelve los parámetros GET recibidos en una ruta.
+func (f *crudRutasFalso) Consulta(clave string) url.Values {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.consultas[clave]
+}
+
 // Cuerpo devuelve el último cuerpo recibido en una escritura.
 func (f *crudRutasFalso) Cuerpo(clave string) map[string]any {
 	f.mu.Lock()
@@ -92,6 +102,9 @@ func (f *crudRutasFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ruta, existe := f.rutas[clave]
 	indice := f.visitas[clave]
 	f.visitas[clave]++
+	if r.Method == http.MethodGet {
+		f.consultas[clave] = r.URL.Query()
+	}
 	if r.Method != http.MethodGet {
 		f.escrituras = append(f.escrituras, clave)
 		var cuerpo map[string]any
