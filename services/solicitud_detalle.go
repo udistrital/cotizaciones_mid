@@ -343,7 +343,7 @@ func (s *SolicitudService) completarDetalleRelaciones(
 		PorcentajePago  float64 `json:"PorcentajePago"`
 		Activo          bool    `json:"Activo"`
 	}
-	formas, err := listarRelacionDetalle[formaPagoCRUD](ctx, endpointFormaPago, url.Values{
+	formas, err := listarRelacionDetalle[formaPagoCRUD](ctx, endpointFormaPago+"/", url.Values{
 		"query":  {fmt.Sprintf("MstSolicitudCotizacionId.Id:%d,Activo:true", mstID)},
 		"sortby": {"Id"},
 		"order":  {"asc"},
