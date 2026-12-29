@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/udistrital/cotizaciones_mid/models"
 )
@@ -47,9 +48,17 @@ type ResolvedorCatalogo interface {
 	ResolverCatalogo(ctx context.Context, tipo string) (map[int]string, error)
 }
 
-// SolicitudListadoConfig reúne el tipo de Parámetros del estado de solicitud.
+// SolicitudListadoConfig reúne el tipo de Parámetros del estado de solicitud y
+// la configuración del listado del proveedor.
 type SolicitudListadoConfig struct {
-	TipoParametroEstadoSolicitud string
+	TipoParametroEstadoSolicitud     string
+	TipoParametroEstadoPostulacion   string
+	DiasObservacionNoAdjudicada      int
+	DiasHabilesObservacionAdjudicada int
+	CalendarioFestivosURL            string
+	// Ahora devuelve la hora actual. Si es nil se usa time.Now; las pruebas lo
+	// fijan para controlar el cierre de la solicitud y los plazos.
+	Ahora func() time.Time
 }
 
 // SolicitudListadoFiltros contiene los filtros y la paginación ya normalizados
