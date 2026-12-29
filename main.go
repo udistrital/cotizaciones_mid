@@ -45,8 +45,9 @@ func main() {
 		solicitud,
 		services.NewResolvedorClasificacion(parametros),
 	))
+	configEstadoSolicitud := configuracionDocumentoRequerido()
 	controllers.ConfigurarDocumentoRequeridoService(services.NewDocumentoRequeridoService(
-		configuracionDocumentoRequerido(),
+		configEstadoSolicitud,
 		parametros,
 	))
 
@@ -111,6 +112,11 @@ func main() {
 			parametros,
 			sesion,
 		),
+	)
+	actividadEconomica := services.NewActividadEconomicaService(configEstadoSolicitud, parametros)
+	controllers.ConfigurarActividadEconomicaService(actividadEconomica)
+	controllers.ConfigurarBusquedaProveedoresService(
+		services.NewBusquedaProveedoresService(actividadEconomica),
 	)
 
 	if beego.BConfig.RunMode == "dev" {
