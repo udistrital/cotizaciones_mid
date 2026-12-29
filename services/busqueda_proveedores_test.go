@@ -70,7 +70,7 @@ func TestBuscarProveedoresCoincidentesSinDuplicados(t *testing.T) {
 	terceros.Responder(
 		"GET /v1/tercero/30",
 		http.StatusOK,
-		`{"Success":true,"Status":"200","Data":{"Id":30,"NombreCompleto":"Proveedor de prueba"}}`,
+		`{"Id":30,"NombreCompleto":"Proveedor de prueba"}`,
 	)
 	terceros.Responder(
 		"GET /v1/tercero/identificacion/30",
@@ -377,7 +377,7 @@ func TestConsultarProveedorCoincidenteErrores(t *testing.T) {
 		{
 			nombre:          "JSON de proveedor invalido",
 			estadoProveedor: http.StatusOK,
-			respuestaProv:   `{"Success":true,"Data":[`,
+			respuestaProv:   `{"Id":`,
 			esperaError:     true,
 		},
 		{
@@ -423,7 +423,7 @@ func TestConsultarProveedorCoincidenteErrores(t *testing.T) {
 			estadoProveedor: http.StatusOK,
 			respuestaProv:   `{"Success":true,"Data":{"Id":10,"Activo":true,"TerceroId":{"Id":30}}}`,
 			estadoTercero:   http.StatusOK,
-			respuestaTerc:   `{"Success":true,"Data":[`,
+			respuestaTerc:   `{"Id":`,
 			esperaError:     true,
 		},
 		{
@@ -431,7 +431,7 @@ func TestConsultarProveedorCoincidenteErrores(t *testing.T) {
 			estadoProveedor: http.StatusOK,
 			respuestaProv:   `{"Success":true,"Data":{"Id":10,"Activo":true,"TerceroId":{"Id":30}}}`,
 			estadoTercero:   http.StatusOK,
-			respuestaTerc:   `{"Success":true,"Data":{"Id":31,"NombreCompleto":"Tercero prueba"}}`,
+			respuestaTerc:   `{"Id":31,"NombreCompleto":"Tercero prueba"}`,
 			esperaError:     true,
 		},
 		{
@@ -439,7 +439,7 @@ func TestConsultarProveedorCoincidenteErrores(t *testing.T) {
 			estadoProveedor: http.StatusOK,
 			respuestaProv:   `{"Success":true,"Data":{"Id":10,"Activo":true,"TerceroId":{"Id":30}}}`,
 			estadoTercero:   http.StatusOK,
-			respuestaTerc:   `{"Success":true,"Data":{"Id":30,"NombreCompleto":"Tercero prueba"}}`,
+			respuestaTerc:   `{"Id":30,"NombreCompleto":"Tercero prueba"}`,
 			estadoIdent:     http.StatusNotFound,
 			respuestaIdent:  `{"Success":false,"Status":"404","Data":null}`,
 			esperaResultado: true,
@@ -449,7 +449,7 @@ func TestConsultarProveedorCoincidenteErrores(t *testing.T) {
 			estadoProveedor: http.StatusOK,
 			respuestaProv:   `{"Success":true,"Data":{"Id":10,"Activo":true,"TerceroId":{"Id":30}}}`,
 			estadoTercero:   http.StatusOK,
-			respuestaTerc:   `{"Success":true,"Data":{"Id":30,"NombreCompleto":"Tercero prueba"}}`,
+			respuestaTerc:   `{"Id":30,"NombreCompleto":"Tercero prueba"}`,
 			estadoIdent:     http.StatusInternalServerError,
 			respuestaIdent:  `{"Success":false,"Status":"500","Data":null}`,
 			esperaError:     true,

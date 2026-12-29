@@ -70,7 +70,7 @@ func (c *BusquedaProveedoresController) GetAll() {
 // @Failure 400 identificador inválido
 // @Failure 404 solicitud inexistente o inactiva
 // @Failure 502 error consultando los CRUD
-// @router /proveedores/actividad_economica/solicitud/:idSolicitud/archivo [get]
+// @router /proveedores/actividad_economica/solicitud/archivo/:idSolicitud [get]
 func (c *BusquedaProveedoresController) GetArchivo() {
 	solicitudID, ok := leerIDRuta(&c.Controller, ":idSolicitud",
 		"El identificador de la solicitud debe ser un entero positivo")

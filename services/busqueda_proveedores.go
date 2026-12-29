@@ -230,17 +230,15 @@ func consultarProveedorCoincidente(
 		)
 	}
 
-	var respuestaTercero struct {
-		Data terceroBusquedaCRUD `json:"Data"`
-	}
-	if err := json.Unmarshal(rawTercero, &respuestaTercero); err != nil {
+	var tercero terceroBusquedaCRUD
+	if err := json.Unmarshal(rawTercero, &tercero); err != nil {
 		return nil, errorActividad(
 			http.StatusBadGateway,
 			"La respuesta de información del tercero no es válida",
 			err,
 		)
 	}
-	if respuestaTercero.Data.Id != terceroID {
+	if tercero.Id != terceroID {
 		return nil, errorActividad(
 			http.StatusBadGateway,
 			"El CRUD no devolvió el tercero solicitado",
@@ -251,7 +249,7 @@ func consultarProveedorCoincidente(
 	resultado := &models.ProveedorCoincidente{
 		ProveedorId:    proveedorID,
 		TerceroId:      terceroID,
-		NombreCompleto: respuestaTercero.Data.NombreCompleto,
+		NombreCompleto: tercero.NombreCompleto,
 	}
 
 	identificacion, err := consultarIdentificacionActiva(ctx, terceroID)

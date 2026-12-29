@@ -45,7 +45,7 @@ func ejecutarGetArchivoPrueba(
 	})
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/v1/proveedores/actividad_economica/solicitud/"+id+"/archivo", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/proveedores/actividad_economica/solicitud/archivo/"+id, nil)
 
 	ctx := beecontext.NewContext()
 	ctx.Reset(rec, req)
