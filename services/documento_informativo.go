@@ -14,12 +14,6 @@ import (
 )
 
 const (
-	// El 208 pertenece al catálogo del Gestor, no a TIP_DOC_COT. Se conserva
-	// por el contrato externo vigente de la carga informativa.
-	tipoDocumentoGestorDocumental = 208
-)
-
-const (
 	msgSolicitudInformativaInvalida  = "El identificador de la solicitud debe ser un entero positivo"
 	msgSolicitudInformativaNoExiste  = "La solicitud de cotización no existe o está inactiva"
 	msgEstadoSolicitudNoConfigurado  = "El estado editable de la solicitud no está configurado correctamente"
@@ -180,15 +174,14 @@ func (s *DocumentoInformativoService) Cargar(
 	registrarOperacionDocumental(entrada.OperacionID, solicitudID, "carga_gestor", "iniciada", "", 0, 0)
 	enlaceGestor, err := s.gestion.CargarEnGestor(
 		ctx,
-		tipoDocumentoGestorDocumental,
 		entrada,
 		"Documentación informativa de solicitud de cotización",
 		map[string]string{"dato_a": entrada.OperacionID, "dato_b": strconv.Itoa(solicitudID)},
 	)
 	if err != nil {
 		errorCarga := errorCargaGestorInformativo(err)
-		estado := "fallida"
-		if errorCarga.ResultadoParcial {
+		estado := errorCarga.EstadoGestor
+		if estado == "" {
 			estado = "desconocido"
 		}
 		registrarOperacionDocumental(entrada.OperacionID, solicitudID, "carga_gestor", estado, "", 0, 0)

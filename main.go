@@ -79,6 +79,8 @@ func main() {
 			"COTIZACIONES_ROLES_SOLICITANTE", "JEFE_DEPENDENCIA,ORDENADOR_DEL_GASTO"),
 		services.GrupoOrdenador: listaEnvODefecto(
 			"COTIZACIONES_ROLES_ORDENADOR", "ORDENADOR_DEL_GASTO"),
+		services.GrupoProveedor: listaEnvODefecto(
+			"COTIZACIONES_ROLES_PROVEEDOR", "PROVEEDOR"),
 	}
 
 	sesion := services.NewSesionOAS(textoEnvODefecto(
@@ -114,13 +116,23 @@ func main() {
 			sesion,
 		),
 	)
+	controllers.ConfigurarDocumentoOfertaProveedorService(
+		services.NewDocumentoOfertaProveedorService(
+			services.DocumentoOfertaProveedorConfig{
+				Roles:                        roles,
+				TipoParametroEstadoSolicitud: tipoEstadoSolicitud,
+			},
+			parametros,
+			sesion,
+		),
+	)
 
 	if beego.BConfig.RunMode == "dev" {
 		beego.BConfig.WebConfig.DirectoryIndex = true
 		beego.BConfig.WebConfig.StaticDir["/swagger"] = "swagger"
 	}
 
-	beego.InsertFilter("*", beego.BeforeStatic, controllers.LimitarCuerpoCargaDocumentoInformativo)
+	beego.InsertFilter("*", beego.BeforeStatic, controllers.LimitarCuerpoCargaDocumental)
 	configurarCORS()
 	configurarPropagacionAuthorization()
 	apistatus.Init()

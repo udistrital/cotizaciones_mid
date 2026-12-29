@@ -46,6 +46,19 @@ func decodificarCuerpo(c *beego.Controller, destino any) bool {
 // leerCuerpo valida el Content-Type y el tamaño y devuelve el cuerpo crudo.
 // Si falla, ya escribió la respuesta 400 y devuelve false.
 func leerCuerpo(c *beego.Controller) ([]byte, bool) {
+	return leerCuerpoConLimite(
+		c,
+		maxCuerpoPeticion,
+		"El cuerpo de la petición supera el tamaño máximo permitido",
+		"El cuerpo de la petición es obligatorio",
+	)
+}
+
+func leerCuerpoConLimite(
+	c *beego.Controller,
+	limite int,
+	mensajeExceso, mensajeVacio string,
+) ([]byte, bool) {
 	tipoContenido := strings.TrimSpace(c.Ctx.Input.Header("Content-Type"))
 	if tipoContenido != "" && !strings.HasPrefix(strings.ToLower(tipoContenido), "application/json") {
 		utils.WriteError(c, http.StatusBadRequest, "El Content-Type debe ser application/json", nil)
@@ -54,15 +67,14 @@ func leerCuerpo(c *beego.Controller) ([]byte, bool) {
 
 	cuerpo := c.Ctx.Input.RequestBody
 	if len(cuerpo) == 0 && c.Ctx.Request.Body != nil {
-		cuerpo, _ = io.ReadAll(io.LimitReader(c.Ctx.Request.Body, maxCuerpoPeticion+1))
+		cuerpo, _ = io.ReadAll(io.LimitReader(c.Ctx.Request.Body, int64(limite)+1))
 	}
-	if len(cuerpo) > maxCuerpoPeticion {
-		utils.WriteError(c, http.StatusBadRequest,
-			"El cuerpo de la petición supera el tamaño máximo permitido", nil)
+	if len(cuerpo) > limite {
+		utils.WriteError(c, http.StatusBadRequest, mensajeExceso, nil)
 		return nil, false
 	}
 	if len(cuerpo) == 0 {
-		utils.WriteError(c, http.StatusBadRequest, "El cuerpo de la petición es obligatorio", nil)
+		utils.WriteError(c, http.StatusBadRequest, mensajeVacio, nil)
 		return nil, false
 	}
 	return cuerpo, true

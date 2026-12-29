@@ -7,6 +7,33 @@ import (
 
 func init() {
 
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoOfertaProveedorController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoOfertaProveedorController"],
+		beego.ControllerComments{
+			Method:           "GetContent",
+			Router:           `/solicitud/oferta/documentos/contenido/:idSolicitud/:idProveedor/:idCotizacion/:idDocumentoCotizacion`,
+			AllowHTTPMethods: []string{"get"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoOfertaProveedorController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoOfertaProveedorController"],
+		beego.ControllerComments{
+			Method:           "GetAll",
+			Router:           `/solicitud/oferta/documentos/:idSolicitud/:idProveedor/:idCotizacion`,
+			AllowHTTPMethods: []string{"get"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
+	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoOfertaProveedorController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DocumentoOfertaProveedorController"],
+		beego.ControllerComments{
+			Method:           "Post",
+			Router:           `/solicitud/oferta/documentos/:idSolicitud/:idProveedor/:idCotizacion`,
+			AllowHTTPMethods: []string{"post"},
+			MethodParams:     param.Make(),
+			Filters:          nil,
+			Params:           nil})
+
 	beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DetalleSolicitudController"] = append(beego.GlobalControllerRouter["github.com/udistrital/cotizaciones_mid/controllers:DetalleSolicitudController"],
 		beego.ControllerComments{
 			Method:           "Post",

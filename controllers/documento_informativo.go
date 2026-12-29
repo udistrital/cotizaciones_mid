@@ -20,6 +20,7 @@ import (
 )
 
 const maxCuerpoCargaInformativa = 8 * 1024 * 1024
+const maxCuerpoCargaOferta = 8 * 1024 * 1024
 const encabezadoOperacionDocumental = "X-Operacion-Id"
 
 // DocumentoInformativoServicio es la interfaz usada por el controller.
@@ -37,18 +38,26 @@ func ConfigurarDocumentoInformativoService(servicio DocumentoInformativoServicio
 	documentoInformativoServicio = servicio
 }
 
-// LimitarCuerpoCargaDocumentoInformativo acota el cuerpo antes de que Beego lo
-// copie en memoria para el endpoint de carga.
-func LimitarCuerpoCargaDocumentoInformativo(ctx *beecontext.Context) {
-	if ctx.Request == nil || ctx.Request.Method != http.MethodPost ||
-		!strings.HasPrefix(ctx.Request.URL.Path, "/v1/solicitudes/documentos/") ||
-		ctx.Request.Body == nil {
+// LimitarCuerpoCargaDocumental acota los cuerpos de carga documental informativa
+// del solicitante y de carga de documentos de oferta antes de que Beego los copie
+// en memoria.
+func LimitarCuerpoCargaDocumental(ctx *beecontext.Context) {
+	if ctx.Request == nil || ctx.Request.Method != http.MethodPost || ctx.Request.Body == nil {
+		return
+	}
+	limite := int64(0)
+	switch {
+	case strings.HasPrefix(ctx.Request.URL.Path, "/v1/solicitudes/documentos/"):
+		limite = maxCuerpoCargaInformativa
+	case strings.HasPrefix(ctx.Request.URL.Path, "/v1/solicitud/oferta/documentos/"):
+		limite = maxCuerpoCargaOferta
+	default:
 		return
 	}
 	ctx.Request.Body = http.MaxBytesReader(
 		ctx.ResponseWriter,
 		ctx.Request.Body,
-		maxCuerpoCargaInformativa+1,
+		limite+1,
 	)
 }
 
@@ -228,27 +237,12 @@ func (c *DocumentoInformativoController) servicioDisponible() bool {
 }
 
 func leerCuerpoCargaInformativa(c *beego.Controller) ([]byte, bool) {
-	contentType := strings.TrimSpace(c.Ctx.Input.Header("Content-Type"))
-	if contentType != "" && !strings.HasPrefix(strings.ToLower(contentType), "application/json") {
-		utils.WriteError(c, http.StatusBadRequest,
-			"El Content-Type debe ser application/json", nil)
-		return nil, false
-	}
-	cuerpo := c.Ctx.Input.RequestBody
-	if len(cuerpo) == 0 && c.Ctx.Request.Body != nil {
-		cuerpo, _ = io.ReadAll(io.LimitReader(c.Ctx.Request.Body, maxCuerpoCargaInformativa+1))
-	}
-	if len(cuerpo) > maxCuerpoCargaInformativa {
-		utils.WriteError(c, http.StatusBadRequest,
-			"El cuerpo de la carga documental supera el límite permitido", nil)
-		return nil, false
-	}
-	if len(cuerpo) == 0 {
-		utils.WriteError(c, http.StatusBadRequest,
-			"El cuerpo de la carga documental es obligatorio", nil)
-		return nil, false
-	}
-	return cuerpo, true
+	return leerCuerpoConLimite(
+		c,
+		maxCuerpoCargaInformativa,
+		"El cuerpo de la carga documental supera el límite permitido",
+		"El cuerpo de la carga documental es obligatorio",
+	)
 }
 
 func responderErrorDocumentoInformativo(c *beego.Controller, err error) {

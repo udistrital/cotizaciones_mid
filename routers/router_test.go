@@ -163,12 +163,32 @@ func TestRutasNuevasValidanIdentificadorAntesDelCRUD(t *testing.T) {
 		{http.MethodPost, "/v1/solicitud/detalle/cargue-masivo/0"},
 		{http.MethodPost, "/v1/solicitud/cancelar/0"},
 		{http.MethodGet, "/v1/solicitudes-cotizacion/oferentes/0"},
+		{http.MethodGet, "/v1/solicitud/oferta/documentos/0/3/77"},
+		{http.MethodGet, "/v1/solicitud/oferta/documentos/contenido/35/3/77/0"},
 	}
 	for _, caso := range casos {
 		t.Run(caso.metodo+" "+caso.ruta, func(t *testing.T) {
 			rec := servirRuta(caso.metodo, caso.ruta, "")
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("respuesta %d, se esperaba %d", rec.Code, http.StatusBadRequest)
+			}
+		})
+	}
+}
+
+func TestRutasDocumentosOfertaEstadoEscrituras(t *testing.T) {
+	for _, caso := range []struct {
+		metodo string
+		ruta   string
+		codigo int
+	}{
+		{http.MethodPost, "/v1/solicitud/oferta/documentos/35/3/77", http.StatusBadRequest},
+		{http.MethodDelete, "/v1/solicitud/oferta/documentos/35/3/77/88", http.StatusNotFound},
+	} {
+		t.Run(caso.metodo, func(t *testing.T) {
+			rec := servirRuta(caso.metodo, caso.ruta, "")
+			if rec.Code != caso.codigo {
+				t.Fatalf("respuesta %d, se esperaba %d", rec.Code, caso.codigo)
 			}
 		})
 	}

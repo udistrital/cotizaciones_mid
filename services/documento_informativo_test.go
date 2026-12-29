@@ -183,15 +183,20 @@ func configurarHostsGestionDocumental(
 
 	hostCRUDAnterior, _ := beego.AppConfig.String(claveHostCotizaciones)
 	hostGestorAnterior, _ := beego.AppConfig.String(claveHostGestorDocumental)
+	tipoGestorAnterior, _ := beego.AppConfig.String(claveTipoDocumentoGestorCotizaciones)
 	if err := beego.AppConfig.Set(claveHostCotizaciones, crud.URL+"/v1"); err != nil {
 		t.Fatalf("no se pudo configurar Cotizaciones: %v", err)
 	}
 	if err := beego.AppConfig.Set(claveHostGestorDocumental, gestor.URL+"/v1"); err != nil {
 		t.Fatalf("no se pudo configurar el Gestor Documental: %v", err)
 	}
+	if err := beego.AppConfig.Set(claveTipoDocumentoGestorCotizaciones, "208"); err != nil {
+		t.Fatalf("no se pudo configurar el tipo documental del Gestor: %v", err)
+	}
 	t.Cleanup(func() {
 		_ = beego.AppConfig.Set(claveHostCotizaciones, hostCRUDAnterior)
 		_ = beego.AppConfig.Set(claveHostGestorDocumental, hostGestorAnterior)
+		_ = beego.AppConfig.Set(claveTipoDocumentoGestorCotizaciones, tipoGestorAnterior)
 	})
 }
 
@@ -276,8 +281,8 @@ func TestCargarSeparaTipoCotizacionesDelTipoGestor(t *testing.T) {
 	if tipoPersistido != tipoCotizaciones {
 		t.Fatalf("TipoDocumentoId persistido = %d, se esperaba %d", tipoPersistido, tipoCotizaciones)
 	}
-	if tipoGestor != tipoDocumentoGestorDocumental {
-		t.Fatalf("IdTipoDocumento del Gestor = %d, se esperaba %d", tipoGestor, tipoDocumentoGestorDocumental)
+	if tipoGestor != 208 {
+		t.Fatalf("IdTipoDocumento del Gestor = %d, se esperaba el valor configurado 208", tipoGestor)
 	}
 	if contenidoEnviado != contenidoOriginal {
 		t.Fatal("el MID modificó la representación Base64 antes de enviarla al Gestor")
@@ -478,6 +483,7 @@ func TestCargarInformaEstadosParcialesSinReintentar(t *testing.T) {
 		post, get, asociar                           int32
 	}{
 		{"gestor", "carga_gestor", "desconocido", "no_creada", "no_creada", 0, 0, 0},
+		{"gestor_rechazado", "carga_gestor", "fallida", "no_creada", "no_creada", 0, 0, 0},
 		{"post", "referencia_cotizaciones", "confirmada", "desconocida", "no_creada", 1, 0, 0},
 		{"get", "referencia_cotizaciones", "confirmada", "desconocida", "no_creada", 1, 1, 0},
 		{"asociar", "asociacion_solicitud", "confirmada", "confirmada", "desconocida", 1, 1, 1},
@@ -535,8 +541,12 @@ func TestCargarInformaEstadosParcialesSinReintentar(t *testing.T) {
 			})
 			gestor := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				llamadasGestor.Add(1)
-				if caso.fallo == "gestor" {
-					http.Error(w, "fallo", http.StatusBadGateway)
+				if caso.fallo == "gestor" || caso.fallo == "gestor_rechazado" {
+					status := http.StatusBadGateway
+					if caso.fallo == "gestor_rechazado" {
+						status = http.StatusBadRequest
+					}
+					http.Error(w, "fallo", status)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -799,7 +809,7 @@ func TestRetirarDesactivaSoloLaAsociacionDocumentoInformativo(t *testing.T) {
 		t.Fatalf("Cargar devolvió error: %v", err)
 	}
 	if documento.Id != 41 || documento.Nombre != nombre ||
-		tipoPersistido != tipoCotizaciones || tipoGestor != tipoDocumentoGestorDocumental ||
+		tipoPersistido != tipoCotizaciones || tipoGestor != 208 ||
 		contenidoCargado != contenidoOriginal || llamadasCargaGestor != 1 {
 		t.Fatalf("resultado de carga inesperado: documento=%+v tipoPersistido=%d tipoGestor=%d",
 			documento, tipoPersistido, tipoGestor)

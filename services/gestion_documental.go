@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,12 +20,13 @@ import (
 )
 
 const (
-	claveHostGestorDocumental          = "GestorDocumentalMidHost"
-	endpointRelacionSolicitudDocumento = "rel_mst_solicitud_cotizacion_documento"
-	endpointDocumentoCotizaciones      = "documento"
-	endpointGestorCarga                = "document/uploadAnyFormat"
-	endpointGestorDocumento            = "document/"
-	nombreOriginalNoDisponible         = "Nombre original no disponible"
+	claveHostGestorDocumental            = "GestorDocumentalMidHost"
+	claveTipoDocumentoGestorCotizaciones = "GestorTipoDocumentoCotizacionesId"
+	endpointRelacionSolicitudDocumento   = "rel_mst_solicitud_cotizacion_documento"
+	endpointDocumentoCotizaciones        = "documento"
+	endpointGestorCarga                  = "document/uploadAnyFormat"
+	endpointGestorDocumento              = "document/"
+	nombreOriginalNoDisponible           = "Nombre original no disponible"
 )
 
 type documentoGestionDocumentalCRUD struct {
@@ -72,9 +75,17 @@ type GestionDocumentalError struct {
 	ResultadoParcial bool
 	Etapa            string
 	EstadoGestor     string
+	EstadoOperacion  string
 	EstadoReferencia string
 	EstadoAsociacion string
 }
+
+type rechazoCRUDConfirmadoError struct {
+	causa error
+}
+
+func (e *rechazoCRUDConfirmadoError) Error() string { return e.causa.Error() }
+func (e *rechazoCRUDConfirmadoError) Unwrap() error { return e.causa }
 
 func (e *GestionDocumentalError) Error() string {
 	if e.Cause != nil {
@@ -139,16 +150,13 @@ func (s *GestionDocumentalService) VerificarSolicitudActiva(
 
 func (s *GestionDocumentalService) CargarEnGestor(
 	ctx context.Context,
-	tipoDocumentoGestorID int,
 	entrada models.GestionDocumentalEntrada,
 	descripcion string,
 	metadatos map[string]string,
 ) (string, error) {
-	if tipoDocumentoGestorID <= 0 {
-		return "", errorGestionDocumental(
-			http.StatusInternalServerError,
-			fmt.Errorf("el tipo documental del Gestor no está configurado"),
-		)
+	tipoDocumentoGestorID, err := tipoDocumentoGestorCotizacionesConfigurado()
+	if err != nil {
+		return "", errorGestionDocumental(http.StatusInternalServerError, err)
 	}
 	host, _ := beego.AppConfig.String(claveHostGestorDocumental)
 	urlGestor, err := construirURL(host, endpointGestorCarga, nil)
@@ -171,16 +179,70 @@ func (s *GestionDocumentalService) CargarEnGestor(
 		urlGestor, status, requestErr, "No fue posible conectar con el gestor documental",
 		"No fue posible procesar la respuesta del gestor documental")
 	if !ok {
+		estado := "desconocido"
+		if rechazoGestorConfirmado(status, requestErr, respuesta) {
+			estado = "fallida"
+		}
 		return "", errorParcialGestionDocumental(
-			"carga_gestor", "desconocido", "no_creada", "no_creada", err)
+			"carga_gestor", estado, "no_creada", "no_creada", err)
 	}
 	if respuesta.Status != "200" || respuesta.Res == nil ||
 		strings.TrimSpace(respuesta.Res.Enlace) == "" {
 		causa := fmt.Errorf("el Gestor no confirmó una referencia documental válida (HTTP %d)", status)
+		estado := "desconocido"
+		if rechazoGestorConfirmado(status, requestErr, respuesta) {
+			estado = "fallida"
+		}
 		return "", errorParcialGestionDocumental(
-			"carga_gestor", "desconocido", "no_creada", "no_creada", causa)
+			"carga_gestor", estado, "no_creada", "no_creada", causa)
 	}
 	return respuesta.Res.Enlace, nil
+}
+
+func rechazoGestorConfirmado(
+	httpStatus int,
+	requestErr error,
+	respuesta respuestaGestorCarga,
+) bool {
+	enlace := ""
+	if respuesta.Res != nil {
+		enlace = strings.TrimSpace(respuesta.Res.Enlace)
+	}
+	if httpStatus >= http.StatusBadRequest && httpStatus < http.StatusInternalServerError {
+		return enlace == ""
+	}
+	if requestErr != nil || httpStatus < http.StatusOK || httpStatus > 226 || enlace != "" {
+		return false
+	}
+	statusGestor, err := strconv.Atoi(strings.TrimSpace(respuesta.Status))
+	return err == nil &&
+		statusGestor >= http.StatusBadRequest &&
+		statusGestor < http.StatusInternalServerError
+}
+
+func estadoEscrituraCRUD(status int, err error, success *bool) string {
+	var rechazo *rechazoCRUDConfirmadoError
+	if errors.As(err, &rechazo) ||
+		status >= http.StatusBadRequest && status < http.StatusInternalServerError {
+		return "fallida"
+	}
+	if status >= http.StatusOK && status <= 226 &&
+		err == nil && success != nil && !*success {
+		return "fallida"
+	}
+	return "desconocida"
+}
+
+func tipoDocumentoGestorCotizacionesConfigurado() (int, error) {
+	valor, err := beego.AppConfig.String(claveTipoDocumentoGestorCotizaciones)
+	if err != nil {
+		return 0, fmt.Errorf("no se pudo leer %s: %w", claveTipoDocumentoGestorCotizaciones, err)
+	}
+	id, err := strconv.Atoi(strings.TrimSpace(valor))
+	if err != nil || id <= 0 {
+		return 0, fmt.Errorf("%s debe ser un entero positivo", claveTipoDocumentoGestorCotizaciones)
+	}
+	return id, nil
 }
 
 func (s *GestionDocumentalService) CrearReferencia(
@@ -200,10 +262,19 @@ func (s *GestionDocumentalService) CrearReferencia(
 	var respuesta respuestaCRUDGestionDocumental[documentoGestionDocumentalCRUD]
 	ok, status, err := PostCotizaciones(ctx, endpointDocumentoCotizaciones, payload, &respuesta)
 	if !ok {
-		return documentoGestionDocumentalCRUD{}, status, err
+		return documentoGestionDocumentalCRUD{}, status, &GestionDocumentalError{
+			StatusCode:      status,
+			Cause:           err,
+			EstadoOperacion: estadoEscrituraCRUD(status, err, nil),
+		}
 	}
-	if respuesta.Success == nil || !*respuesta.Success ||
-		respuesta.Data == nil || respuesta.Data.Id <= 0 ||
+	if respuesta.Success != nil && !*respuesta.Success {
+		return documentoGestionDocumentalCRUD{}, status,
+			&rechazoCRUDConfirmadoError{
+				causa: fmt.Errorf("Cotizaciones rechazó la creación de la referencia documental"),
+			}
+	}
+	if respuesta.Success == nil || respuesta.Data == nil || respuesta.Data.Id <= 0 ||
 		respuesta.Data.TipoDocumento != tipoDocumentoCotizacionesID ||
 		respuesta.Data.Enlace != enlace || !respuesta.Data.Activo ||
 		respuesta.Data.Nombre == nil || *respuesta.Data.Nombre != nombre {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/udistrital/cotizaciones_mid/models"
 )
@@ -22,6 +23,28 @@ func mensajeError(err error) string {
 func obtenerOferta(t *testing.T, proveedor, version int) (models.OfertaDetalle, error) {
 	t.Helper()
 	return nuevoServicioOferta("JEFE_DEPENDENCIA").Obtener(context.Background(), 35, proveedor, version)
+}
+
+func nuevoServicioOfertaProveedorPrueba(t *testing.T, visitas *int) *OfertaService {
+	t.Helper()
+	nuevoCRUDIdentidadFalso(t, claveHostProveedores, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/proveedor/" {
+			http.NotFound(w, r)
+			return
+		}
+		(*visitas)++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"Success":true,"Data":[{"Id":1001,"TerceroId":9001,"Activo":true}]}`)
+	})
+	return NewOfertaService(
+		OfertaConfig{
+			TipoParametroEstadoSolicitud: "EST_SOL_COT",
+			Roles:                        map[GrupoRol][]string{GrupoProveedor: {"PROVEEDOR"}},
+			Ahora:                        func() time.Time { return ahoraPrueba },
+		},
+		&parametrosEstadoFalso{},
+		sesionFalsa{sesion: Sesion{TerceroId: 9001, Roles: []string{"PROVEEDOR"}}},
+	)
 }
 
 func TestObtenerOfertaVersionVigente(t *testing.T) {
@@ -168,6 +191,39 @@ func TestObtenerOfertaAcceso(t *testing.T) {
 		}
 		if v := crud.Visitas(rutaInvitaciones) + crud.Visitas(rutaOfertas); v != 0 {
 			t.Fatalf("antes del cierre no se consulta la invitación ni la oferta (%d llamadas)", v)
+		}
+	})
+	t.Run("proveedor con oferta propia antes del cierre", func(t *testing.T) {
+		crud := crudSolicitudConOfertas(t, idsEstadoPrueba[EstadoEnviada], "2027-01-31")
+		crud.Responder("GET /v1/"+endpointMaestro(35), http.StatusOK,
+			`{"Data":{"Id":35,"Activo":true}}`)
+		visitasProveedor := 0
+		servicio := nuevoServicioOfertaProveedorPrueba(t, &visitasProveedor)
+
+		_, err := servicio.Obtener(context.Background(), 35, 1001, 0)
+		if estadoHTTP(err) != http.StatusForbidden || mensajeError(err) != msgOfertaAntesDelCierre {
+			t.Fatalf("se esperaba 403 %q, llegó %v", msgOfertaAntesDelCierre, err)
+		}
+		if visitasProveedor != 1 {
+			t.Fatalf("se debía verificar la identidad del proveedor autenticado, hubo %d consultas", visitasProveedor)
+		}
+		if v := crud.Visitas(rutaInvitaciones) + crud.Visitas(rutaOfertas); v != 0 {
+			t.Fatalf("antes del cierre no se consulta la invitación ni la oferta (%d llamadas)", v)
+		}
+	})
+	t.Run("proveedor con oferta propia después del cierre", func(t *testing.T) {
+		crud := crudSolicitudConOfertas(t, idsEstadoPrueba[EstadoEnEvaluacion], "2026-12-10")
+		crud.Responder("GET /v1/"+endpointMaestro(35), http.StatusOK,
+			`{"Data":{"Id":35,"Activo":true}}`)
+		visitasProveedor := 0
+		servicio := nuevoServicioOfertaProveedorPrueba(t, &visitasProveedor)
+
+		oferta, err := servicio.Obtener(context.Background(), 35, 1001, 0)
+		if err != nil {
+			t.Fatalf("error inesperado para el proveedor autenticado tras el cierre: %v", err)
+		}
+		if oferta.Id != 1 || oferta.ProveedorId != 1001 || visitasProveedor != 1 {
+			t.Fatalf("oferta propia inesperada: %+v; consultas de identidad: %d", oferta, visitasProveedor)
 		}
 	})
 	t.Run("publicada con cierre vencido", func(t *testing.T) {

@@ -3,12 +3,16 @@ package controllers
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	beecontext "github.com/beego/beego/v2/server/web/context"
@@ -16,6 +20,65 @@ import (
 	"github.com/udistrital/cotizaciones_mid/models"
 	"github.com/udistrital/cotizaciones_mid/utils"
 )
+
+func filtroCargaDocumentalHTTPPrueba(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := beecontext.NewContext()
+		ctx.Reset(w, r)
+		LimitarCuerpoCargaDocumental(ctx)
+		ctx.Input.CopyBody(64 * 1024 * 1024)
+		next.ServeHTTP(w, ctx.Request)
+	})
+}
+
+func manejadorCargaDocumentalHTTPPrueba(procesados *atomic.Int32) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/v1/solicitudes/documentos/") &&
+			!strings.HasPrefix(r.URL.Path, "/v1/solicitud/oferta/documentos/") {
+			if _, err := io.Copy(io.Discard, r.Body); err != nil {
+				http.Error(w, "falló la lectura de la ruta ajena", http.StatusInternalServerError)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		cuerpo, err := io.ReadAll(r.Body)
+		if err != nil {
+			var errorTamano *http.MaxBytesError
+			if errors.As(err, &errorTamano) {
+				http.Error(w, "cuerpo demasiado grande", http.StatusRequestEntityTooLarge)
+				return
+			}
+			http.Error(w, "cuerpo ilegible", http.StatusBadRequest)
+			return
+		}
+		if len(cuerpo) > maxCuerpoCargaInformativa {
+			http.Error(w, "cuerpo demasiado grande", http.StatusRequestEntityTooLarge)
+			return
+		}
+
+		var entrada struct {
+			File string `json:"File"`
+		}
+		if err := json.Unmarshal(cuerpo, &entrada); err != nil {
+			http.Error(w, "JSON inválido", http.StatusBadRequest)
+			return
+		}
+		archivo, err := base64.StdEncoding.DecodeString(entrada.File)
+		if err != nil {
+			http.Error(w, "archivo Base64 inválido", http.StatusBadRequest)
+			return
+		}
+
+		procesados.Add(1)
+		digest := sha256.Sum256(archivo)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"SHA256": hex.EncodeToString(digest[:]),
+		})
+	})
+}
 
 type servicioDocumentoInformativoFalso struct {
 	llamado         bool
@@ -197,20 +260,132 @@ func TestCuerpoCargaPermiteUnArchivoDeCincoMiBEnBase64(t *testing.T) {
 	}
 }
 
-func TestLimitePrevioDeCargaAcotaCuerpoAntesDeCopiarlo(t *testing.T) {
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/v1/solicitudes/documentos/12",
-		strings.NewReader(strings.Repeat("x", maxCuerpoCargaInformativa+100)))
-	ctx := beecontext.NewContext()
-	ctx.Reset(rec, req)
-
-	LimitarCuerpoCargaDocumentoInformativo(ctx)
-	cuerpo, err := io.ReadAll(ctx.Request.Body)
-	if err == nil {
-		t.Fatal("se esperaba un error al alcanzar el límite del cuerpo")
+func TestCargaDocumentalHTTPEntregaIntegroArchivoDeCincoMiB(t *testing.T) {
+	archivo := make([]byte, 5*1024*1024)
+	for i := range archivo {
+		archivo[i] = byte((i * 31) % 251)
 	}
-	if len(cuerpo) != maxCuerpoCargaInformativa+1 {
-		t.Fatalf("se leyeron %d bytes; se esperaban como máximo %d",
-			len(cuerpo), maxCuerpoCargaInformativa+1)
+	digestEsperado := sha256.Sum256(archivo)
+	archivoBase64 := base64.StdEncoding.EncodeToString(archivo)
+
+	casos := []struct {
+		ruta    string
+		entrada any
+	}{
+		{
+			ruta: "/v1/solicitud/oferta/documentos/12/3/77",
+			entrada: models.DocumentoOfertaProveedorEntrada{
+				DocumentoRequeridoId: 5,
+				Nombre:               "anexo.pdf",
+				MimeType:             "application/pdf",
+				File:                 archivoBase64,
+			},
+		},
+		{
+			ruta: "/v1/solicitudes/documentos/12",
+			entrada: models.DocumentoInformativoEntrada{
+				Nombre:   "anexo.pdf",
+				MimeType: "application/pdf",
+				File:     archivoBase64,
+			},
+		},
+	}
+
+	var procesados atomic.Int32
+	servidor := httptest.NewServer(filtroCargaDocumentalHTTPPrueba(
+		manejadorCargaDocumentalHTTPPrueba(&procesados),
+	))
+	defer servidor.Close()
+
+	for _, caso := range casos {
+		t.Run(caso.ruta, func(t *testing.T) {
+			cuerpo, err := json.Marshal(caso.entrada)
+			if err != nil {
+				t.Fatalf("no se pudo serializar la carga: %v", err)
+			}
+			if len(cuerpo) > maxCuerpoCargaInformativa {
+				t.Fatalf("el cuerpo de %d bytes excede el límite %d",
+					len(cuerpo), maxCuerpoCargaInformativa)
+			}
+			respuesta, err := servidor.Client().Post(
+				servidor.URL+caso.ruta, "application/json", bytes.NewReader(cuerpo))
+			if err != nil {
+				t.Fatalf("falló la solicitud HTTP de prueba: %v", err)
+			}
+			defer respuesta.Body.Close()
+			if respuesta.StatusCode != http.StatusOK {
+				contenido, _ := io.ReadAll(respuesta.Body)
+				t.Fatalf("status=%d, se esperaba 200: %s",
+					respuesta.StatusCode, contenido)
+			}
+			var resultado struct {
+				SHA256 string
+			}
+			if err := json.NewDecoder(respuesta.Body).Decode(&resultado); err != nil {
+				t.Fatalf("no se pudo leer la respuesta: %v", err)
+			}
+			if resultado.SHA256 != hex.EncodeToString(digestEsperado[:]) {
+				t.Fatal("el handler recibió contenido distinto al archivo enviado")
+			}
+		})
+	}
+	if procesados.Load() != int32(len(casos)) {
+		t.Fatalf("se procesaron %d cargas; se esperaban %d",
+			procesados.Load(), len(casos))
+	}
+}
+
+func TestCargaDocumentalHTTPRechazaExcesoSinProcesarCuerpoTruncado(t *testing.T) {
+	cuerpo := []byte(`{"File":"` +
+		strings.Repeat("A", maxCuerpoCargaOferta+100) + `"}`)
+	for _, ruta := range []string{
+		"/v1/solicitud/oferta/documentos/12/3/77",
+		"/v1/solicitudes/documentos/12",
+	} {
+		t.Run(ruta, func(t *testing.T) {
+			var procesados atomic.Int32
+			servidor := httptest.NewServer(filtroCargaDocumentalHTTPPrueba(
+				manejadorCargaDocumentalHTTPPrueba(&procesados),
+			))
+			defer servidor.Close()
+
+			respuesta, err := servidor.Client().Post(
+				servidor.URL+ruta, "application/json", bytes.NewReader(cuerpo))
+			if err != nil {
+				t.Fatalf("falló la solicitud HTTP de prueba: %v", err)
+			}
+			defer respuesta.Body.Close()
+			if respuesta.StatusCode != http.StatusRequestEntityTooLarge {
+				contenido, _ := io.ReadAll(respuesta.Body)
+				t.Fatalf("status=%d, se esperaba 413: %s",
+					respuesta.StatusCode, contenido)
+			}
+			if procesados.Load() != 0 {
+				t.Fatal("se procesó un cuerpo excedido o truncado")
+			}
+		})
+	}
+}
+
+func TestCargaDocumentalHTTPNoLimitaRutasAjenaAlFlujo(t *testing.T) {
+	cuerpo := strings.NewReader(strings.Repeat("x", maxCuerpoCargaOferta+100))
+	var procesados atomic.Int32
+	servidor := httptest.NewServer(filtroCargaDocumentalHTTPPrueba(
+		manejadorCargaDocumentalHTTPPrueba(&procesados),
+	))
+	defer servidor.Close()
+
+	respuesta, err := servidor.Client().Post(
+		servidor.URL+"/v1/otra/operacion", "application/json", cuerpo)
+	if err != nil {
+		t.Fatalf("falló la solicitud HTTP de prueba: %v", err)
+	}
+	defer respuesta.Body.Close()
+	if respuesta.StatusCode != http.StatusNoContent {
+		contenido, _ := io.ReadAll(respuesta.Body)
+		t.Fatalf("status=%d, se esperaba 204: %s", respuesta.StatusCode, contenido)
+	}
+	if procesados.Load() != 0 {
+		t.Fatal("una ruta ajena al flujo fue procesada como carga documental")
 	}
 }

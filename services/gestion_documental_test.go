@@ -8,10 +8,11 @@ import (
 	"net/http"
 	"testing"
 
+	beego "github.com/beego/beego/v2/server/web"
 	"github.com/udistrital/cotizaciones_mid/models"
 )
 
-func TestGestionDocumentalCargaUsaElTipoDelGestorRecibido(t *testing.T) {
+func TestGestionDocumentalCargaUsaElTipoDelGestorConfigurado(t *testing.T) {
 	const tipoDocumentoGestor = 8501
 	var tipoRecibido int
 	var descripcionRecibida string
@@ -31,10 +32,12 @@ func TestGestionDocumentalCargaUsaElTipoDelGestorRecibido(t *testing.T) {
 		_, _ = io.WriteString(w, `{"Status":"200","res":{"Enlace":"uid-8501"}}`)
 	})
 	configurarHostsGestionDocumental(t, http.NotFoundHandler(), gestor)
+	if err := beego.AppConfig.Set(claveTipoDocumentoGestorCotizaciones, "8501"); err != nil {
+		t.Fatalf("no se pudo configurar el tipo documental del Gestor: %v", err)
+	}
 
 	enlace, err := NewGestionDocumentalService().CargarEnGestor(
 		context.Background(),
-		tipoDocumentoGestor,
 		models.GestionDocumentalEntrada{
 			Nombre:   "archivo.pdf",
 			MimeType: "application/pdf",
@@ -50,6 +53,38 @@ func TestGestionDocumentalCargaUsaElTipoDelGestorRecibido(t *testing.T) {
 		descripcionRecibida != "Descripción del consumidor" {
 		t.Fatalf("enlace=%q, tipo=%d, descripción=%q",
 			enlace, tipoRecibido, descripcionRecibida)
+	}
+}
+
+func TestTipoDocumentoGestorCotizacionesRequiereEnteroPositivo(t *testing.T) {
+	anterior, _ := beego.AppConfig.String(claveTipoDocumentoGestorCotizaciones)
+	t.Cleanup(func() {
+		_ = beego.AppConfig.Set(claveTipoDocumentoGestorCotizaciones, anterior)
+	})
+
+	for _, caso := range []struct {
+		nombre string
+		valor  string
+		valido bool
+	}{
+		{nombre: "configurado", valor: "208", valido: true},
+		{nombre: "ausente", valor: "", valido: false},
+		{nombre: "no numérico", valor: "abc", valido: false},
+		{nombre: "cero", valor: "0", valido: false},
+		{nombre: "negativo", valor: "-1", valido: false},
+	} {
+		t.Run(caso.nombre, func(t *testing.T) {
+			if err := beego.AppConfig.Set(claveTipoDocumentoGestorCotizaciones, caso.valor); err != nil {
+				t.Fatalf("no se pudo configurar el tipo documental del Gestor: %v", err)
+			}
+			id, err := tipoDocumentoGestorCotizacionesConfigurado()
+			if (err == nil) != caso.valido {
+				t.Fatalf("validez esperada=%v; id=%d; error=%v", caso.valido, id, err)
+			}
+			if caso.valido && id != 208 {
+				t.Fatalf("id=%d; se esperaba 208", id)
+			}
+		})
 	}
 }
 

@@ -61,6 +61,8 @@ const (
 	// GrupoOrdenador es el ordenador del gasto: aprueba o rechaza las
 	// modificaciones, adjudica y responde observaciones.
 	GrupoOrdenador GrupoRol = "ORDENADOR"
+	// GrupoProveedor identifica a los proveedores que consultan su propia oferta.
+	GrupoProveedor GrupoRol = "PROVEEDOR"
 )
 
 // Transicion es una fila de la tabla: desde qué estados se puede ejecutar la

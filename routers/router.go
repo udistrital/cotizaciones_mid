@@ -30,6 +30,8 @@ func init() {
 		beego.NSRouter("/solicitudes-cotizacion/oferentes/:solicitudId", &controllers.OferentesSolicitudController{}, "get:GetAll"),
 		beego.NSRouter("/solicitud", &controllers.SolicitudConsultaController{}, "get:GetAll"),
 		beego.NSRouter("/solicitud/estado/:idSolicitud", &controllers.EstadoSolicitudController{}, "post:Post"),
+		beego.NSRouter("/solicitud/oferta/documentos/contenido/:idSolicitud/:idProveedor/:idCotizacion/:idDocumentoCotizacion", &controllers.DocumentoOfertaProveedorController{}, "get:GetContent"),
+		beego.NSRouter("/solicitud/oferta/documentos/:idSolicitud/:idProveedor/:idCotizacion", &controllers.DocumentoOfertaProveedorController{}, "get:GetAll;post:Post"),
 		beego.NSRouter("/solicitud/oferta/:idSolicitud", &controllers.OfertaController{}, "get:GetAll"),
 		beego.NSRouter("/solicitud/oferta/:idSolicitud/:idProveedor", &controllers.OfertaController{}, "get:GetOne"),
 	)

@@ -240,6 +240,14 @@ func (s *OfertaService) autorizar(ctx context.Context, solicitudID int) (bool, e
 	if !rolEnGrupos(s.config.Roles, sesion.Roles, gruposConsultaOfertas) {
 		return false, errorSolicitud(http.StatusForbidden, msgRolNoAutorizado, nil)
 	}
+	return s.visibleTrasCierre(ctx, solicitudID, cabecera)
+}
+
+func (s *OfertaService) visibleTrasCierre(
+	ctx context.Context,
+	solicitudID int,
+	cabecera cabeceraOfertaCRUD,
+) (bool, error) {
 	estados, err := resolverEstadosSolicitud(ctx, s.parametros, s.config.TipoParametroEstadoSolicitud)
 	if err != nil {
 		return false, err
@@ -259,6 +267,81 @@ func (s *OfertaService) autorizar(ctx context.Context, solicitudID int) (bool, e
 		// Borrador, Cancelada o un estado fuera de la tabla de transiciones.
 		return false, errorSolicitud(http.StatusForbidden, msgOfertasNoDisponibles,
 			fmt.Errorf("la solicitud %d está en el estado %d (%q)", solicitudID, cabecera.EstadoId, codigo))
+	}
+}
+
+// autorizarOfertaPropia permite al proveedor autenticado consultar su propia
+// oferta después del cierre de la solicitud.
+func (s *OfertaService) autorizarOfertaPropia(
+	ctx context.Context,
+	solicitudID, proveedorID int,
+) (bool, error) {
+	if s.sesion == nil || s.config.Roles == nil {
+		return false, nil
+	}
+	sesion, err := s.sesion.Resolver(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !rolEnGrupos(s.config.Roles, sesion.Roles, []GrupoRol{GrupoProveedor}) {
+		return false, nil
+	}
+	if sesion.TerceroId <= 0 {
+		return false, errorSolicitud(http.StatusForbidden, msgProveedorOfertaNoAutorizado, nil)
+	}
+	proveedorAutenticado, err := proveedorPorTercero(ctx, sesion.TerceroId)
+	if err != nil {
+		return false, err
+	}
+	if proveedorAutenticado != proveedorID {
+		return false, errorSolicitud(http.StatusForbidden, msgProveedorOfertaNoAutorizado, nil)
+	}
+	if s.parametros == nil || s.config.TipoParametroEstadoSolicitud == "" {
+		return false, errorSolicitud(http.StatusInternalServerError, msgOfertaNoConfigurada,
+			errors.New("faltan Parámetros, la sesión o el tipo de parámetro del estado"))
+	}
+	if err := verificarMaestroActivo(ctx, solicitudID); err != nil {
+		return false, err
+	}
+	cabecera, err := consultarCabeceraOferta(ctx, solicitudID)
+	if err != nil {
+		return false, err
+	}
+	visibles, err := s.visibleTrasCierre(ctx, solicitudID, cabecera)
+	if err != nil {
+		return false, err
+	}
+	if !visibles {
+		return false, errorSolicitud(http.StatusForbidden, msgOfertaAntesDelCierre, nil)
+	}
+	invitacion, err := consultarInvitacionProveedor(ctx, solicitudID, proveedorAutenticado)
+	if err != nil {
+		return false, err
+	}
+	filtros := url.Values{
+		"query": {fmt.Sprintf(
+			"RelSolicitudCotizacionProveedorId.Id:%d,Activo:true",
+			invitacion.Id)},
+		"limit": {"2"},
+	}
+	ofertas, err := listarCRUD[ofertaCRUD](ctx, endpointOferta, filtros)
+	if err != nil {
+		return false, err
+	}
+	encontradas := 0
+	for _, oferta := range ofertas {
+		if oferta.Activo && oferta.RelSolicitudCotizacionProveedorId != nil &&
+			oferta.RelSolicitudCotizacionProveedorId.Id == invitacion.Id {
+			encontradas++
+		}
+	}
+	switch encontradas {
+	case 0:
+		return false, errorSolicitud(http.StatusNotFound, msgProveedorSinOferta, nil)
+	case 1:
+		return true, nil
+	default:
+		return false, errorSolicitud(http.StatusConflict, msgConsultarOfertas, nil)
 	}
 }
 
@@ -624,12 +707,18 @@ func (s *OfertaService) Obtener(ctx context.Context, solicitudID, proveedorID, v
 	case versionID < 0:
 		return models.OfertaDetalle{}, errorSolicitud(http.StatusBadRequest, msgVersionIDInvalido, nil)
 	}
-	visibles, err := s.autorizar(ctx, solicitudID)
+	propia, err := s.autorizarOfertaPropia(ctx, solicitudID, proveedorID)
 	if err != nil {
 		return models.OfertaDetalle{}, err
 	}
-	if !visibles {
-		return models.OfertaDetalle{}, errorSolicitud(http.StatusForbidden, msgOfertaAntesDelCierre, nil)
+	if !propia {
+		visibles, err := s.autorizar(ctx, solicitudID)
+		if err != nil {
+			return models.OfertaDetalle{}, err
+		}
+		if !visibles {
+			return models.OfertaDetalle{}, errorSolicitud(http.StatusForbidden, msgOfertaAntesDelCierre, nil)
+		}
 	}
 
 	invitacion, err := consultarInvitacionProveedor(ctx, solicitudID, proveedorID)
