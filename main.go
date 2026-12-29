@@ -45,10 +45,12 @@ func main() {
 		solicitud,
 		services.NewResolvedorClasificacion(parametros),
 	))
-	controllers.ConfigurarDocumentoRequeridoService(services.NewDocumentoRequeridoService(
-		configuracionDocumentoRequerido(),
-		parametros,
-	))
+	configEstadoSolicitud := configuracionDocumentoRequerido()
+
+	controllers.ConfigurarDocumentoRequeridoService(
+		services.NewDocumentoRequeridoService(configEstadoSolicitud, parametros),
+	)
+
 	controllers.ConfigurarSolicitudListadoService(services.NewSolicitudListadoService(
 		configuracionListadoSolicitudes(),
 		parametros,
@@ -86,6 +88,12 @@ func main() {
 		parametros,
 		sesion,
 	))
+
+	actividadEconomica := services.NewActividadEconomicaService(configEstadoSolicitud, parametros)
+	controllers.ConfigurarActividadEconomicaService(actividadEconomica)
+	controllers.ConfigurarBusquedaProveedoresService(
+		services.NewBusquedaProveedoresService(actividadEconomica),
+	)
 
 	if beego.BConfig.RunMode == "dev" {
 		beego.BConfig.WebConfig.DirectoryIndex = true
