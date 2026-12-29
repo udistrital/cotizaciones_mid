@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -32,9 +33,10 @@ type crudRutasFalso struct {
 	// desconecta simula escrituras recibidas cuyo resultado no llega al cliente.
 	desconecta map[string]bool
 	cuerpos    map[string]map[string]any
+	consultas  map[string][]url.Values
 	// consultas responde GET según un fragmento del parámetro query. Tiene
 	// prioridad sobre rutas.
-	consultas []consultaFiltro
+	respuestas []consultaFiltro
 	// cuerposTodos guarda cada cuerpo de escritura, en orden, por clave.
 	cuerposTodos map[string][]map[string]any
 }
@@ -55,7 +57,16 @@ func nuevoCRUDRutasFalso() *crudRutasFalso {
 		desconecta:   map[string]bool{},
 		cuerpos:      map[string]map[string]any{},
 		cuerposTodos: map[string][]map[string]any{},
+		consultas:    map[string][]url.Values{},
 	}
+}
+
+// Consultas devuelve los parámetros de consulta de cada llamada a una ruta,
+// en orden.
+func (f *crudRutasFalso) Consultas(clave string) []url.Values {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]url.Values(nil), f.consultas[clave]...)
 }
 
 // Responder fija la respuesta de una ruta. La clave es "METODO /ruta".
@@ -78,13 +89,13 @@ func (f *crudRutasFalso) ResponderConsulta(clave, fragmento string, estado int, 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	nueva := consultaFiltro{clave: clave, fragmento: fragmento, estado: estado, cuerpo: cuerpo}
-	for i, existente := range f.consultas {
+	for i, existente := range f.respuestas {
 		if existente.clave == clave && existente.fragmento == fragmento {
-			f.consultas[i] = nueva
+			f.respuestas[i] = nueva
 			return
 		}
 	}
-	f.consultas = append(f.consultas, nueva)
+	f.respuestas = append(f.respuestas, nueva)
 }
 
 // CuerposDe devuelve todos los cuerpos recibidos en una escritura, en orden.
@@ -148,6 +159,7 @@ func (f *crudRutasFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	desconecta := f.desconecta[clave]
 	indice := f.visitas[clave]
 	f.visitas[clave]++
+	f.consultas[clave] = append(f.consultas[clave], r.URL.Query())
 	if r.Method != http.MethodGet {
 		f.escrituras = append(f.escrituras, clave)
 		var cuerpo map[string]any
@@ -155,12 +167,12 @@ func (f *crudRutasFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.cuerpos[clave] = cuerpo
 		f.cuerposTodos[clave] = append(f.cuerposTodos[clave], cuerpo)
 	}
-	for _, consulta := range f.consultas {
-		if consulta.clave == clave && strings.Contains(r.URL.Query().Get("query"), consulta.fragmento) {
+	for _, respuesta := range f.respuestas {
+		if respuesta.clave == clave && strings.Contains(r.URL.Query().Get("query"), respuesta.fragmento) {
 			f.mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(consulta.estado)
-			_, _ = io.WriteString(w, consulta.cuerpo)
+			w.WriteHeader(respuesta.estado)
+			_, _ = io.WriteString(w, respuesta.cuerpo)
 			return
 		}
 	}

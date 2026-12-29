@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/udistrital/cotizaciones_mid/models"
 )
@@ -37,6 +38,7 @@ const (
 	msgListadoTipoInvalido          = "El parámetro tipo debe ser BIEN, SERVICIO o BIENES_SERVICIOS"
 	msgListadoPaginaInvalida        = "El parámetro pagina debe ser un entero no negativo"
 	msgListadoTamanioInvalido       = "El parámetro tamanio debe ser un entero entre 1 y 100"
+	msgListadoBusquedaInvalida      = "La búsqueda no puede contener comas"
 	msgListadoConsultar             = "No fue posible consultar las solicitudes de cotización"
 	msgListadoIntegridad            = "No fue posible listar las solicitudes por un conflicto de integridad de versiones"
 	msgListadoConsultarCatalogo     = "No fue posible consultar los catálogos de la solicitud"
@@ -50,9 +52,17 @@ type ResolvedorCatalogo interface {
 	ResolverCatalogo(ctx context.Context, tipo string) (map[int]string, error)
 }
 
-// SolicitudListadoConfig reúne el tipo de Parámetros del estado de solicitud.
+// SolicitudListadoConfig reúne el tipo de Parámetros del estado de solicitud y
+// la configuración del listado del proveedor.
 type SolicitudListadoConfig struct {
-	TipoParametroEstadoSolicitud string
+	TipoParametroEstadoSolicitud     string
+	TipoParametroEstadoPostulacion   string
+	DiasObservacionNoAdjudicada      int
+	DiasHabilesObservacionAdjudicada int
+	CalendarioFestivosURL            string
+	// Ahora devuelve la hora actual. Si es nil se usa time.Now; las pruebas lo
+	// fijan para controlar el cierre de la solicitud y los plazos.
+	Ahora func() time.Time
 }
 
 // SolicitudListadoFiltros contiene los filtros y la paginación normalizados

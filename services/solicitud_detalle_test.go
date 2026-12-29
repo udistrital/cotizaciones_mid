@@ -135,7 +135,7 @@ func prepararCRUDDetalle(t *testing.T) *crudRutasFalso {
 	crud.Responder("GET /v1/hist_det_solicitud_cotizacion", http.StatusOK, `{"Success":true,"Status":"200","Data":[{}],"Total":0}`)
 	crud.Responder("GET /v1/rel_hist_mst_det_solicitud_cotizacion", http.StatusOK, `{"Success":true,"Status":"200","Data":[{"Id":1,"DetalleId":{"Id":501},"Activo":true}],"Total":1}`)
 	crud.Responder("GET /v1/hist_det_solicitud_cotizacion/501", http.StatusOK, `{"Success":true,"Status":"200","Data":{"Id":501,"DetSolicitudCotizacionId":7,"Nombre":"Monitor 27 IPS","Descripcion":"Panel UHD","TipoBienServicioId":8213,"UnidadMedidaId":8216,"Cantidad":12.5,"RegistroActual":true,"TipoRegistro":"REGISTRO_MANUAL","Activo":true}}`)
-	crud.Responder("GET /v1/forma_pago", http.StatusOK, `{"Success":true,"Status":"200","Data":[{"Id":1,"TipoFormaPagoId":8304,"Condicion":"Entrega parcial","PorcentajePago":50,"Activo":true}],"Total":1}`)
+	crud.Responder("GET /v1/forma_pago/", http.StatusOK, `{"Success":true,"Status":"200","Data":[{"Id":1,"TipoFormaPagoId":8304,"Condicion":"Entrega parcial","PorcentajePago":50,"Activo":true}],"Total":1}`)
 	crud.Responder("GET /v1/solicitud_cotizacion_actividad_economica", http.StatusOK, `{"Success":true,"Status":"200","Data":[{"Id":1,"ActividadEconomicaId":8401,"Activo":true}],"Total":1}`)
 	crud.Responder("GET /v1/solicitud_cotizacion_nucleo_basico", http.StatusOK, `{"Success":true,"Status":"200","Data":[{"Id":1,"NucleoBasicoId":8402,"Activo":true}],"Total":1}`)
 	crud.Responder("GET /v1/documento_requerido", http.StatusOK, `{"Success":true,"Status":"200","Data":[{"Id":1,"SolicitudCotizacionId":{"Id":10},"TipoDocumentoId":8501,"Descripcion":"RUT actualizado","Obligatorio":true,"Activo":true}],"Total":1}`)
@@ -316,7 +316,7 @@ func TestObtenerDetalleErrorCRUDRelacion(t *testing.T) {
 	crud.Responder("GET /v1/hist_mst_solicitud_cotizacion", http.StatusOK, versionDetalleJSON())
 	crud.Responder("GET /v1/hist_det_solicitud_cotizacion", http.StatusOK, `{"Success":true,"Status":"200","Data":[{}],"Total":0}`)
 	crud.Responder("GET /v1/hist_det_solicitud_cotizacion", http.StatusOK, `{"Success":true,"Status":"200","Data":[{}],"Total":0}`)
-	crud.Responder("GET /v1/forma_pago", http.StatusInternalServerError, `{"Success":false,"Status":"500","Data":null}`)
+	crud.Responder("GET /v1/forma_pago/", http.StatusInternalServerError, `{"Success":false,"Status":"500","Data":null}`)
 	nuevoCRUDRutas(t, crud)
 	servicio := nuevoServicioDetallePrueba(t)
 
