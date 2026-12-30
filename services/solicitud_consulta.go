@@ -184,29 +184,11 @@ func completarNumerosVersion(ctx context.Context, solicitudes []models.Solicitud
 	for _, s := range solicitudes {
 		raices = append(raices, s.SolicitudId)
 	}
-	raices = idsUnicos(raices)
-	if len(raices) == 0 {
-		return nil
-	}
-	filtros := url.Values{
-		"query":  {fmt.Sprintf("MstSolicitudCotizacionId.Id__in:%s,Activo:true", unirIDs(raices))},
-		"sortby": {"Id"},
-		"order":  {"asc"},
-		"limit":  {"0"},
-	}
-	var raw json.RawMessage
-	ok, status, err := GetAllCotizaciones(ctx, endpointCabeceraSolicitud, filtros, &raw)
-	if !ok {
-		if status == http.StatusNotFound {
-			return nil
-		}
-		return errorSolicitud(http.StatusBadGateway, msgListarSolicitudes, err)
-	}
-	lista, err := decodeAPIListWithTotal[histSolicitud](raw)
+	versiones, _, err := consultarVersionesRaices(ctx, raices)
 	if err != nil {
 		return errorSolicitud(http.StatusBadGateway, msgListarSolicitudes, err)
 	}
-	resumenes := numerarVersionesPorRaiz(lista.Data)
+	resumenes := numerarVersionesPorRaiz(versiones)
 	for i := range solicitudes {
 		resumen, ok := resumenes[solicitudes[i].SolicitudId]
 		if !ok {

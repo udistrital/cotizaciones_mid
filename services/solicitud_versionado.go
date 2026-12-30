@@ -1,6 +1,11 @@
 package services
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
 	"sort"
 )
 
@@ -114,6 +119,35 @@ func numerarVersionesPorRaiz(versiones []histSolicitud) map[int]resumenVersiones
 		}
 	}
 	return resultado
+}
+
+// consultarVersionesRaices lee en un solo lote todas las versiones activas de
+// las solicitudes raíz indicadas. Devuelve el status HTTP del CRUD cuando falla
+// para que cada listado traduzca el error con su propio mensaje público.
+func consultarVersionesRaices(ctx context.Context, raices []int) ([]histSolicitud, int, error) {
+	ids := idsUnicos(raices)
+	if len(ids) == 0 {
+		return nil, http.StatusOK, nil
+	}
+	filtros := url.Values{
+		"query":  {fmt.Sprintf("MstSolicitudCotizacionId.Id__in:%s,Activo:true", unirIDs(ids))},
+		"sortby": {"Id"},
+		"order":  {"asc"},
+		"limit":  {"0"},
+	}
+	var raw json.RawMessage
+	ok, status, err := GetAllCotizaciones(ctx, endpointCabeceraSolicitud, filtros, &raw)
+	if !ok {
+		if status == http.StatusNotFound {
+			return nil, http.StatusOK, nil
+		}
+		return nil, status, err
+	}
+	lista, err := decodeAPIListWithTotal[histSolicitud](raw)
+	if err != nil {
+		return nil, status, err
+	}
+	return lista.Data, status, nil
 }
 
 func textoFechaOrden(fecha *string) string {
