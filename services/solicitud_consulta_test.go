@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync"
 	"testing"
 
@@ -19,11 +20,13 @@ import (
 // crudListadoFalso simula el GET de hist_mst_solicitud_cotizacion y guarda
 // la consulta recibida.
 type crudListadoFalso struct {
-	mu       sync.Mutex
-	status   int // 0 = 200
-	cuerpo   string
-	consulta url.Values
-	llamadas int
+	mu               sync.Mutex
+	status           int // 0 = 200
+	cuerpo           string
+	cuerpoVersiones  string
+	consulta         url.Values
+	consultasVersion []url.Values
+	llamadas         int
 }
 
 func (f *crudListadoFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -35,9 +38,20 @@ func (f *crudListadoFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.llamadas++
-	f.consulta = r.URL.Query()
+	consulta := r.URL.Query()
+	if strings.Contains(consulta.Get("query"), "MstSolicitudCotizacionId.Id__in:") {
+		f.consultasVersion = append(f.consultasVersion, consulta)
+		cuerpo := f.cuerpoVersiones
+		if cuerpo == "" {
+			cuerpo = `{"Success":true,"Data":[],"Total":0}`
+		}
+		_, _ = io.WriteString(w, cuerpo)
+		return
+	}
+	f.consulta = consulta
 	if f.status != 0 {
 		w.WriteHeader(f.status)
+		return
 	}
 	_, _ = io.WriteString(w, f.cuerpo)
 }
@@ -92,6 +106,31 @@ func TestListarSolicitudesDevuelveVigentesConCodigo(t *testing.T) {
 	if q.Get("query") != consultaVersionesVigente+",EstadoId__in:101|102|103|104|105|106|107|108|109|110|111|112|113" || q.Get("limit") != "10" || q.Get("offset") != "0" ||
 		q.Get("sortby") != "FechaModificacion,Id" || q.Get("order") != "desc,desc" {
 		t.Fatalf("consulta inesperada al CRUD: %v", q)
+	}
+}
+
+func TestListarSolicitudesIncluyeNumeroYCantidadDeVersiones(t *testing.T) {
+	crud := &crudListadoFalso{
+		cuerpo: fmt.Sprintf(`{"Success":true,"Data":[%s],"Total":1}`,
+			filaVersion(30, 3, idsEstadoPrueba[EstadoEnviada], true, true, true)),
+		cuerpoVersiones: fmt.Sprintf(`{"Success":true,"Data":[%s,%s],"Total":2}`,
+			versionHistorialJSON(20, 3, idsEstadoPrueba[EstadoEnviada], false, 0, "2026-12-01T09:00:00-05:00", 100),
+			versionHistorialJSON(30, 3, idsEstadoPrueba[EstadoEnviada], true, 20, "2026-12-10T09:00:00-05:00", 100),
+		),
+	}
+	nuevoCRUDListadoFalso(t, crud)
+
+	listado, err := nuevoListado().Listar(context.Background(), models.FiltroSolicitudes{})
+	if err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	if len(listado.Solicitudes) != 1 || listado.Solicitudes[0].NumeroVersion != 2 ||
+		listado.Solicitudes[0].CantidadVersiones != 2 {
+		t.Fatalf("versión de la fila inesperada: %+v", listado.Solicitudes)
+	}
+	if len(crud.consultasVersion) != 1 ||
+		crud.consultasVersion[0].Get("query") != "MstSolicitudCotizacionId.Id__in:3,Activo:true" {
+		t.Fatalf("consulta de versiones inesperada: %+v", crud.consultasVersion)
 	}
 }
 
