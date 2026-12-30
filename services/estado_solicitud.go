@@ -55,11 +55,23 @@ type EstadoSolicitudService struct {
 	config     EstadoSolicitudConfig
 	parametros ResolvedorParametros
 	sesion     ResolvedorSesion
+	validador  ValidadorCompletitudEnvio
 }
 
-// NewEstadoSolicitudService crea el service de cambio de estado.
-func NewEstadoSolicitudService(config EstadoSolicitudConfig, parametros ResolvedorParametros, sesion ResolvedorSesion) *EstadoSolicitudService {
-	return &EstadoSolicitudService{config: config, parametros: parametros, sesion: sesion}
+// NewEstadoSolicitudService crea el service de cambio de estado. El validador
+// de completitud es opcional para conservar las pruebas de transiciones que no
+// necesitan el expediente completo.
+func NewEstadoSolicitudService(
+	config EstadoSolicitudConfig,
+	parametros ResolvedorParametros,
+	sesion ResolvedorSesion,
+	validadores ...ValidadorCompletitudEnvio,
+) *EstadoSolicitudService {
+	var validador ValidadorCompletitudEnvio
+	if len(validadores) > 0 {
+		validador = validadores[0]
+	}
+	return &EstadoSolicitudService{config: config, parametros: parametros, sesion: sesion, validador: validador}
 }
 
 // estadoHistCRUD es la porción del historial de estados que usa el MID.
@@ -142,6 +154,15 @@ func (s *EstadoSolicitudService) CambiarEstado(
 		return models.CambioEstado{}, errorSolicitud(http.StatusBadRequest, msgJustificacionCorta, nil)
 	}
 	destinoID := estados[transicion.Destino]
+
+	// El envío a proveedores exige que el expediente persistido esté completo.
+	// Se valida después del rol y la transición para no exponer el detalle a
+	// usuarios sin permiso o estados inválidos.
+	if accion == AccionEnviar {
+		if err := validarEnvioPersistido(ctx, s.validador, solicitudID, cabecera.Id); err != nil {
+			return models.CambioEstado{}, err
+		}
+	}
 
 	// 1. Cambia el estado de la versión vigente. El PUT del CRUD conserva los
 	// campos que no se envían.

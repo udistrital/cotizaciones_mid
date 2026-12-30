@@ -84,15 +84,8 @@ func (s *ActividadEconomicaService) Registrar(
 		return models.ActividadEconomica{}, err
 	}
 
-	var parametro struct {
-		Data *parametroActividadCRUD `json:"Data"`
-	}
-	ok, status, err := GetOneParametros(
-		ctx,
-		fmt.Sprintf("parametro/%d", entrada.ActividadEconomicaId),
-		&parametro,
-	)
-	if !ok {
+	parametro, status, err := obtenerParametroConTipo(ctx, entrada.ActividadEconomicaId)
+	if err != nil {
 		if status == http.StatusNotFound {
 			return models.ActividadEconomica{}, errorActividad(
 				http.StatusBadRequest, "La actividad económica no existe", err,
@@ -102,11 +95,11 @@ func (s *ActividadEconomicaService) Registrar(
 			http.StatusBadGateway, "No fue posible validar la actividad económica", err,
 		)
 	}
-	if parametro.Data == nil ||
-		parametro.Data.Id != entrada.ActividadEconomicaId ||
-		!parametro.Data.Activo ||
-		parametro.Data.TipoParametroId == nil ||
-		parametro.Data.TipoParametroId.CodigoAbreviacion != tipoParametroCIIU {
+	if parametro == nil ||
+		parametro.Id != entrada.ActividadEconomicaId ||
+		!parametro.Activo ||
+		parametro.TipoParametroId == nil ||
+		parametro.TipoParametroId.CodigoAbreviacion != tipoParametroCIIU {
 		return models.ActividadEconomica{}, errorActividad(
 			http.StatusBadRequest, "La actividad económica debe ser un parámetro CIIU activo",
 			nil,
@@ -137,7 +130,7 @@ func (s *ActividadEconomicaService) Registrar(
 	var respuesta struct {
 		Data actividadEconomicaCRUD `json:"Data"`
 	}
-	ok, _, err = PostCotizaciones(
+	ok, _, err := PostCotizaciones(
 		ctx, endpointActividadEconomica, payload, &respuesta,
 	)
 	if !ok {

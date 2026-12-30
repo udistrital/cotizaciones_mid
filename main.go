@@ -98,6 +98,7 @@ func main() {
 			},
 			parametros,
 			sesion,
+			services.NewValidacionEnvioService(parametros),
 		),
 	)
 
@@ -124,6 +125,9 @@ func main() {
 	controllers.ConfigurarActividadEconomicaService(actividadEconomica)
 	controllers.ConfigurarBusquedaProveedoresService(
 		services.NewBusquedaProveedoresService(actividadEconomica),
+	)
+	controllers.ConfigurarNucleoBasicoService(
+		services.NewNucleoBasicoService(configEstadoSolicitud, parametros),
 	)
 
 	if beego.BConfig.RunMode == "dev" {
