@@ -27,6 +27,8 @@ func init() {
 		beego.NSRouter("/solicitudes/documentos/:idSolicitud", &controllers.DocumentoInformativoController{}, "get:GetAll;post:Post"),
 		beego.NSRouter("/documento/solicitud/:idSolicitud", &controllers.DocumentoRequeridoController{}, "get:GetAll;post:Post"),
 		beego.NSRouter("/actividad_economica/solicitud/:idSolicitud", &controllers.ActividadEconomicaController{}, "get:GetAll;post:Post"),
+		beego.NSRouter("/nucleo_basico/solicitud/:idSolicitud", &controllers.NucleoBasicoController{}, "get:GetAll;post:Post"),
+		beego.NSRouter("/nucleo_basico/solicitud/:idSolicitud/:idNucleo", &controllers.NucleoBasicoController{}, "delete:Delete"),
 		beego.NSRouter("/proveedores/actividad_economica/solicitud/:idSolicitud", &controllers.BusquedaProveedoresController{}, "get:GetAll"),
 		beego.NSRouter("/proveedores/actividad_economica/solicitud/archivo/:idSolicitud", &controllers.BusquedaProveedoresController{}, "get:GetArchivo"),
 		beego.NSRouter("/documento/solicitud/:idSolicitud/:idDocumento", &controllers.DocumentoRequeridoController{}, "put:Put;delete:Delete"),
