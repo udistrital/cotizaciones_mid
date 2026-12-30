@@ -165,6 +165,7 @@ func TestRutasNuevasValidanIdentificadorAntesDelCRUD(t *testing.T) {
 		{http.MethodGet, "/v1/solicitudes-cotizacion/oferentes/0"},
 		{http.MethodGet, "/v1/solicitud/oferta/documentos/0/3/77"},
 		{http.MethodGet, "/v1/solicitud/oferta/documentos/contenido/35/3/77/0"},
+		{http.MethodGet, "/v1/solicitudes-cotizacion/proveedor/0"},
 	}
 	for _, caso := range casos {
 		t.Run(caso.metodo+" "+caso.ruta, func(t *testing.T) {

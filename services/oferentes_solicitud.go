@@ -879,14 +879,6 @@ func listaContieneSoloObjetoVacio(lista []json.RawMessage) bool {
 	return len(objeto) == 0
 }
 
-func unirIDs(ids []int) string {
-	partes := make([]string, len(ids))
-	for i, id := range ids {
-		partes[i] = strconv.Itoa(id)
-	}
-	return strings.Join(partes, "|")
-}
-
 func conjuntoIDs(ids []int) map[int]struct{} {
 	resultado := make(map[int]struct{}, len(ids))
 	for _, id := range ids {
