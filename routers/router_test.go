@@ -22,6 +22,113 @@ func servirRuta(metodo, ruta, cuerpo string) *httptest.ResponseRecorder {
 	return rec
 }
 
+type servicioConsultaSolicitudRutaFalso struct {
+	llamadas int
+	filtro   models.FiltroSolicitudes
+	listado  models.ListadoSolicitudes
+	err      error
+}
+
+func (f *servicioConsultaSolicitudRutaFalso) Listar(
+	_ context.Context,
+	filtro models.FiltroSolicitudes,
+) (models.ListadoSolicitudes, error) {
+	f.llamadas++
+	f.filtro = filtro
+	return f.listado, f.err
+}
+
+type servicioEstadoSolicitudRutaFalso struct {
+	llamadas    int
+	solicitudID int
+	entrada     models.CambioEstadoEntrada
+	cambio      models.CambioEstado
+	err         error
+}
+
+func (f *servicioEstadoSolicitudRutaFalso) CambiarEstado(
+	_ context.Context,
+	solicitudID int,
+	entrada models.CambioEstadoEntrada,
+) (models.CambioEstado, error) {
+	f.llamadas++
+	f.solicitudID = solicitudID
+	f.entrada = entrada
+	return f.cambio, f.err
+}
+
+type servicioOfertaRutaFalso struct {
+	llamadasListar  int
+	llamadasObtener int
+	solicitudID     int
+	proveedorID     int
+	versionID       int
+	listado         models.ListadoOfertas
+	detalle         models.OfertaDetalle
+	err             error
+}
+
+func (f *servicioOfertaRutaFalso) Listar(
+	_ context.Context,
+	solicitudID int,
+) (models.ListadoOfertas, error) {
+	f.llamadasListar++
+	f.solicitudID = solicitudID
+	return f.listado, f.err
+}
+
+func (f *servicioOfertaRutaFalso) Obtener(
+	_ context.Context,
+	solicitudID, proveedorID, versionID int,
+) (models.OfertaDetalle, error) {
+	f.llamadasObtener++
+	f.solicitudID = solicitudID
+	f.proveedorID = proveedorID
+	f.versionID = versionID
+	return f.detalle, f.err
+}
+
+func (f *servicioOfertaRutaFalso) ObtenerPropia(
+	context.Context, int, int,
+) (models.OfertaDetalle, error) {
+	return f.detalle, f.err
+}
+
+func (f *servicioOfertaRutaFalso) Registrar(
+	context.Context, int, models.OfertaRegistro,
+) (models.OfertaDetalle, error) {
+	return f.detalle, f.err
+}
+
+func (f *servicioOfertaRutaFalso) Actualizar(
+	context.Context, int, models.OfertaActualizacion,
+) (models.OfertaDetalle, error) {
+	return f.detalle, f.err
+}
+
+func (f *servicioOfertaRutaFalso) CambiarEstado(
+	context.Context, int, models.CambioEstadoOfertaEntrada,
+) (models.CambioEstadoOferta, error) {
+	return models.CambioEstadoOferta{}, f.err
+}
+
+func configurarServiciosRutasRecuperadas(
+	t *testing.T,
+	consulta *servicioConsultaSolicitudRutaFalso,
+	estado *servicioEstadoSolicitudRutaFalso,
+	oferta *servicioOfertaRutaFalso,
+) {
+	t.Helper()
+	controllers.ConfigurarSolicitudConsultaService(consulta)
+	controllers.ConfigurarEstadoSolicitudService(estado)
+	controllers.ConfigurarOfertaService(oferta)
+	t.Cleanup(func() {
+		controllers.ConfigurarSolicitudConsultaService(nil)
+		controllers.ConfigurarEstadoSolicitudService(nil)
+		controllers.ConfigurarOfertaService(nil)
+	})
+}
+
 // registroServicioDetalle reemplaza el servicio de ítems y guarda la operación y los
 // identificadores que recibe desde el enrutador.
 type registroServicioDetalle struct {
@@ -79,6 +186,8 @@ func TestRutasNuevasValidanIdentificadorAntesDelCRUD(t *testing.T) {
 		{http.MethodDelete, "/v1/solicitud/detalle/0/1"},
 		{http.MethodPost, "/v1/solicitud/detalle/cargue-masivo/0"},
 		{http.MethodPost, "/v1/solicitud/cancelar/0"},
+		{http.MethodGet, "/v1/solicitudes-cotizacion/oferentes/0"},
+		{http.MethodGet, "/v1/solicitud/versiones/0"},
 		{http.MethodGet, "/v1/solicitudes-cotizacion/proveedor/0"},
 	}
 	for _, caso := range casos {
@@ -86,6 +195,29 @@ func TestRutasNuevasValidanIdentificadorAntesDelCRUD(t *testing.T) {
 			rec := servirRuta(caso.metodo, caso.ruta, "")
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("respuesta %d, se esperaba %d", rec.Code, http.StatusBadRequest)
+			}
+		})
+	}
+}
+
+func TestRutasSolicitudYConsultaOferentesConservadas(t *testing.T) {
+	casos := []struct {
+		metodo string
+		ruta   string
+		cuerpo string
+	}{
+		{http.MethodPost, "/v1/solicitud", ""},
+		{http.MethodGet, "/v1/solicitud/0", ""},
+		{http.MethodPut, "/v1/solicitud/0", ""},
+		{http.MethodPost, "/v1/solicitud/cancelar/0", ""},
+		{http.MethodGet, "/v1/solicitudes-cotizacion/oferentes/0", ""},
+	}
+	for _, caso := range casos {
+		t.Run(caso.metodo+" "+caso.ruta, func(t *testing.T) {
+			rec := servirRuta(caso.metodo, caso.ruta, caso.cuerpo)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("respuesta %d, se esperaba %d para una ruta conservada",
+					rec.Code, http.StatusBadRequest)
 			}
 		})
 	}
@@ -104,6 +236,7 @@ func TestRutasAnterioresNoExisten(t *testing.T) {
 		{http.MethodDelete, "/v1/solicitud/0/detalle/1"},
 		{http.MethodPost, "/v1/solicitud/0/detalle/cargue-masivo"},
 		{http.MethodPost, "/v1/solicitud/0/cancelar"},
+		{http.MethodGet, "/v1/solicitudes-cotizacion/0/oferentes"},
 	}
 	for _, caso := range casos {
 		t.Run(caso.metodo+" "+caso.ruta, func(t *testing.T) {
@@ -226,5 +359,193 @@ func TestRutaOfertaPropiaNoSeConfundeConElDetalle(t *testing.T) {
 	if rec := servirRuta(http.MethodGet, "/v1/solicitud/oferta/35/1001", ""); rec.Code != http.StatusOK ||
 		falso.metodo != "Obtener" || falso.solicitudID != 35 || falso.proveedorID != 1001 {
 		t.Fatalf("detalle: status=%d método=%q solicitud=%d proveedor=%d", rec.Code, falso.metodo, falso.solicitudID, falso.proveedorID)
+	}
+}
+
+func TestRutasSolicitudRecuperadasDespachanAlServicioCorrecto(t *testing.T) {
+	t.Run("GET /solicitud", func(t *testing.T) {
+		consulta := &servicioConsultaSolicitudRutaFalso{
+			listado: models.ListadoSolicitudes{Solicitudes: []models.SolicitudResumen{}, Total: 0},
+		}
+		configurarServiciosRutasRecuperadas(
+			t, consulta, &servicioEstadoSolicitudRutaFalso{}, &servicioOfertaRutaFalso{})
+
+		rec := servirRuta(
+			http.MethodGet,
+			"/v1/solicitud?vigencia=2026&estado=BORRADOR&busqueda=papel&solicitudId=42&numero=SOL-2026-0042&limit=20&offset=40",
+			"",
+		)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("respuesta %d, se esperaba 200: %s", rec.Code, rec.Body.String())
+		}
+		esperado := models.FiltroSolicitudes{
+			Vigencia: 2026, Estado: "BORRADOR", Busqueda: "papel",
+			SolicitudId: 42, Numero: "SOL-2026-0042", Limit: 20, Offset: 40,
+		}
+		if consulta.llamadas != 1 || consulta.filtro != esperado {
+			t.Fatalf("servicio llamado %d veces con filtro %+v; se esperaba una vez con %+v",
+				consulta.llamadas, consulta.filtro, esperado)
+		}
+	})
+
+	t.Run("POST /solicitud/estado/:idSolicitud", func(t *testing.T) {
+		estado := &servicioEstadoSolicitudRutaFalso{
+			cambio: models.CambioEstado{SolicitudId: 42, VersionId: 77, Accion: "ENVIAR"},
+		}
+		configurarServiciosRutasRecuperadas(
+			t, &servicioConsultaSolicitudRutaFalso{}, estado, &servicioOfertaRutaFalso{})
+
+		cuerpo := `{"Accion":"ENVIAR","EstadoActualId":3,"Justificacion":"Motivo de prueba"}`
+		rec := servirRuta(http.MethodPost, "/v1/solicitud/estado/42", cuerpo)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("respuesta %d, se esperaba 200: %s", rec.Code, rec.Body.String())
+		}
+		esperado := models.CambioEstadoEntrada{
+			Accion: "ENVIAR", EstadoActualId: 3, Justificacion: "Motivo de prueba",
+		}
+		if estado.llamadas != 1 || estado.solicitudID != 42 || estado.entrada != esperado {
+			t.Fatalf("servicio recibió llamadas=%d solicitud=%d entrada=%+v",
+				estado.llamadas, estado.solicitudID, estado.entrada)
+		}
+	})
+
+	t.Run("GET /solicitud/oferta/:idSolicitud", func(t *testing.T) {
+		oferta := &servicioOfertaRutaFalso{
+			listado: models.ListadoOfertas{SolicitudId: 42, Invitaciones: []models.InvitacionOferta{}},
+		}
+		configurarServiciosRutasRecuperadas(
+			t, &servicioConsultaSolicitudRutaFalso{}, &servicioEstadoSolicitudRutaFalso{}, oferta)
+
+		rec := servirRuta(http.MethodGet, "/v1/solicitud/oferta/42", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("respuesta %d, se esperaba 200: %s", rec.Code, rec.Body.String())
+		}
+		if oferta.llamadasListar != 1 || oferta.solicitudID != 42 {
+			t.Fatalf("Listar recibió llamadas=%d solicitud=%d",
+				oferta.llamadasListar, oferta.solicitudID)
+		}
+	})
+
+	t.Run("GET /solicitud/oferta/:idSolicitud/:idProveedor", func(t *testing.T) {
+		oferta := &servicioOfertaRutaFalso{
+			detalle: models.OfertaDetalle{SolicitudId: 42, ProveedorId: 7},
+		}
+		configurarServiciosRutasRecuperadas(
+			t, &servicioConsultaSolicitudRutaFalso{}, &servicioEstadoSolicitudRutaFalso{}, oferta)
+
+		rec := servirRuta(http.MethodGet, "/v1/solicitud/oferta/42/7?version=9", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("respuesta %d, se esperaba 200: %s", rec.Code, rec.Body.String())
+		}
+		if oferta.llamadasObtener != 1 || oferta.solicitudID != 42 ||
+			oferta.proveedorID != 7 || oferta.versionID != 9 {
+			t.Fatalf("Obtener recibió llamadas=%d solicitud=%d proveedor=%d versión=%d",
+				oferta.llamadasObtener, oferta.solicitudID, oferta.proveedorID, oferta.versionID)
+		}
+	})
+}
+
+func TestRutasSolicitudRecuperadasValidanParametrosAntesDelServicio(t *testing.T) {
+	consulta := &servicioConsultaSolicitudRutaFalso{}
+	estado := &servicioEstadoSolicitudRutaFalso{}
+	oferta := &servicioOfertaRutaFalso{}
+	configurarServiciosRutasRecuperadas(t, consulta, estado, oferta)
+
+	casos := []struct {
+		metodo string
+		ruta   string
+		cuerpo string
+	}{
+		{http.MethodGet, "/v1/solicitud?limit=no-es-entero", ""},
+		{http.MethodGet, "/v1/solicitud?solicitudId=no-es-entero", ""},
+		{http.MethodPost, "/v1/solicitud/estado/0", `{"Accion":"ENVIAR","EstadoActualId":1}`},
+		{http.MethodPost, "/v1/solicitud/estado/no-es-entero", `{"Accion":"ENVIAR","EstadoActualId":1}`},
+		{http.MethodGet, "/v1/solicitud/oferta/0", ""},
+		{http.MethodGet, "/v1/solicitud/oferta/42/no-es-entero", ""},
+		{http.MethodGet, "/v1/solicitud/oferta/42/0", ""},
+		{http.MethodGet, "/v1/solicitud/oferta/42/7?version=no-es-entero", ""},
+	}
+	for _, caso := range casos {
+		t.Run(caso.metodo+" "+caso.ruta, func(t *testing.T) {
+			rec := servirRuta(caso.metodo, caso.ruta, caso.cuerpo)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("respuesta %d, se esperaba 400: %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+	if consulta.llamadas != 0 || estado.llamadas != 0 ||
+		oferta.llamadasListar != 0 || oferta.llamadasObtener != 0 {
+		t.Fatalf("un servicio recibió parámetros inválidos: consulta=%d estado=%d ofertas=%d/%d",
+			consulta.llamadas, estado.llamadas, oferta.llamadasListar, oferta.llamadasObtener)
+	}
+}
+
+func TestRutasSolicitudRecuperadasRechazanMetodosYRutasIncorrectas(t *testing.T) {
+	consulta := &servicioConsultaSolicitudRutaFalso{}
+	estado := &servicioEstadoSolicitudRutaFalso{}
+	oferta := &servicioOfertaRutaFalso{}
+	configurarServiciosRutasRecuperadas(t, consulta, estado, oferta)
+
+	casos := []struct {
+		metodo string
+		ruta   string
+		cuerpo string
+	}{
+		{http.MethodPut, "/v1/solicitud", ""},
+		{http.MethodGet, "/v1/solicitud/estado/42", ""},
+		{http.MethodDelete, "/v1/solicitud/estado/42", ""},
+		// POST /solicitud/oferta/:id es el registro de la oferta (issue 116).
+		{http.MethodPost, "/v1/solicitud/oferta/42/7", ""},
+		{http.MethodGet, "/v1/solicitud/estado/42/extra", ""},
+		{http.MethodGet, "/v1/solicitud/oferta/42/7/extra", ""},
+	}
+	for _, caso := range casos {
+		t.Run(caso.metodo+" "+caso.ruta, func(t *testing.T) {
+			rec := servirRuta(caso.metodo, caso.ruta, caso.cuerpo)
+			if rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+				t.Fatalf("respuesta %d, se esperaba rechazo 404/405: %s",
+					rec.Code, rec.Body.String())
+			}
+		})
+	}
+	if consulta.llamadas != 0 || estado.llamadas != 0 ||
+		oferta.llamadasListar != 0 || oferta.llamadasObtener != 0 {
+		t.Fatalf("un servicio fue llamado para método/ruta incorrectos: consulta=%d estado=%d ofertas=%d/%d",
+			consulta.llamadas, estado.llamadas, oferta.llamadasListar, oferta.llamadasObtener)
+	}
+}
+
+func TestRutasSolicitudRecuperadasPropaganErrorDeAutenticacion(t *testing.T) {
+	errAutenticacion := &services.SolicitudError{
+		StatusCode: http.StatusUnauthorized,
+		Message:    "Se requiere un token de autenticación válido",
+	}
+	consulta := &servicioConsultaSolicitudRutaFalso{err: errAutenticacion}
+	estado := &servicioEstadoSolicitudRutaFalso{err: errAutenticacion}
+	oferta := &servicioOfertaRutaFalso{err: errAutenticacion}
+	configurarServiciosRutasRecuperadas(t, consulta, estado, oferta)
+
+	casos := []struct {
+		metodo string
+		ruta   string
+		cuerpo string
+	}{
+		{http.MethodGet, "/v1/solicitud", ""},
+		{http.MethodPost, "/v1/solicitud/estado/42", `{"Accion":"ENVIAR","EstadoActualId":3}`},
+		{http.MethodGet, "/v1/solicitud/oferta/42", ""},
+		{http.MethodGet, "/v1/solicitud/oferta/42/7", ""},
+	}
+	for _, caso := range casos {
+		t.Run(caso.metodo+" "+caso.ruta, func(t *testing.T) {
+			rec := servirRuta(caso.metodo, caso.ruta, caso.cuerpo)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("respuesta %d, se esperaba 401: %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+	if consulta.llamadas != 1 || estado.llamadas != 1 ||
+		oferta.llamadasListar != 1 || oferta.llamadasObtener != 1 {
+		t.Fatalf("no todas las rutas llegaron al servicio: consulta=%d estado=%d ofertas=%d/%d",
+			consulta.llamadas, estado.llamadas, oferta.llamadasListar, oferta.llamadasObtener)
 	}
 }

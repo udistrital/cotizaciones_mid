@@ -470,7 +470,7 @@ func (e *escritorOferta) escribir(ctx context.Context, invitacionID int, entrada
 	for _, d := range entrada.Documentos {
 		requerido := requeridos[*d.DocumentoRequeridoId]
 		enlace := strings.TrimSpace(*d.Enlace)
-		nombre := nombreDocumento(d)
+		nombre := nombreDocumentoOferta(d)
 		cuerpoDocumento := map[string]any{
 			"TipoDocumentoId":   requerido.TipoDocumentoId,
 			"Enlace":            enlace,
@@ -526,9 +526,9 @@ func (e *escritorOferta) escribir(ctx context.Context, invitacionID int, entrada
 	}, nil
 }
 
-// nombreDocumento devuelve el nombre original del archivo, sin espacios a los
+// nombreDocumentoOferta devuelve el nombre original del archivo, sin espacios a los
 // lados, o nil si no viene.
-func nombreDocumento(d models.DocumentoOfertaRegistro) *string {
+func nombreDocumentoOferta(d models.DocumentoOfertaRegistro) *string {
 	if d.Nombre == nil || strings.TrimSpace(*d.Nombre) == "" {
 		return nil
 	}

@@ -32,7 +32,7 @@ func nuevoServicioOferta(roles ...string) *OfertaService {
 			Roles:                          rolesPrueba,
 			Ahora:                          func() time.Time { return ahoraPrueba },
 		},
-		parametrosEstadoFalso{},
+		&parametrosEstadoFalso{},
 		sesionFalsa{sesion: Sesion{TerceroId: 9001, Roles: roles}},
 	)
 }

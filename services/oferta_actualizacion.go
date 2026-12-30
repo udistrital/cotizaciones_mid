@@ -962,7 +962,7 @@ func (e *escritorOferta) escribirNuevos(ctx context.Context, ofertaID, versionID
 	for _, d := range plan.documentosNuevos {
 		requerido := requeridos[*d.DocumentoRequeridoId]
 		enlace := strings.TrimSpace(*d.Enlace)
-		nombre := nombreDocumento(d)
+		nombre := nombreDocumentoOferta(d)
 		cuerpoDocumento := map[string]any{
 			"TipoDocumentoId":   requerido.TipoDocumentoId,
 			"Enlace":            enlace,

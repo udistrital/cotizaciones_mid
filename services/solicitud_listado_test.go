@@ -14,19 +14,29 @@ import (
 )
 
 type listadoCRUDFalso struct {
-	mu         sync.Mutex
-	status     int
-	body       string
-	llamadas   int
-	parametros url.Values
+	mu            sync.Mutex
+	status        int
+	body          string
+	bodyVersiones string
+	llamadas      int
+	parametros    url.Values
 }
 
 func (f *listadoCRUDFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.llamadas++
-	f.parametros = r.URL.Query()
+	consulta := r.URL.Query()
 	w.Header().Set("Content-Type", "application/json")
+	if strings.Contains(consulta.Get("query"), "MstSolicitudCotizacionId.Id__in:") {
+		cuerpo := f.bodyVersiones
+		if cuerpo == "" {
+			cuerpo = `{"Success":true,"Status":"200","Data":[],"Total":0}`
+		}
+		_, _ = w.Write([]byte(cuerpo))
+		return
+	}
+	f.llamadas++
+	f.parametros = consulta
 	status := f.status
 	if status == 0 {
 		status = http.StatusOK
@@ -95,7 +105,8 @@ func nuevoServicioListadoFalso(parametros ResolvedorCatalogo) *SolicitudListadoS
 func entero(v int) *int { return &v }
 
 func TestListarSolicitanteConstruyeFiltrosYPaginacion(t *testing.T) {
-	crud := &listadoCRUDFalso{body: `{
+	crud := &listadoCRUDFalso{
+		body: `{
 		"Success":true,"Status":"200","Total":42,"Data":[{
 			"Id":15,
 			"MstSolicitudCotizacionId":{"Id":10},
@@ -109,7 +120,12 @@ func TestListarSolicitanteConstruyeFiltrosYPaginacion(t *testing.T) {
 			"TipoBienServicioId":8213,
 			"EstadoId":8194,
 			"FechaModificacion":"2026-02-18T11:40:00-05:00"
-		}]}`}
+		}]}`,
+		bodyVersiones: `{"Success":true,"Status":"200","Data":[
+			{"Id":14,"MstSolicitudCotizacionId":{"Id":10},"EstadoId":8194,"Activo":true,"RegistroActual":false,"FechaCreacion":"2026-02-01T09:00:00-05:00","AnteriorId":null},
+			{"Id":15,"MstSolicitudCotizacionId":{"Id":10},"EstadoId":8194,"Activo":true,"RegistroActual":true,"FechaCreacion":"2026-02-18T11:40:00-05:00","AnteriorId":{"Id":14}}
+		],"Total":2}`,
+	}
 	nuevoListadoCRUDFalso(t, crud)
 	resolvedor := &resolvedorListadoFalso{
 		porCodigo: map[string]int{"TIP_NEC_COT|BIEN": 8213},
@@ -165,7 +181,8 @@ func TestListarSolicitanteConstruyeFiltrosYPaginacion(t *testing.T) {
 		t.Fatalf("filas = %d", len(resultado.Data))
 	}
 	fila := resultado.Data[0]
-	if fila.Id != 15 || fila.SolicitudId != 10 || fila.Tipo != "BIEN" || fila.Estado != "BORRADOR_COT" ||
+	if fila.Id != 15 || fila.SolicitudId != 10 || fila.NumeroVersion != 2 || fila.CantidadVersiones != 2 ||
+		fila.Tipo != "BIEN" || fila.Estado != "BORRADOR_COT" ||
 		fila.EstadoId != 8194 || fila.TipoBienServicioId == nil || *fila.TipoBienServicioId != 8213 ||
 		fila.Titulo == nil || *fila.Titulo != "Equipos de red" ||
 		fila.FechaApertura == nil || *fila.FechaApertura != "2026-03-02" ||

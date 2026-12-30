@@ -8,6 +8,8 @@ import (
 	"net/url"
 )
 
+const endpointFormaPago = "forma_pago"
+
 // GetAllFormaPago valida la solicitud y consulta sus formas de pago activas.
 func GetAllFormaPago(ctx context.Context, solicitudID int, target any) (bool, int, error) {
 	if solicitudID <= 0 {

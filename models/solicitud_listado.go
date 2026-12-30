@@ -7,8 +7,13 @@ package models
 // los Ids crudos para que el MF pueda resolver etiquetas con su copia del
 // catálogo.
 type SolicitudListadoItem struct {
-	Id                       int     `json:"Id"`
-	SolicitudId              int     `json:"SolicitudId"`
+	Id          int `json:"Id"`
+	SolicitudId int `json:"SolicitudId"`
+	// NumeroVersion es la posición cronológica de la versión vigente dentro
+	// de la solicitud (1 = original).
+	NumeroVersion int `json:"NumeroVersion"`
+	// CantidadVersiones es el total de versiones activas de la solicitud.
+	CantidadVersiones        int     `json:"CantidadVersiones"`
 	NumeroSolicitud          *string `json:"NumeroSolicitud"`
 	Vigencia                 *int16  `json:"Vigencia"`
 	UnidadEjecutoraId        *int    `json:"UnidadEjecutoraId"`

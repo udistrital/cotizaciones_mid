@@ -168,7 +168,36 @@ func (s *SolicitudConsultaService) Listar(ctx context.Context, filtro models.Fil
 			FechaModificacion:        v.FechaModificacion,
 		})
 	}
+	if len(solicitudes) > 0 {
+		if err := completarNumerosVersion(ctx, solicitudes); err != nil {
+			return models.ListadoSolicitudes{}, err
+		}
+	}
 	return models.ListadoSolicitudes{Solicitudes: solicitudes, Total: lista.Total}, nil
+}
+
+// completarNumerosVersion consulta en un solo lote las versiones activas de
+// las solicitudes de la página y asigna a cada fila vigente su número dentro
+// del historial y el total de versiones.
+func completarNumerosVersion(ctx context.Context, solicitudes []models.SolicitudResumen) error {
+	raices := make([]int, 0, len(solicitudes))
+	for _, s := range solicitudes {
+		raices = append(raices, s.SolicitudId)
+	}
+	versiones, _, err := consultarVersionesRaices(ctx, raices)
+	if err != nil {
+		return errorSolicitud(http.StatusBadGateway, msgListarSolicitudes, err)
+	}
+	resumenes := numerarVersionesPorRaiz(versiones)
+	for i := range solicitudes {
+		resumen, ok := resumenes[solicitudes[i].SolicitudId]
+		if !ok {
+			continue
+		}
+		solicitudes[i].NumeroVersion = resumen.Numeros[solicitudes[i].VersionId]
+		solicitudes[i].CantidadVersiones = resumen.Total
+	}
+	return nil
 }
 
 // validarFiltroSolicitudes aplica los valores por defecto y los límites.

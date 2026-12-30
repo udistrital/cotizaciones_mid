@@ -29,10 +29,15 @@ type SolicitudResumen struct {
 	SolicitudId int `json:"SolicitudId"`
 	// VersionId es el Id de la versión vigente (hist_mst_solicitud_cotizacion):
 	// el que usan los endpoints de la solicitud y de sus ítems.
-	VersionId       int     `json:"VersionId"`
-	NumeroSolicitud *string `json:"NumeroSolicitud"`
-	Vigencia        *int    `json:"Vigencia"`
-	Titulo          *string `json:"Titulo"`
+	VersionId int `json:"VersionId"`
+	// NumeroVersion es la posición cronológica de la versión vigente dentro
+	// de la solicitud (1 = original).
+	NumeroVersion int `json:"NumeroVersion"`
+	// CantidadVersiones es el total de versiones activas de la solicitud.
+	CantidadVersiones int     `json:"CantidadVersiones"`
+	NumeroSolicitud   *string `json:"NumeroSolicitud"`
+	Vigencia          *int    `json:"Vigencia"`
+	Titulo            *string `json:"Titulo"`
 	// FechaApertura y FechaCierre tienen el formato AAAA-MM-DD; null si aún
 	// no se definen.
 	FechaApertura *string `json:"FechaApertura"`
