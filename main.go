@@ -75,12 +75,14 @@ func main() {
 	)
 
 	// Los grupos de rol y la sesión son compartidos por el cambio de estado
-	// y la consulta de ofertas.
+	// y las ofertas (consulta y registro).
 	roles := map[services.GrupoRol][]string{
 		services.GrupoSolicitante: listaEnvODefecto(
 			"COTIZACIONES_ROLES_SOLICITANTE", "JEFE_DEPENDENCIA,ORDENADOR_DEL_GASTO"),
 		services.GrupoOrdenador: listaEnvODefecto(
 			"COTIZACIONES_ROLES_ORDENADOR", "ORDENADOR_DEL_GASTO"),
+		services.GrupoProveedor: listaEnvODefecto(
+			"COTIZACIONES_ROLES_PROVEEDOR", "PROVEEDOR"),
 	}
 
 	sesion := services.NewSesionOAS(textoEnvODefecto(
@@ -110,7 +112,9 @@ func main() {
 		services.NewOfertaService(
 			services.OfertaConfig{
 				TipoParametroEstadoSolicitud: tipoEstadoSolicitud,
-				Roles:                        roles,
+				TipoParametroEstadoPostulacion: textoEnvODefecto(
+					"COTIZACIONES_TIPO_PARAMETRO_ESTADO_POSTULACION", "EST_POST_COT"),
+				Roles: roles,
 			},
 			parametros,
 			sesion,

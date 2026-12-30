@@ -121,5 +121,3 @@ func TestNumeracionCaeAlOrdenCronologicoSiNoHayCadenaCompleta(t *testing.T) {
 		t.Fatalf("orden inesperado: %+v", ordenadas)
 	}
 }
-
-func ptr(valor string) *string { return &valor }

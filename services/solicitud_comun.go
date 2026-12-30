@@ -21,8 +21,14 @@ func aErrorSolicitud(err error) error {
 // tabla de transiciones, por código. ParametroResolver guarda los resultados
 // en caché.
 func resolverEstadosSolicitud(ctx context.Context, parametros ResolvedorParametros, tipo string) (map[string]int, error) {
+	return resolverCodigosEstado(ctx, parametros, tipo, codigosEstadoSolicitud())
+}
+
+// resolverCodigosEstado obtiene de Parámetros el Id de cada código del tipo
+// indicado.
+func resolverCodigosEstado(ctx context.Context, parametros ResolvedorParametros, tipo string, codigos []string) (map[string]int, error) {
 	estados := map[string]int{}
-	for _, codigo := range codigosEstadoSolicitud() {
+	for _, codigo := range codigos {
 		id, err := parametros.ResolverPorCodigo(ctx, tipo, codigo)
 		if err != nil {
 			return nil, errorParametroEstado(tipo, codigo, err)

@@ -88,6 +88,30 @@ func (f *servicioOfertaRutaFalso) Obtener(
 	return f.detalle, f.err
 }
 
+func (f *servicioOfertaRutaFalso) ObtenerPropia(
+	context.Context, int, int,
+) (models.OfertaDetalle, error) {
+	return f.detalle, f.err
+}
+
+func (f *servicioOfertaRutaFalso) Registrar(
+	context.Context, int, models.OfertaRegistro,
+) (models.OfertaDetalle, error) {
+	return f.detalle, f.err
+}
+
+func (f *servicioOfertaRutaFalso) Actualizar(
+	context.Context, int, models.OfertaActualizacion,
+) (models.OfertaDetalle, error) {
+	return f.detalle, f.err
+}
+
+func (f *servicioOfertaRutaFalso) CambiarEstado(
+	context.Context, int, models.CambioEstadoOfertaEntrada,
+) (models.CambioEstadoOferta, error) {
+	return models.CambioEstadoOferta{}, f.err
+}
+
 func configurarServiciosRutasRecuperadas(
 	t *testing.T,
 	consulta *servicioConsultaSolicitudRutaFalso,
@@ -283,6 +307,61 @@ func TestCargueMasivoNuevaRutaPasaVersionAlServicio(t *testing.T) {
 	}
 }
 
+// ofertaPropiaFalsa registra a qué método del servicio de ofertas llegó la
+// petición, para distinguir la oferta propia del detalle por proveedor.
+type ofertaPropiaFalsa struct {
+	metodo      string
+	solicitudID int
+	proveedorID int
+}
+
+func (o *ofertaPropiaFalsa) Listar(context.Context, int) (models.ListadoOfertas, error) {
+	o.metodo = "Listar"
+	return models.ListadoOfertas{}, nil
+}
+
+func (o *ofertaPropiaFalsa) Obtener(_ context.Context, solicitudID, proveedorID, _ int) (models.OfertaDetalle, error) {
+	o.metodo, o.solicitudID, o.proveedorID = "Obtener", solicitudID, proveedorID
+	return models.OfertaDetalle{}, nil
+}
+
+func (o *ofertaPropiaFalsa) ObtenerPropia(_ context.Context, solicitudID, _ int) (models.OfertaDetalle, error) {
+	o.metodo, o.solicitudID = "ObtenerPropia", solicitudID
+	return models.OfertaDetalle{}, nil
+}
+
+func (o *ofertaPropiaFalsa) Registrar(context.Context, int, models.OfertaRegistro) (models.OfertaDetalle, error) {
+	o.metodo = "Registrar"
+	return models.OfertaDetalle{}, nil
+}
+
+func (o *ofertaPropiaFalsa) Actualizar(context.Context, int, models.OfertaActualizacion) (models.OfertaDetalle, error) {
+	o.metodo = "Actualizar"
+	return models.OfertaDetalle{}, nil
+}
+
+func (o *ofertaPropiaFalsa) CambiarEstado(context.Context, int, models.CambioEstadoOfertaEntrada) (models.CambioEstadoOferta, error) {
+	o.metodo = "CambiarEstado"
+	return models.CambioEstadoOferta{}, nil
+}
+
+// La ruta fija /proveedor/ comparte forma con /:idSolicitud/:idProveedor: el
+// segmento fijo debe ganar, y la otra ruta seguir llegando al detalle.
+func TestRutaOfertaPropiaNoSeConfundeConElDetalle(t *testing.T) {
+	falso := &ofertaPropiaFalsa{}
+	controllers.ConfigurarOfertaService(falso)
+	t.Cleanup(func() { controllers.ConfigurarOfertaService(nil) })
+
+	if rec := servirRuta(http.MethodGet, "/v1/solicitud/oferta/proveedor/35", ""); rec.Code != http.StatusOK ||
+		falso.metodo != "ObtenerPropia" || falso.solicitudID != 35 {
+		t.Fatalf("oferta propia: status=%d método=%q solicitud=%d", rec.Code, falso.metodo, falso.solicitudID)
+	}
+	if rec := servirRuta(http.MethodGet, "/v1/solicitud/oferta/35/1001", ""); rec.Code != http.StatusOK ||
+		falso.metodo != "Obtener" || falso.solicitudID != 35 || falso.proveedorID != 1001 {
+		t.Fatalf("detalle: status=%d método=%q solicitud=%d proveedor=%d", rec.Code, falso.metodo, falso.solicitudID, falso.proveedorID)
+	}
+}
+
 func TestRutasSolicitudRecuperadasDespachanAlServicioCorrecto(t *testing.T) {
 	t.Run("GET /solicitud", func(t *testing.T) {
 		consulta := &servicioConsultaSolicitudRutaFalso{
@@ -415,7 +494,7 @@ func TestRutasSolicitudRecuperadasRechazanMetodosYRutasIncorrectas(t *testing.T)
 		{http.MethodPut, "/v1/solicitud", ""},
 		{http.MethodGet, "/v1/solicitud/estado/42", ""},
 		{http.MethodDelete, "/v1/solicitud/estado/42", ""},
-		{http.MethodPost, "/v1/solicitud/oferta/42", ""},
+		// POST /solicitud/oferta/:id es el registro de la oferta (issue 116).
 		{http.MethodPost, "/v1/solicitud/oferta/42/7", ""},
 		{http.MethodGet, "/v1/solicitud/estado/42/extra", ""},
 		{http.MethodGet, "/v1/solicitud/oferta/42/7/extra", ""},
