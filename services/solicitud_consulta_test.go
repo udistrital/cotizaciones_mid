@@ -63,7 +63,7 @@ func filaVersion(versionID, mstID, estadoID int, vigente, activa, mstActiva bool
 }
 
 func nuevoListado() *SolicitudConsultaService {
-	return NewSolicitudConsultaService("EST_SOL_COT", parametrosEstadoFalso{})
+	return NewSolicitudConsultaService("EST_SOL_COT", &parametrosEstadoFalso{})
 }
 
 func TestListarSolicitudesDevuelveVigentesConCodigo(t *testing.T) {
@@ -183,7 +183,7 @@ func TestListarSolicitudesErrores(t *testing.T) {
 	t.Run("Parámetros rechaza el token", func(t *testing.T) {
 		nuevoCRUDListadoFalso(t, &crudListadoFalso{cuerpo: `{"Data":[],"Total":0}`})
 		s := NewSolicitudConsultaService("EST_SOL_COT",
-			parametrosEstadoFalso{err: &errorConsultaParametro{status: http.StatusUnauthorized}})
+			&parametrosEstadoFalso{err: &errorConsultaParametro{status: http.StatusUnauthorized}})
 		_, err := s.Listar(context.Background(), models.FiltroSolicitudes{})
 		if got := statusDe(t, err); got != http.StatusUnauthorized {
 			t.Fatalf("status=%d", got)
