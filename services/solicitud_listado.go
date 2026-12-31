@@ -231,6 +231,9 @@ func (s *SolicitudListadoService) listar(ctx context.Context, visibilidad string
 		}
 		resultado.Data = append(resultado.Data, item)
 	}
+	if err := completarVersionesListado(ctx, resultado.Data); err != nil {
+		return models.SolicitudListadoData{}, err
+	}
 	return resultado, nil
 }
 
@@ -258,6 +261,29 @@ func (s *SolicitudListadoService) resolverEstadoPrioritario(ctx context.Context,
 
 // validarFiltros valida los filtros normalizados antes de resolver catálogos o
 // realizar la petición al CRUD.
+// completarVersionesListado consulta en un solo lote las versiones activas de
+// las solicitudes de la página y completa número y cantidad de versiones.
+func completarVersionesListado(ctx context.Context, filas []models.SolicitudListadoItem) error {
+	raices := make([]int, 0, len(filas))
+	for _, fila := range filas {
+		raices = append(raices, fila.SolicitudId)
+	}
+	versiones, _, err := consultarVersionesRaices(ctx, raices)
+	if err != nil {
+		return errorSolicitud(http.StatusBadGateway, msgListadoConsultar, err)
+	}
+	resumenes := numerarVersionesPorRaiz(versiones)
+	for i := range filas {
+		resumen, ok := resumenes[filas[i].SolicitudId]
+		if !ok {
+			continue
+		}
+		filas[i].NumeroVersion = resumen.Numeros[filas[i].Id]
+		filas[i].CantidadVersiones = resumen.Total
+	}
+	return nil
+}
+
 func (s *SolicitudListadoService) validarFiltros(filtros SolicitudListadoFiltros) error {
 	if filtros.Vigencia != nil && (*filtros.Vigencia <= 0 || *filtros.Vigencia > maximoVigenciaListado) {
 		return errorSolicitud(http.StatusBadRequest, msgListadoVigenciaInvalida, nil)

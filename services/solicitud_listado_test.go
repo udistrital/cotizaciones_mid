@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync"
 	"testing"
 
@@ -15,22 +16,34 @@ import (
 // listadoCRUDFalso captura las peticiones del listado y devuelve una respuesta
 // configurable para las pruebas del servicio.
 type listadoCRUDFalso struct {
-	mu         sync.Mutex
-	status     int
-	body       string
-	llamadas   int
-	ruta       string
-	parametros url.Values
+	mu            sync.Mutex
+	status        int
+	body          string
+	bodyVersiones string
+	llamadas      int
+	ruta          string
+	parametros    url.Values
 }
 
-// ServeHTTP records the request and writes the configured CRUD response.
+// ServeHTTP records the listing request and writes the configured CRUD
+// response. The batch query for versions (`MstSolicitudCotizacionId.Id__in`)
+// is answered with bodyVersiones and does not overwrite the recorded listing.
 func (f *listadoCRUDFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	consulta := r.URL.Query()
+	w.Header().Set("Content-Type", "application/json")
+	if strings.Contains(consulta.Get("query"), "MstSolicitudCotizacionId.Id__in:") {
+		cuerpo := f.bodyVersiones
+		if cuerpo == "" {
+			cuerpo = `{"Success":true,"Status":"200","Data":[],"Total":0}`
+		}
+		_, _ = w.Write([]byte(cuerpo))
+		return
+	}
 	f.llamadas++
 	f.ruta = r.URL.Path
-	f.parametros = r.URL.Query()
-	w.Header().Set("Content-Type", "application/json")
+	f.parametros = consulta
 	status := f.status
 	if status == 0 {
 		status = http.StatusOK
@@ -109,7 +122,8 @@ func entero(v int) *int { return &v }
 // TestListarSolicitanteConstruyeFiltrosYPaginacion verifies typed CRUD filters,
 // version pagination, totals, and public row mapping.
 func TestListarSolicitanteConstruyeFiltrosYPaginacion(t *testing.T) {
-	crud := &listadoCRUDFalso{body: `{
+	crud := &listadoCRUDFalso{
+		body: `{
 		"Success":true,"Status":"200","Total":42,"Data":[{
 			"Id":15,
 			"MstSolicitudCotizacionId":10,
@@ -123,7 +137,12 @@ func TestListarSolicitanteConstruyeFiltrosYPaginacion(t *testing.T) {
 			"TipoBienServicioId":8213,
 			"EstadoId":8194,
 			"FechaModificacion":"2026-02-18T11:40:00-05:00"
-		}]}`}
+		}]}`,
+		bodyVersiones: `{"Success":true,"Status":"200","Data":[
+			{"Id":14,"MstSolicitudCotizacionId":{"Id":10},"EstadoId":8194,"Activo":true,"RegistroActual":false,"FechaCreacion":"2026-02-01T09:00:00-05:00","AnteriorId":null},
+			{"Id":15,"MstSolicitudCotizacionId":{"Id":10},"EstadoId":8194,"Activo":true,"RegistroActual":true,"FechaCreacion":"2026-02-18T11:40:00-05:00","AnteriorId":{"Id":14}}
+		],"Total":2}`,
+	}
 	nuevoListadoCRUDFalso(t, crud)
 	resolvedor := &resolvedorListadoFalso{
 		porCodigo: map[string]int{"TIP_NEC_COT|BIEN": 8213},
@@ -177,7 +196,8 @@ func TestListarSolicitanteConstruyeFiltrosYPaginacion(t *testing.T) {
 		t.Fatalf("filas = %d", len(resultado.Data))
 	}
 	fila := resultado.Data[0]
-	if fila.Id != 15 || fila.SolicitudId != 10 || fila.Tipo != "BIEN" || fila.Estado != "BORRADOR_COT" ||
+	if fila.Id != 15 || fila.SolicitudId != 10 || fila.NumeroVersion != 2 || fila.CantidadVersiones != 2 ||
+		fila.Tipo != "BIEN" || fila.Estado != "BORRADOR_COT" ||
 		fila.EstadoId != 8194 || fila.TipoBienServicioId == nil || *fila.TipoBienServicioId != 8213 ||
 		fila.Titulo == nil || *fila.Titulo != "Equipos de red" ||
 		fila.FechaApertura == nil || *fila.FechaApertura != "2026-03-02" ||
@@ -192,9 +212,19 @@ func TestListarSolicitanteUsaEndpointEspecializadoPrioritario(t *testing.T) {
 	var requestPath string
 	var requestParams url.Values
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		// El MID complementa la página con las versiones activas en lote.
+		if r.URL.Path == "/v1/hist_mst_solicitud_cotizacion" {
+			_, _ = w.Write([]byte(`{
+				"Success":true,"Status":"200","Total":2,"Data":[
+					{"Id":14,"MstSolicitudCotizacionId":{"Id":10},"EstadoId":8194,"Activo":true,"RegistroActual":false,"FechaCreacion":"2026-02-01T09:00:00-05:00","AnteriorId":null},
+					{"Id":15,"MstSolicitudCotizacionId":{"Id":10},"EstadoId":8194,"Activo":true,"RegistroActual":true,"FechaCreacion":"2026-02-18T11:40:00-05:00","AnteriorId":{"Id":14}}
+				]
+			}`))
+			return
+		}
 		requestPath = r.URL.Path
 		requestParams = r.URL.Query()
-		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{
 			"Success":true,"Status":"200","Message":"Request successful","Total":42,
 			"Data":[{
