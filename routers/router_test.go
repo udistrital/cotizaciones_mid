@@ -307,6 +307,33 @@ func TestCargueMasivoNuevaRutaPasaVersionAlServicio(t *testing.T) {
 	}
 }
 
+// TestRutasObservacionesValidanIdentificadores comprueba que las cinco
+// operaciones HTTP están registradas y rechazan identificadores inválidos.
+func TestRutasObservacionesValidanIdentificadores(t *testing.T) {
+	casos := []struct {
+		nombre string
+		metodo string
+		ruta   string
+	}{
+		{"listar observaciones relacion invalida", http.MethodGet, "/v1/observaciones/relacion/0/7"},
+		{"registrar observacion relacion invalida", http.MethodPost, "/v1/observaciones/relacion/0/7"},
+		{"listar respuestas", http.MethodGet, "/v1/observaciones/respuestas/0"},
+		{"registrar respuesta", http.MethodPost, "/v1/observaciones/respuestas/0"},
+		{"editar respuesta", http.MethodPut, "/v1/observaciones/respuestas/0"},
+		{"listar observaciones version invalida", http.MethodGet, "/v1/observaciones/relacion/7/0"},
+		{"listar observaciones version responsable invalida", http.MethodGet, "/v1/observaciones/version/0"},
+	}
+
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			rec := servirRuta(caso.metodo, caso.ruta, "")
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("respuesta %d, se esperaba %d; cuerpo: %s",
+					rec.Code, http.StatusBadRequest, rec.Body.String())
+			}
+		})
+	}
+} 
 // ofertaPropiaFalsa registra a qué método del servicio de ofertas llegó la
 // petición, para distinguir la oferta propia del detalle por proveedor.
 type ofertaPropiaFalsa struct {

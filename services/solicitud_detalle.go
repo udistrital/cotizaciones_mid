@@ -14,10 +14,10 @@ import (
 )
 
 const (
-	endpointActividadEconomicaDetalle = "solicitud_cotizacion_actividad_economica"
-	endpointNucleoBasico              = "solicitud_cotizacion_nucleo_basico"
-	endpointRelacionDocumento         = "rel_mst_solicitud_cotizacion_documento"
-	endpointRecursoDocumento          = "documento"
+	endpointActividadEconomica = "solicitud_cotizacion_actividad_economica"
+	endpointNucleoBasico       = "solicitud_cotizacion_nucleo_basico"
+	endpointRelacionDocumento  = "rel_mst_solicitud_cotizacion_documento"
+	endpointRecursoDocumento   = "documento"
 )
 
 // Mensajes públicos de la consulta ensamblada.
@@ -377,7 +377,7 @@ func (s *SolicitudService) completarDetalleRelaciones(
 		ActividadEconomicaId int  `json:"ActividadEconomicaId"`
 		Activo               bool `json:"Activo"`
 	}
-	actividades, err := listarRelacionDetalle[actividadCRUD](ctx, endpointActividadEconomicaDetalle, url.Values{
+	actividades, err := listarRelacionDetalle[actividadCRUD](ctx, endpointActividadEconomica, url.Values{
 		"query":  {fmt.Sprintf("MstSolicitudCotizacionId.Id:%d,Activo:true", mstID)},
 		"sortby": {"Id"},
 		"order":  {"asc"},

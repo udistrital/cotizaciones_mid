@@ -34,7 +34,7 @@ func (f *formaPagoTestCRUD) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(f.statusSolicitud)
 		_, _ = io.WriteString(w, f.cuerpoSolicitud)
 
-	case r.Method == http.MethodGet && r.URL.Path == "/v1/forma_pago/":
+	case r.Method == http.MethodGet && strings.TrimSuffix(r.URL.Path, "/") == "/v1/forma_pago":
 		f.llamadasLista++
 		f.queryLista = r.URL.Query().Get("query")
 		w.WriteHeader(f.statusLista)
