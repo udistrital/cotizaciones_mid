@@ -1,0 +1,1179 @@
+swagger: "2.0"
+info:
+  title: cotizaciones_mid API
+  description: |
+    Middleware de cotizaciones de la OAS
+  version: 1.0.0
+  termsOfService: http://beego.me/
+  contact:
+    email: soporte_oas@udistrital.edu.co
+  license:
+    name: Apache 2.0
+    url: http://www.apache.org/licenses/LICENSE-2.0.html
+basePath: /v1
+paths:
+  /solicitud:
+    post:
+      tags:
+      - github.com/udistrital/cotizaciones_mid/controllersSolicitudController
+      description: |-
+        Registra la solicitud base de cotización en estado Borrador
+        <br>
+      operationId: SolicitudController.Post
+      parameters:
+      - in: body
+        name: body
+        description: datos de la necesidad (paso 1)
+        required: true
+        schema:
+          $ref: '#/definitions/models.SolicitudCreacion'
+      responses:
+        "201":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudData'
+        "206":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudData'
+        "400":
+          description: petición inválida
+        "401":
+          description: Parámetros rechazó el token
+        "403":
+          description: sin permiso para consultar Parámetros
+        "500":
+          description: configuración incompleta
+        "502":
+          description: cotizaciones_crud no disponible
+  /solicitud/{id}:
+    get:
+      tags:
+      - github.com/udistrital/cotizaciones_mid/controllersSolicitudController
+      description: |-
+        Consulta una versión activa de una solicitud de cotización, sea o no la vigente, e incluye Data.Detalle con sus ítems, pagos, segmentación, documentos e historial. Data.MaxDetSolicitudCotizacionId es el mayor DetSolicitudCotizacionId de sus ítems, o 0 si no tiene
+        <br>
+      operationId: SolicitudController.Get One
+      parameters:
+      - in: path
+        name: id
+        description: Id de la versión de la solicitud de cotización
+        required: true
+        type: integer
+        format: int64
+      - in: query
+        name: terceroId
+        description: Id del tercero de la sesión para validar visibilidad (creador
+          u ordenador del gasto)
+        type: integer
+        format: int64
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudData'
+        "400":
+          description: identificador o tercero inválido
+        "401":
+          description: Parámetros rechazó el token
+        "403":
+          description: sin permiso para consultar Parámetros o la solicitud
+        "404":
+          description: la versión de la solicitud no existe
+        "500":
+          description: configuración incompleta
+        "502":
+          description: cotizaciones_crud no disponible
+    put:
+      tags:
+      - github.com/udistrital/cotizaciones_mid/controllersSolicitudController
+      description: |-
+        Actualiza parcialmente una versión en Borrador o una versión activa no vigente en MODIFICANDO_SOL_COT
+        <br>
+      operationId: SolicitudController.Put
+      parameters:
+      - in: path
+        name: id
+        description: Id de la versión de la solicitud de cotización
+        required: true
+        type: integer
+        format: int64
+      - in: body
+        name: body
+        description: campos editables del paso 1 y del paso 2
+        required: true
+        schema:
+          $ref: '#/definitions/models.SolicitudActualizacion'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudData'
+        "206":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudData'
+        "400":
+          description: petición inválida
+        "401":
+          description: Parámetros rechazó el token
+        "403":
+          description: sin permiso para consultar Parámetros
+        "404":
+          description: la versión de la solicitud no existe
+        "409":
+          description: la versión no es editable o cambió durante la actualización
+        "500":
+          description: configuración incompleta
+        "502":
+          description: cotizaciones_crud no disponible
+  /solicitud/cancelar/{id}:
+    post:
+      tags:
+      - github.com/udistrital/cotizaciones_mid/controllersSolicitudController
+      description: |-
+        Cancela una versión de la solicitud de cotización en estado Borrador
+        <br>
+      operationId: SolicitudController.Cancelar
+      parameters:
+      - in: path
+        name: id
+        description: Id de la versión de la solicitud de cotización
+        required: true
+        type: integer
+        format: int64
+      - in: body
+        name: body
+        description: usuario y justificación de la cancelación
+        required: true
+        schema:
+          $ref: '#/definitions/models.SolicitudCancelacion'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudData'
+        "206":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudData'
+        "400":
+          description: petición inválida
+        "401":
+          description: Parámetros rechazó el token
+        "403":
+          description: sin permiso para cancelar la solicitud
+        "404":
+          description: la versión de la solicitud no existe
+        "409":
+          description: la versión no está en Borrador
+        "500":
+          description: configuración incompleta
+        "502":
+          description: cotizaciones_crud no disponible
+  /solicitud/detalle/{id}:
+    get:
+      tags:
+      - github.com/udistrital/cotizaciones_mid/controllersDetalleSolicitudController
+      description: |-
+        Lista los ítems activos de la versión de la solicitud de cotización
+        <br>
+      operationId: DetalleSolicitudController.GetAll
+      parameters:
+      - in: path
+        name: id
+        description: Id de la versión de la solicitud de cotización
+        required: true
+        type: integer
+        format: int64
+      responses:
+        "200":
+          description: ""
+          schema:
+            type: array
+            items:
+              $ref: '#/definitions/models.DetalleSolicitud'
+        "400":
+          description: el identificador de la versión no es un entero positivo
+        "404":
+          description: la versión o su solicitud no existen o están inactivas
+        "409":
+          description: dos ítems activos comparten el identificador de ítem
+        "502":
+          description: cotizaciones_crud no disponible o con respuesta inválida
+    post:
+      tags:
+      - github.com/udistrital/cotizaciones_mid/controllersDetalleSolicitudController
+      description: |-
+        Registra un ítem en la versión de la solicitud de cotización en Borrador
+        <br>
+      operationId: DetalleSolicitudController.Post
+      parameters:
+      - in: path
+        name: id
+        description: Id de la versión de la solicitud de cotización
+        required: true
+        type: integer
+        format: int64
+      - in: body
+        name: body
+        description: datos del ítem
+        required: true
+        schema:
+          $ref: '#/definitions/models.DetalleSolicitudRegistro'
+      responses:
+        "201":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.DetalleSolicitud'
+        "400":
+          description: el identificador o el cuerpo no cumplen las reglas del ítem
+        "404":
+          description: la versión o su solicitud no existen o están inactivas
+        "409":
+          description: la versión no está en Borrador o tiene ítems duplicados
+        "502":
+          description: cotizaciones_crud o Parámetros no disponibles, o respuesta
+            inválida
+  /solicitud/detalle/{id}/{detalleId}:
+    put:
+      tags:
+      - github.com/udistrital/cotizaciones_mid/controllersDetalleSolicitudController
+      description: |-
+        Actualiza un ítem de la versión de la solicitud de cotización en Borrador
+        <br>
+      operationId: DetalleSolicitudController.Put
+      parameters:
+      - in: path
+        name: id
+        description: Id de la versión de la solicitud de cotización
+        required: true
+        type: integer
+        format: int64
+      - in: path
+        name: detalleId
+        description: Id del ítem (hist_det_solicitud_cotizacion.id)
+        required: true
+        type: integer
+        format: int64
+      - in: body
+        name: body
+        description: campos editables del ítem
+        required: true
+        schema:
+          $ref: '#/definitions/models.DetalleSolicitudEdicion'
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.DetalleSolicitud'
+        "400":
+          description: un identificador o el cuerpo no cumplen las reglas del ítem
+        "404":
+          description: el ítem no está relacionado con la versión o está inactivo
+        "409":
+          description: la versión no está en Borrador o otra versión activa usa el
+            ítem
+        "502":
+          description: cotizaciones_crud o Parámetros no disponibles, o respuesta
+            inválida
+    delete:
+      tags:
+      - github.com/udistrital/cotizaciones_mid/controllersDetalleSolicitudController
+      description: |-
+        Retira un ítem de la versión de la solicitud de cotización en Borrador
+        <br>
+      operationId: DetalleSolicitudController.Delete
+      parameters:
+      - in: path
+        name: id
+        description: Id de la versión de la solicitud de cotización
+        required: true
+        type: integer
+        format: int64
+      - in: path
+        name: detalleId
+        description: Id del ítem (hist_det_solicitud_cotizacion.id)
+        required: true
+        type: integer
+        format: int64
+      responses:
+        "200":
+          description: '"ítem retirado"'
+          schema:
+            type: string
+        "400":
+          description: un identificador no es un entero positivo
+        "404":
+          description: el ítem no está relacionado con la versión, por ejemplo en
+            un reintento
+        "409":
+          description: la versión no está en Borrador
+        "502":
+          description: cotizaciones_crud no disponible o respuesta inválida
+  /solicitud/detalle/cargue-masivo/{id}:
+    post:
+      tags:
+      - github.com/udistrital/cotizaciones_mid/controllersDetalleSolicitudController
+      description: |-
+        Carga un lote de ítems desde la plantilla en la versión de la solicitud en Borrador
+        <br>
+      operationId: DetalleSolicitudController.CargueMasivo
+      parameters:
+      - in: path
+        name: id
+        description: Id de la versión de la solicitud de cotización
+        required: true
+        type: integer
+        format: int64
+      - in: body
+        name: body
+        description: archivo en base64, enlace de la plantilla y usuario
+        required: true
+        schema:
+          $ref: '#/definitions/cuerpoCargueMasivo'
+      responses:
+        "201":
+          description: los ítems se crearon y el resultado quedó registrado
+        "206":
+          description: el lote se procesó con filas rechazadas, y el resultado quedó
+            registrado. Erróneos tiene una entrada por cada error, con Columna (letra
+            de la columna en el archivo, "" en un motivo de lote) y Valor (texto de
+            la celda, o null si no se muestra)
+        "400":
+          description: el identificador, el archivo, el enlace o el usuario no cumplen,
+            o la plantilla no se puede leer
+        "404":
+          description: la versión o su solicitud no existen o están inactivas
+        "409":
+          description: la versión no está en Borrador
+        "502":
+          description: Parámetros o cotizaciones_crud no disponibles, o el resultado
+            no quedó registrado
+  /solicitud/id/{numeroSolicitud}:
+    get:
+      tags:
+      - github.com/udistrital/cotizaciones_mid/controllersSolicitudController
+      description: |-
+        Obtiene el identificador raíz de una solicitud vigente a partir de su número
+        <br>
+      operationId: SolicitudController.Resolver ID por número de solicitud
+      parameters:
+      - in: path
+        name: numeroSolicitud
+        description: Número de solicitud
+        required: true
+        type: string
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/map[string]int'
+        "400":
+          description: número de solicitud inválido
+        "404":
+          description: solicitud no encontrada
+        "409":
+          description: varias solicitudes vigentes con el mismo número
+        "500":
+          description: servicio no configurado
+        "502":
+          description: error al consultar cotizaciones_crud
+  /solicitudes-cotizacion/encargado/{terceroId}:
+    get:
+      tags:
+      - github.com/udistrital/cotizaciones_mid/controllersSolicitudListadoController
+      description: |-
+        Lista versiones de solicitudes de cotización asignadas al tercero como encargado, con filtros y paginación base 0
+        <br>Sin estados, el CRUD prioriza una versión en modificación, revisión y luego la versión vigente; la paginación y Total cuentan versiones seleccionadas.
+        <br>Con estados, devuelve todas las versiones activas coincidentes, sin fallback a la versión vigente. El parámetro legado estado se ignora.
+        <br>
+      operationId: SolicitudListadoController.GetAll Encargado
+      parameters:
+      - in: path
+        name: terceroId
+        description: Id positivo de 32 bits del tercero encargado
+        required: true
+        type: integer
+        format: int64
+      - in: query
+        name: vigencia
+        description: Vigencia entre 1 y 32767
+        type: integer
+        format: int64
+      - in: query
+        name: unidadEjecutora
+        description: Id positivo de 32 bits de la unidad ejecutora en Parámetros
+        type: integer
+        format: int64
+      - in: query
+        name: estados
+        description: IDs positivos de 32 bits y distintos de EST_SOL_COT separados
+          por |; se filtran directamente
+        type: string
+      - in: query
+        name: tipo
+        description: 'Código de clasificación: BIEN, SERVICIO o BIENES_SERVICIOS'
+        type: string
+      - in: query
+        name: busqueda
+        description: Texto a buscar en el título
+        type: string
+      - in: query
+        name: pagina
+        description: Página base 0 (default 0)
+        type: integer
+        format: int64
+      - in: query
+        name: tamanio
+        description: Tamaño de página entre 1 y 100 (default 10)
+        type: integer
+        format: int64
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudListadoData'
+        "400":
+          description: parámetro inválido
+        "401":
+          description: Parámetros rechazó el token
+        "403":
+          description: sin permiso para consultar Parámetros
+        "500":
+          description: configuración incompleta
+        "502":
+          description: cotizaciones_crud o Parámetros no disponibles, o conflicto
+            de integridad en versiones prioritarias
+  /solicitudes-cotizacion/solicitante/{terceroId}:
+    get:
+      tags:
+      - github.com/udistrital/cotizaciones_mid/controllersSolicitudListadoController
+      description: |-
+        Lista versiones de solicitudes de cotización creadas por el tercero, con filtros y paginación base 0
+        <br>Sin estados, el CRUD prioriza una versión en modificación, revisión y luego la versión vigente; la paginación y Total cuentan versiones seleccionadas.
+        <br>Con estados, devuelve todas las versiones activas coincidentes, sin fallback a la versión vigente. El parámetro legado estado se ignora.
+        <br>
+      operationId: SolicitudListadoController.GetAll Solicitante
+      parameters:
+      - in: path
+        name: terceroId
+        description: Id positivo de 32 bits del tercero creador
+        required: true
+        type: integer
+        format: int64
+      - in: query
+        name: vigencia
+        description: Vigencia entre 1 y 32767
+        type: integer
+        format: int64
+      - in: query
+        name: unidadEjecutora
+        description: Id positivo de 32 bits de la unidad ejecutora en Parámetros
+        type: integer
+        format: int64
+      - in: query
+        name: estados
+        description: IDs positivos de 32 bits y distintos de EST_SOL_COT separados
+          por |; se filtran directamente
+        type: string
+      - in: query
+        name: tipo
+        description: 'Código de clasificación: BIEN, SERVICIO o BIENES_SERVICIOS'
+        type: string
+      - in: query
+        name: busqueda
+        description: Texto a buscar en el título
+        type: string
+      - in: query
+        name: pagina
+        description: Página base 0 (default 0)
+        type: integer
+        format: int64
+      - in: query
+        name: tamanio
+        description: Tamaño de página entre 1 y 100 (default 10)
+        type: integer
+        format: int64
+      responses:
+        "200":
+          description: ""
+          schema:
+            $ref: '#/definitions/models.SolicitudListadoData'
+        "400":
+          description: parámetro inválido
+        "401":
+          description: Parámetros rechazó el token
+        "403":
+          description: sin permiso para consultar Parámetros
+        "500":
+          description: configuración incompleta
+        "502":
+          description: cotizaciones_crud o Parámetros no disponibles, o conflicto
+            de integridad en versiones prioritarias
+definitions:
+  cuerpoCargueMasivo:
+    title: cuerpoCargueMasivo
+    type: object
+  map[string]int:
+    title: map[string]int
+    type: object
+  models.ActividadEconomicaSolicitud:
+    title: ActividadEconomicaSolicitud
+    type: object
+    properties:
+      ActividadEconomicaId:
+        type: integer
+        format: int64
+      Activo:
+        type: boolean
+      Codigo:
+        type: string
+      Id:
+        type: integer
+        format: int64
+      Nombre:
+        type: string
+  models.CamposDetalleSolicitud:
+    title: CamposDetalleSolicitud
+    type: object
+    properties:
+      Cantidad:
+        type: object
+      Descripcion:
+        type: string
+      Nombre:
+        type: string
+      TipoBienServicioId:
+        type: integer
+        format: int64
+      UnidadMedidaId:
+        type: integer
+        format: int64
+  models.DetalleSolicitud:
+    title: DetalleSolicitud
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      Cantidad:
+        type: number
+        format: double
+      Descripcion:
+        type: string
+      DetSolicitudCotizacionId:
+        type: integer
+        format: int64
+      Id:
+        type: integer
+        format: int64
+      Nombre:
+        type: string
+      RegistroActual:
+        type: boolean
+      TipoBienServicioId:
+        type: integer
+        format: int64
+      TipoRegistro:
+        description: 'Texto: el CRUD declara la columna como string.'
+        type: string
+      UnidadMedidaId:
+        type: integer
+        format: int64
+  models.DetalleSolicitudEdicion:
+    title: DetalleSolicitudEdicion
+    type: object
+    properties:
+      Cantidad:
+        type: object
+      Descripcion:
+        type: string
+      Nombre:
+        type: string
+      TipoBienServicioId:
+        type: integer
+        format: int64
+      UnidadMedidaId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.DetalleSolicitudRegistro:
+    title: DetalleSolicitudRegistro
+    type: object
+    properties:
+      Cantidad:
+        type: object
+      Descripcion:
+        type: string
+      DetSolicitudCotizacionId:
+        type: integer
+        format: int64
+      Nombre:
+        type: string
+      TipoBienServicioId:
+        type: integer
+        format: int64
+      UnidadMedidaId:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+  models.DocumentoRequerido:
+    title: DocumentoRequerido
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      Descripcion:
+        type: string
+      Id:
+        type: integer
+        format: int64
+      Obligatorio:
+        type: boolean
+      SolicitudCotizacionId:
+        type: integer
+        format: int64
+      TipoDocumentoId:
+        type: integer
+        format: int64
+  models.DocumentoRequeridoEntrada:
+    title: DocumentoRequeridoEntrada
+    type: object
+    properties:
+      Descripcion:
+        type: string
+      Obligatorio:
+        type: boolean
+      TipoDocumentoId:
+        type: integer
+        format: int64
+  models.DocumentoRequeridoSolicitud:
+    title: DocumentoRequeridoSolicitud
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      Descripcion:
+        type: string
+      Id:
+        type: integer
+        format: int64
+      Obligatorio:
+        type: boolean
+      TipoDocumento:
+        type: string
+      TipoDocumentoId:
+        type: integer
+        format: int64
+      TipoDocumentoNombre:
+        type: string
+  models.DocumentoSolicitudReferencia:
+    title: DocumentoSolicitudReferencia
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      DocumentoId:
+        type: integer
+        format: int64
+      Enlace:
+        type: string
+      FechaCreacion:
+        type: string
+      Id:
+        type: integer
+        format: int64
+      Nombre:
+        type: string
+      TipoDocumento:
+        type: string
+      TipoDocumentoId:
+        type: integer
+        format: int64
+      TipoDocumentoNombre:
+        type: string
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+  models.EventoEstadoSolicitud:
+    title: EventoEstadoSolicitud
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      EstadoHist:
+        type: string
+      EstadoHistId:
+        type: integer
+        format: int64
+      EstadoHistNombre:
+        type: string
+      FechaCreacion:
+        type: string
+      Id:
+        type: integer
+        format: int64
+      Justificacion:
+        type: string
+      ResponsableTerceroId:
+        type: integer
+        format: int64
+      ResponsableTerceroNombre:
+        type: string
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+  models.FormaPagoSolicitud:
+    title: FormaPagoSolicitud
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      Condicion:
+        type: string
+      Id:
+        type: integer
+        format: int64
+      PorcentajePago:
+        type: number
+        format: double
+      TipoFormaPago:
+        type: string
+      TipoFormaPagoId:
+        type: integer
+        format: int64
+      TipoFormaPagoNombre:
+        type: string
+  models.ItemSolicitudDetalle:
+    title: ItemSolicitudDetalle
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      Cantidad:
+        type: number
+        format: double
+      Descripcion:
+        type: string
+      DetSolicitudCotizacionId:
+        type: integer
+        format: int64
+      Id:
+        type: integer
+        format: int64
+      Nombre:
+        type: string
+      RegistroActual:
+        type: boolean
+      Tipo:
+        type: string
+      TipoBienServicioId:
+        type: integer
+        format: int64
+      TipoNombre:
+        type: string
+      TipoRegistro:
+        type: string
+      UnidadMedida:
+        type: string
+      UnidadMedidaId:
+        type: integer
+        format: int64
+      UnidadMedidaNombre:
+        type: string
+  models.NucleoBasicoSolicitud:
+    title: NucleoBasicoSolicitud
+    type: object
+    properties:
+      Activo:
+        type: boolean
+      Codigo:
+        type: string
+      Id:
+        type: integer
+        format: int64
+      Nombre:
+        type: string
+      NucleoBasicoId:
+        type: integer
+        format: int64
+  models.SolicitudActualizacion:
+    title: SolicitudActualizacion
+    type: object
+    properties:
+      CriterioSeleccion:
+        type: string
+      DependenciaDestinoId:
+        type: integer
+        format: int64
+      DependenciaSolicitanteId:
+        type: integer
+        format: int64
+      FechaApertura:
+        type: string
+      FechaCierre:
+        type: string
+      JustificacionSeleccion:
+        type: string
+      MedioPagoId:
+        type: integer
+        format: int64
+      MetodoSeleccionId:
+        type: integer
+        format: int64
+      NumeroNecesidad:
+        type: string
+      Objetivo:
+        type: string
+      Observaciones:
+        type: string
+      OrdenadorGastoId:
+        type: integer
+        format: int64
+      PlanAccion:
+        type: string
+      PlazoEjecucion:
+        type: string
+      Requisitos:
+        type: string
+      ResponsableTerceroId:
+        type: integer
+        format: int64
+      TipoContratoId:
+        type: integer
+        format: int64
+      Titulo:
+        type: string
+      UnidadEjecutoraId:
+        type: integer
+        format: int64
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+      Vigencia:
+        type: integer
+        format: int32
+  models.SolicitudCancelacion:
+    title: SolicitudCancelacion
+    type: object
+    properties:
+      Justificacion:
+        type: string
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+  models.SolicitudCreacion:
+    title: SolicitudCreacion
+    type: object
+    properties:
+      CriterioSeleccion:
+        type: string
+      DependenciaDestinoId:
+        type: integer
+        format: int64
+      DependenciaSolicitanteId:
+        type: integer
+        format: int64
+      FechaApertura:
+        type: string
+      FechaCierre:
+        type: string
+      JustificacionSeleccion:
+        type: string
+      MedioPagoId:
+        type: integer
+        format: int64
+      MetodoSeleccionId:
+        type: integer
+        format: int64
+      NumeroNecesidad:
+        type: string
+      Objetivo:
+        type: string
+      Observaciones:
+        type: string
+      OrdenadorGastoId:
+        type: integer
+        format: int64
+      PlanAccion:
+        type: string
+      PlazoEjecucion:
+        type: string
+      Requisitos:
+        type: string
+      ResponsableTerceroId:
+        type: integer
+        format: int64
+      TipoContratoId:
+        type: integer
+        format: int64
+      Titulo:
+        type: string
+      UnidadEjecutoraId:
+        type: integer
+        format: int64
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      Vigencia:
+        type: integer
+        format: int32
+  models.SolicitudData:
+    title: SolicitudData
+    type: object
+    properties:
+      Detalle:
+        $ref: '#/definitions/models.SolicitudDetalleData'
+      Estado:
+        type: string
+      EstadoId:
+        type: integer
+        format: int64
+      Id:
+        type: integer
+        format: int64
+      MaxDetSolicitudCotizacionId:
+        type: integer
+        format: int64
+      Solicitud:
+        $ref: '#/definitions/models.any'
+      SolicitudId:
+        type: integer
+        format: int64
+      VersionId:
+        type: integer
+        format: int64
+  models.SolicitudDetalleData:
+    title: SolicitudDetalleData
+    type: object
+    properties:
+      ActividadesEconomicas:
+        type: array
+        items:
+          $ref: '#/definitions/models.ActividadEconomicaSolicitud'
+      Activo:
+        type: boolean
+      AnteriorId:
+        type: integer
+        format: int64
+      Consecutivo:
+        type: integer
+        format: int64
+      CriterioSeleccion:
+        type: string
+      DependenciaDestinoId:
+        type: integer
+        format: int64
+      DependenciaSolicitanteId:
+        type: integer
+        format: int64
+      Documentos:
+        type: array
+        items:
+          $ref: '#/definitions/models.DocumentoSolicitudReferencia'
+      DocumentosRequeridos:
+        type: array
+        items:
+          $ref: '#/definitions/models.DocumentoRequeridoSolicitud'
+      Estado:
+        type: string
+      EstadoId:
+        type: integer
+        format: int64
+      EstadoNombre:
+        type: string
+      FechaApertura:
+        type: string
+      FechaCierre:
+        type: string
+      FechaCreacion:
+        type: string
+      FechaModificacion:
+        type: string
+      FechaProcesamiento:
+        type: string
+      FormasPago:
+        type: array
+        items:
+          $ref: '#/definitions/models.FormaPagoSolicitud'
+      Historial:
+        type: array
+        items:
+          $ref: '#/definitions/models.EventoEstadoSolicitud'
+      Id:
+        type: integer
+        format: int64
+      Items:
+        type: array
+        items:
+          $ref: '#/definitions/models.ItemSolicitudDetalle'
+      JustificacionSeleccion:
+        type: string
+      MedioPago:
+        type: string
+      MedioPagoId:
+        type: integer
+        format: int64
+      MedioPagoNombre:
+        type: string
+      MetodoSeleccion:
+        type: string
+      MetodoSeleccionId:
+        type: integer
+        format: int64
+      MetodoSeleccionNombre:
+        type: string
+      NucleosBasicos:
+        type: array
+        items:
+          $ref: '#/definitions/models.NucleoBasicoSolicitud'
+      NumeroNecesidad:
+        type: number
+        format: double
+      NumeroSolicitud:
+        type: string
+      Objetivo:
+        type: string
+      Observaciones:
+        type: string
+      OrdenadorGastoId:
+        type: integer
+        format: int64
+      OrdenadorGastoNombre:
+        type: string
+      PlanAccion:
+        type: string
+      PlazoEjecucion:
+        type: string
+      RegistroActual:
+        type: boolean
+      Requisitos:
+        type: string
+      ResponsableTerceroId:
+        type: integer
+        format: int64
+      ResponsableTerceroNombre:
+        type: string
+      SolicitudId:
+        type: integer
+        format: int64
+      Tipo:
+        type: string
+      TipoBienServicioId:
+        type: integer
+        format: int64
+      TipoContrato:
+        type: string
+      TipoContratoId:
+        type: integer
+        format: int64
+      TipoContratoNombre:
+        type: string
+      TipoNombre:
+        type: string
+      Titulo:
+        type: string
+      UnidadEjecutoraId:
+        type: integer
+        format: int64
+      UnidadEjecutoraNombre:
+        type: string
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+      UsuarioCreacionNombre:
+        type: string
+      UsuarioModificacionId:
+        type: integer
+        format: int64
+      UsuarioModificacionNombre:
+        type: string
+      VersionId:
+        type: integer
+        format: int64
+      Vigencia:
+        type: integer
+        format: int32
+  models.SolicitudListadoData:
+    title: SolicitudListadoData
+    type: object
+    properties:
+      Data:
+        type: array
+        items:
+          $ref: '#/definitions/models.SolicitudListadoItem'
+      Pagina:
+        type: integer
+        format: int64
+      TamanioPagina:
+        type: integer
+        format: int64
+      Total:
+        type: integer
+        format: int64
+  models.SolicitudListadoItem:
+    title: SolicitudListadoItem
+    type: object
+    properties:
+      DependenciaSolicitanteId:
+        type: integer
+        format: int64
+      Estado:
+        type: string
+      EstadoId:
+        type: integer
+        format: int64
+      FechaApertura:
+        type: string
+      FechaCierre:
+        type: string
+      FechaModificacion:
+        type: string
+      Id:
+        type: integer
+        format: int64
+      NumeroSolicitud:
+        type: string
+      SolicitudId:
+        type: integer
+        format: int64
+      Tipo:
+        type: string
+      TipoBienServicioId:
+        type: integer
+        format: int64
+      Titulo:
+        type: string
+      UnidadEjecutoraId:
+        type: integer
+        format: int64
+      Vigencia:
+        type: integer
+        format: int32
+  models.SolicitudModificacion:
+    title: SolicitudModificacion
+    type: object
+    properties:
+      UsuarioCreacionId:
+        type: integer
+        format: int64
+  models.any:
+    title: any
+    type: object
+tags:
+- name: github.com/udistrital/cotizaciones_mid/controllersSolicitudController
+  description: |
+    SolicitudController gestiona el registro, la actualización y la consulta de
+    solicitudes de cotización.
+- name: github.com/udistrital/cotizaciones_mid/controllersDetalleSolicitudController
+  description: |
+    DetalleSolicitudController gestiona los ítems de una versión de la solicitud
+    de cotización.
+- name: github.com/udistrital/cotizaciones_mid/controllersSolicitudListadoController
+  description: |
+    SolicitudListadoController gestiona la consulta paginada de solicitudes de
+    cotización por creador o por encargado.

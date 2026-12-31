@@ -17,8 +17,12 @@ import (
 	"github.com/udistrital/cotizaciones_mid/models"
 )
 
-const estadoBorradorPrueba = 8194
-const estadoCanceladaPrueba = 8196
+const (
+	estadoBorradorPrueba    = 8194
+	estadoModificandoPrueba = 8461
+	estadoRevisionPrueba    = 8462
+	estadoCanceladaPrueba   = 8196
+)
 
 // crudFalso simula cotizaciones_crud y registra lo que recibe.
 type crudFalso struct {
@@ -175,8 +179,9 @@ func nuevoServicioPrueba() *SolicitudService {
 		&resolvedorFalso{
 			id: estadoBorradorPrueba,
 			porCodigo: map[string]int{
-				"BORRADOR_COT":  estadoBorradorPrueba,
-				"CANCELADA_COT": estadoCanceladaPrueba,
+				"BORRADOR_COT":        estadoBorradorPrueba,
+				"MODIFICANDO_SOL_COT": estadoModificandoPrueba,
+				"CANCELADA_COT":       estadoCanceladaPrueba,
 			},
 		},
 	)

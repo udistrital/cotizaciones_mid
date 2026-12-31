@@ -7,13 +7,16 @@ import (
 	"testing"
 )
 
-// prepararRegistro arma el CRUD de una versión 5 con el estado indicado, con un
-// ítem nuevo (Id 201) que el CRUD crea sin errores. La lista de relaciones
-// responde primero sin ítems y, después de crear, con el ítem nuevo.
-func prepararRegistro(t *testing.T, estadoVersion int) (*crudRutasFalso, *crudRutasFalso) {
+// prepararRegistro arma el CRUD de una versión 5 con el estado indicado y el
+// valor opcional de RegistroActual, que por defecto es true.
+func prepararRegistro(t *testing.T, estadoVersion int, registroActual ...bool) (*crudRutasFalso, *crudRutasFalso) {
 	t.Helper()
+	esVigente := true
+	if len(registroActual) > 0 {
+		esVigente = registroActual[0]
+	}
 	crud := nuevoCRUDRutasFalso()
-	crud.Responder("GET /v1/hist_mst_solicitud_cotizacion/5", http.StatusOK, histJSON(5, 10, estadoVersion, true, true, "2026-12-10 10:00:00"))
+	crud.Responder("GET /v1/hist_mst_solicitud_cotizacion/5", http.StatusOK, histJSON(5, 10, estadoVersion, true, esVigente, "2026-12-10 10:00:00"))
 	crud.Responder("GET /v1/mst_solicitud_cotizacion/10", http.StatusOK, mstJSON(10, true))
 	crud.Secuencia("GET /v1/rel_hist_mst_det_solicitud_cotizacion",
 		`{"Success":true,"Status":"200","Data":[{}],"Total":0}`,
@@ -21,7 +24,7 @@ func prepararRegistro(t *testing.T, estadoVersion int) (*crudRutasFalso, *crudRu
 	crud.Responder("POST /v1/hist_det_solicitud_cotizacion", http.StatusCreated, detalleCompletoJSON(201, 7, idBienPrueba, true))
 	crud.Responder("GET /v1/hist_det_solicitud_cotizacion/201", http.StatusOK, detalleCompletoJSON(201, 7, idBienPrueba, true))
 	crud.Responder("POST /v1/rel_hist_mst_det_solicitud_cotizacion", http.StatusCreated, `{"Success":true,"Status":"201","Data":{"Id":9201,"Activo":true}}`)
-	crud.Responder("PUT /v1/hist_mst_solicitud_cotizacion/5", http.StatusOK, histJSON(5, 10, estadoVersion, true, true, "2026-12-10 10:00:01"))
+	crud.Responder("PUT /v1/hist_mst_solicitud_cotizacion/5", http.StatusOK, histJSON(5, 10, estadoVersion, true, esVigente, "2026-12-10 10:00:01"))
 	nuevoCRUDRutas(t, crud)
 
 	parametros := nuevoCRUDRutasFalso()
@@ -127,6 +130,35 @@ func TestCrearFueraDeBorradorResponde409SinEscribir(t *testing.T) {
 	comprobarStatus(t, err, http.StatusConflict)
 	if escrituras := crud.Escrituras(); len(escrituras) != 0 {
 		t.Fatalf("hubo escrituras con la versión fuera de Borrador: %v", escrituras)
+	}
+}
+
+func TestCrearRegistraItemEnModificacionNoVigente(t *testing.T) {
+	crud, _ := prepararRegistro(t, estadoModificandoPrueba, false)
+
+	item, err := servicioItemsCodigos().Crear(context.Background(), 5, registroValidoJSON(nil))
+	if err != nil {
+		t.Fatalf("Crear devolvió error: %v", err)
+	}
+	if item.Id != 201 {
+		t.Fatalf("Id del ítem = %d, se esperaba 201", item.Id)
+	}
+	if escrituras := crud.Escrituras(); !reflect.DeepEqual(escrituras, escrituraEsperada) {
+		t.Fatalf("escrituras = %v, se esperaban %v", escrituras, escrituraEsperada)
+	}
+	version := crud.Cuerpo("PUT /v1/hist_mst_solicitud_cotizacion/5")
+	if version["EstadoId"] != float64(estadoModificandoPrueba) || version["RegistroActual"] != false {
+		t.Fatalf("la versión recalculada cambió su estado o vigencia: %v", version)
+	}
+}
+
+func TestCrearRechazaVersionEnRevision(t *testing.T) {
+	crud, _ := prepararRegistro(t, estadoRevisionPrueba, false)
+
+	_, err := servicioItemsCodigos().Crear(context.Background(), 5, registroValidoJSON(nil))
+	comprobarStatus(t, err, http.StatusConflict)
+	if escrituras := crud.Escrituras(); len(escrituras) != 0 {
+		t.Fatalf("hubo escrituras para una versión en revisión: %v", escrituras)
 	}
 }
 

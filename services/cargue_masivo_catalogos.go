@@ -9,23 +9,23 @@ import (
 )
 
 // tipoCatalogoUnidadesCargue es el catálogo de unidades que valida la columna Unidad.
-const tipoCatalogoUnidadesCargue = "U_COMERCIO"
+const tipoCatalogoUnidadesCargue = "UND_MED_COT"
 
 // catalogosCargue contiene los catálogos que usa un lote. Se cargan una vez por lote.
-// unidades va de nombre normalizado al Id del parámetro de U_COMERCIO.
+// unidades va de nombre normalizado al Id del parámetro de UND_MED_COT.
 type catalogosCargue struct {
 	unidades map[string]int
 	tipos    ClasificacionIDs
 }
 
-// parametroUnidadCargue es la parte de una unidad de U_COMERCIO que usa el cargue.
+// parametroUnidadCargue es la parte de una unidad de UND_MED_COT que usa el cargue.
 type parametroUnidadCargue struct {
 	Id     int    `json:"Id"`
 	Nombre string `json:"Nombre"`
 	Activo bool   `json:"Activo"`
 }
 
-// cargarCatalogosCargue carga U_COMERCIO y los Ids de TIP_NEC_COT para Bien y
+// cargarCatalogosCargue carga UND_MED_COT y los Ids de TIP_NEC_COT para Bien y
 // Servicio. Responde 502 si Parámetros falla, y 502 si dos unidades activas
 // coinciden al normalizarse, porque no hay forma de elegir la correcta.
 func (s *DetalleSolicitudService) cargarCatalogosCargue(ctx context.Context) (catalogosCargue, error) {
@@ -61,7 +61,7 @@ func (s *DetalleSolicitudService) cargarCatalogosCargue(ctx context.Context) (ca
 	return catalogosCargue{unidades: porClave, tipos: tipos}, nil
 }
 
-// listarUnidadesCargue lee las unidades activas de U_COMERCIO en una sola
+// listarUnidadesCargue lee las unidades activas de UND_MED_COT en una sola
 // consulta. Devuelve 502 si Parámetros no responde o si la respuesta no se lee.
 func listarUnidadesCargue(ctx context.Context) ([]parametroUnidadCargue, error) {
 	filtros := url.Values{

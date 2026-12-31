@@ -31,16 +31,16 @@ func (r *resolvedorCodigosItems) ResolverPorCodigo(_ context.Context, _, codigo 
 	return 0, errParametroNoEncontrado
 }
 
-// servicioItemsCodigos crea el servicio de ítems con BORRADOR_COT y la clasificación
-// resueltos por código.
-// servicioItemsCodigos crea el servicio de ítems con BORRADOR_COT y la clasificación
-// resueltos por código.
+// servicioItemsCodigos crea el servicio de ítems con los estados editables y la
+// clasificación resueltos por código.
 func servicioItemsCodigos() *DetalleSolicitudService {
 	resolvedor := &resolvedorCodigosItems{ids: map[string]int{
-		"BORRADOR_COT":     estadoBorradorPrueba,
-		"BIEN":             idBienPrueba,
-		"SERVICIO":         idServicioPrueba,
-		"BIENES_SERVICIOS": idMixtaPrueba,
+		"BORRADOR_COT":        estadoBorradorPrueba,
+		"MODIFICANDO_SOL_COT": estadoModificandoPrueba,
+		"EN_REVISION_ORD_COT": estadoRevisionPrueba,
+		"BIEN":                idBienPrueba,
+		"SERVICIO":            idServicioPrueba,
+		"BIENES_SERVICIOS":    idMixtaPrueba,
 	}}
 	solicitud := NewSolicitudService(
 		SolicitudConfig{TipoParametroEstadoSolicitud: "EST_SOL_COT", CodigoEstadoBorrador: "BORRADOR_COT"},

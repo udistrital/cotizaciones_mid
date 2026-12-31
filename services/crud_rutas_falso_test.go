@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync"
 	"testing"
 
@@ -29,17 +30,34 @@ type crudRutasFalso struct {
 	rutas      map[string]*respuestaRuta
 	visitas    map[string]int
 	escrituras []string
+	// desconecta simula escrituras recibidas cuyo resultado no llega al cliente.
+	desconecta map[string]bool
 	cuerpos    map[string]map[string]any
 	consultas  map[string][]url.Values
+	// consultas responde GET según un fragmento del parámetro query. Tiene
+	// prioridad sobre rutas.
+	respuestas []consultaFiltro
+	// cuerposTodos guarda cada cuerpo de escritura, en orden, por clave.
+	cuerposTodos map[string][]map[string]any
+}
+
+// consultaFiltro es una respuesta de GET condicionada a un fragmento del query.
+type consultaFiltro struct {
+	clave     string
+	fragmento string
+	estado    int
+	cuerpo    string
 }
 
 // nuevoCRUDRutasFalso crea el simulado con respuestas vacías.
 func nuevoCRUDRutasFalso() *crudRutasFalso {
 	return &crudRutasFalso{
-		rutas:     map[string]*respuestaRuta{},
-		visitas:   map[string]int{},
-		cuerpos:   map[string]map[string]any{},
-		consultas: map[string][]url.Values{},
+		rutas:        map[string]*respuestaRuta{},
+		visitas:      map[string]int{},
+		desconecta:   map[string]bool{},
+		cuerpos:      map[string]map[string]any{},
+		cuerposTodos: map[string][]map[string]any{},
+		consultas:    map[string][]url.Values{},
 	}
 }
 
@@ -58,6 +76,35 @@ func (f *crudRutasFalso) Responder(clave string, estado int, cuerpo string) {
 	f.rutas[clave] = &respuestaRuta{estados: []int{estado}, cuerpos: []string{cuerpo}}
 }
 
+// Desconectar cierra la conexión después de recibir la petición sin enviar respuesta.
+func (f *crudRutasFalso) Desconectar(clave string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.desconecta[clave] = true
+}
+
+// ResponderConsulta fija la respuesta de un GET cuyo parámetro query contiene
+// fragmento. La clave es "GET /ruta". Si varias coinciden, gana la primera fijada.
+func (f *crudRutasFalso) ResponderConsulta(clave, fragmento string, estado int, cuerpo string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	nueva := consultaFiltro{clave: clave, fragmento: fragmento, estado: estado, cuerpo: cuerpo}
+	for i, existente := range f.respuestas {
+		if existente.clave == clave && existente.fragmento == fragmento {
+			f.respuestas[i] = nueva
+			return
+		}
+	}
+	f.respuestas = append(f.respuestas, nueva)
+}
+
+// CuerposDe devuelve todos los cuerpos recibidos en una escritura, en orden.
+func (f *crudRutasFalso) CuerposDe(clave string) []map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]map[string]any(nil), f.cuerposTodos[clave]...)
+}
+
 // Secuencia fija una secuencia de cuerpos para una ruta GET, con estado 200.
 func (f *crudRutasFalso) Secuencia(clave string, cuerpos ...string) {
 	f.mu.Lock()
@@ -66,6 +113,14 @@ func (f *crudRutasFalso) Secuencia(clave string, cuerpos ...string) {
 	for i := range estados {
 		estados[i] = http.StatusOK
 	}
+	f.rutas[clave] = &respuestaRuta{estados: estados, cuerpos: cuerpos}
+}
+
+// SecuenciaEstados fija, para una ruta, una secuencia de estados HTTP con su
+// cuerpo. Cada llamada usa la siguiente posición; la última se repite.
+func (f *crudRutasFalso) SecuenciaEstados(clave string, estados []int, cuerpos []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.rutas[clave] = &respuestaRuta{estados: estados, cuerpos: cuerpos}
 }
 
@@ -101,6 +156,7 @@ func (f *crudRutasFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	clave := r.Method + " " + r.URL.Path
 	f.mu.Lock()
 	ruta, existe := f.rutas[clave]
+	desconecta := f.desconecta[clave]
 	indice := f.visitas[clave]
 	f.visitas[clave]++
 	f.consultas[clave] = append(f.consultas[clave], r.URL.Query())
@@ -109,10 +165,32 @@ func (f *crudRutasFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var cuerpo map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&cuerpo)
 		f.cuerpos[clave] = cuerpo
+		f.cuerposTodos[clave] = append(f.cuerposTodos[clave], cuerpo)
+	}
+	for _, respuesta := range f.respuestas {
+		if respuesta.clave == clave && strings.Contains(r.URL.Query().Get("query"), respuesta.fragmento) {
+			f.mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(respuesta.estado)
+			_, _ = io.WriteString(w, respuesta.cuerpo)
+			return
+		}
 	}
 	f.mu.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
+	if desconecta {
+		hijacker, ok := w.(http.Hijacker)
+		if !ok {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		conn, _, err := hijacker.Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+		return
+	}
 	if !existe {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"Success":false,"Status":"404","Data":null}`)
