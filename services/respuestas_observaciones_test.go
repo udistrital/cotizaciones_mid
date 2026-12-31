@@ -39,6 +39,12 @@ func TestRegistrarRespuestaObservacionAutenticada(t *testing.T) {
 	falso := prepararSolicitanteRespuesta(t)
 
 	falso.Responder(
+		"GET /v1/solicitud_cotizacion_observacion_proveedor_respuesta/",
+		http.StatusOK,
+		`{"Success":true,"Status":"200","Data":[],"Total":0}`,
+	)
+
+	falso.Responder(
 		"POST /v1/solicitud_cotizacion_observacion_proveedor_respuesta/",
 		http.StatusOK,
 		`{"Id":902,"Activo":true}`,
@@ -91,6 +97,43 @@ func TestRegistrarRespuestaObservacionAutenticada(t *testing.T) {
 	}
 	if !strings.Contains(texto, "Respuesta de prueba") {
 		t.Errorf("se perdió el contenido válido: %s", texto)
+	}
+}
+
+func TestRegistrarRespuestaObservacionRechazaDuplicada(t *testing.T) {
+	falso := prepararSolicitanteRespuesta(t)
+
+	claveConsulta := "GET /v1/solicitud_cotizacion_observacion_proveedor_respuesta/"
+	falso.Responder(
+		claveConsulta,
+		http.StatusOK,
+		`{"Success":true,"Status":"200","Data":[{"Id":902,"Activo":true,"Texto":"Respuesta existente","ObservacionId":{"Id":901}}],"Total":1}`,
+	)
+
+	clavePost := "POST /v1/solicitud_cotizacion_observacion_proveedor_respuesta/"
+	var respuesta map[string]any
+
+	ok, status, err := RegistrarRespuestaObservacion(
+		contextoRespuestaObservacion(),
+		901,
+		"Segunda respuesta",
+		&respuesta,
+	)
+
+	if ok {
+		t.Fatal("no debería permitir registrar una segunda respuesta activa")
+	}
+	if status != http.StatusConflict {
+		t.Fatalf("status esperado 409; recibido %d; error: %v", status, err)
+	}
+	if err == nil {
+		t.Fatal("se esperaba un error por respuesta duplicada")
+	}
+	if falso.Visitas(claveConsulta) != 1 {
+		t.Errorf("se esperaba una consulta GET; recibidas: %d", falso.Visitas(claveConsulta))
+	}
+	if falso.Visitas(clavePost) != 0 {
+		t.Errorf("no debería ejecutarse POST; recibidas: %d", falso.Visitas(clavePost))
 	}
 }
 

@@ -50,16 +50,16 @@ func responderResultadoObservaciones(
 	utils.WriteSuccess(c, status, mensaje, response.Data)
 }
 
-// GetAll lista las observaciones de una relación proveedor-solicitud y versión.
+// GetAll lista el foro compartido de la solicitud maestra para un proveedor participante.
 // @Title GetAll
 // @Param relacionId path int true "Identificador de la relación proveedor-solicitud"
-// @Param versionId path int true "Identificador de la versión histórica"
+// @Param versionId path int true "Identificador de una versión histórica asociada a la solicitud maestra"
 // @Success 200
 // @Failure 400 identificadores inválidos
 // @Failure 401 token ausente o inválido
 // @Failure 403 proveedor no autorizado
 // @Failure 502 error al consultar el CRUD
-// @router /observaciones/relacion/:relacionId/version/:versionId [get]
+// @router /observaciones/relacion/:relacionId/:versionId [get]
 func (c *ObservacionesController) GetAll() {
 	relacionID, ok := leerIDRuta(&c.Controller, ":relacionId",
 		"El identificador de la relación debe ser un entero positivo")
@@ -81,17 +81,41 @@ func (c *ObservacionesController) GetAll() {
 		"Observaciones consultadas correctamente")
 }
 
-// Post registra una observación para una relación proveedor-solicitud y versión.
+// GetAllVersion lista el foro compartido de la solicitud maestra para su responsable vigente.
+// @Title GetAllVersion
+// @Param versionId path int true "Identificador de una versión histórica asociada a la solicitud maestra"
+// @Success 200
+// @Failure 400 identificador inválido
+// @Failure 401 token ausente o inválido
+// @Failure 403 usuario no autorizado
+// @Failure 502 error al consultar el CRUD
+// @router /observaciones/version/:versionId [get]
+func (c *ObservacionesController) GetAllVersion() {
+	versionID, ok := leerIDRuta(&c.Controller, ":versionId",
+		"El identificador de la versión debe ser un entero positivo")
+	if !ok {
+		return
+	}
+
+	response := &utils.APIResponse{}
+	ok, status, err := services.ListarObservacionesResponsable(
+		c.Ctx.Request.Context(), int64(versionID), response,
+	)
+	responderResultadoObservaciones(&c.Controller, ok, status, response, err,
+		"Observaciones consultadas correctamente")
+}
+
+// Post registra una observación en el foro compartido, asociada a la relación proveedor-solicitud y su versión.
 // @Title Post
 // @Param relacionId path int true "Identificador de la relación proveedor-solicitud"
-// @Param versionId path int true "Identificador de la versión histórica"
+// @Param versionId path int true "Identificador de una versión histórica asociada a la solicitud maestra"
 // @Param body body contenidoObservacionEntrada true "Contenido de la observación"
 // @Success 201
 // @Failure 400 datos inválidos
 // @Failure 401 token ausente o inválido
 // @Failure 403 proveedor no autorizado
 // @Failure 502 error al registrar en el CRUD
-// @router /observaciones/relacion/:relacionId/version/:versionId [post]
+// @router /observaciones/relacion/:relacionId/:versionId [post]
 func (c *ObservacionesController) Post() {
 	relacionID, ok := leerIDRuta(&c.Controller, ":relacionId",
 		"El identificador de la relación debe ser un entero positivo")
@@ -130,7 +154,7 @@ func (c *ObservacionesController) Post() {
 // @Failure 401 token ausente o inválido
 // @Failure 403 usuario no autorizado
 // @Failure 502 error al consultar el CRUD
-// @router /observaciones/:observacionId/respuestas [get]
+// @router /observaciones/respuestas/:observacionId [get]
 func (c *ObservacionesController) GetRespuestas() {
 	observacionID, ok := leerIDRuta(&c.Controller, ":observacionId",
 		"El identificador de la observación debe ser un entero positivo")
@@ -155,7 +179,7 @@ func (c *ObservacionesController) GetRespuestas() {
 // @Failure 401 token ausente o inválido
 // @Failure 403 usuario no autorizado
 // @Failure 502 error al registrar en el CRUD
-// @router /observaciones/:observacionId/respuestas [post]
+// @router /observaciones/respuestas/:observacionId [post]
 func (c *ObservacionesController) PostRespuesta() {
 	observacionID, ok := leerIDRuta(&c.Controller, ":observacionId",
 		"El identificador de la observación debe ser un entero positivo")
@@ -187,7 +211,7 @@ func (c *ObservacionesController) PostRespuesta() {
 // @Failure 404 respuesta activa inexistente
 // @Failure 409 respuestas activas duplicadas
 // @Failure 502 error al actualizar en el CRUD
-// @router /observaciones/:observacionId/respuestas [put]
+// @router /observaciones/respuestas/:observacionId [put]
 func (c *ObservacionesController) PutRespuesta() {
 	observacionID, ok := leerIDRuta(&c.Controller, ":observacionId",
 		"El identificador de la observación debe ser un entero positivo")

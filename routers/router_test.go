@@ -182,12 +182,13 @@ func TestRutasObservacionesValidanIdentificadores(t *testing.T) {
 		metodo string
 		ruta   string
 	}{
-		{"listar observaciones relacion invalida", http.MethodGet, "/v1/observaciones/relacion/0/version/7"},
-		{"registrar observacion relacion invalida", http.MethodPost, "/v1/observaciones/relacion/0/version/7"},
-		{"listar respuestas", http.MethodGet, "/v1/observaciones/0/respuestas"},
-		{"registrar respuesta", http.MethodPost, "/v1/observaciones/0/respuestas"},
-		{"editar respuesta", http.MethodPut, "/v1/observaciones/0/respuestas"},
-		{"listar observaciones version invalida", http.MethodGet, "/v1/observaciones/relacion/7/version/0"},
+		{"listar observaciones relacion invalida", http.MethodGet, "/v1/observaciones/relacion/0/7"},
+		{"registrar observacion relacion invalida", http.MethodPost, "/v1/observaciones/relacion/0/7"},
+		{"listar respuestas", http.MethodGet, "/v1/observaciones/respuestas/0"},
+		{"registrar respuesta", http.MethodPost, "/v1/observaciones/respuestas/0"},
+		{"editar respuesta", http.MethodPut, "/v1/observaciones/respuestas/0"},
+		{"listar observaciones version invalida", http.MethodGet, "/v1/observaciones/relacion/7/0"},
+		{"listar observaciones version responsable invalida", http.MethodGet, "/v1/observaciones/version/0"},
 	}
 
 	for _, caso := range casos {

@@ -133,7 +133,6 @@ type histSolicitud struct {
 	Titulo                   *string     `json:"Titulo"`
 	FechaApertura            *string     `json:"FechaApertura"`
 	FechaCierre              *string     `json:"FechaCierre"`
-	FechaLimiteObservaciones *string     `json:"FechaLimiteObservaciones"`
 	Objetivo                 *string     `json:"Objetivo"`
 	Requisitos               *string     `json:"Requisitos"`
 	Observaciones            *string     `json:"Observaciones"`
@@ -1041,6 +1040,7 @@ func normalizarFecha(valor *string) (string, error) {
 }
 
 // asegurarFinJSON comprueba que no haya un segundo objeto JSON.
+
 func asegurarFinJSON(dec *json.Decoder) error {
 	var extra any
 	if err := dec.Decode(&extra); err != nil {

@@ -50,6 +50,15 @@ func prepararAutorizacionObservaciones(t *testing.T, relacionMstID int, versionM
 	)
 
 	falso.Responder(
+		"GET /v1/rel_solicitud_cotizacion_proveedor",
+		http.StatusOK,
+		fmt.Sprintf(
+			`{"Success":true,"Status":"200","Data":[{"Id":700,"ProveedorId":80,"Activo":true,"MstSolicitudCotizacionId":%s}],"Total":1}`,
+			relacionMst,
+		),
+	)
+
+	falso.Responder(
 		"GET /v1/hist_mst_solicitud_cotizacion/900",
 		http.StatusOK,
 		fmt.Sprintf(
@@ -62,7 +71,7 @@ func prepararAutorizacionObservaciones(t *testing.T, relacionMstID int, versionM
 		"GET /v1/hist_mst_solicitud_cotizacion",
 		http.StatusOK,
 		fmt.Sprintf(
-			`{"Success":true,"Status":"200","Data":[{"Id":900,"MstSolicitudCotizacionId":{"Id":%d},"FechaLimiteObservaciones":"2099-12-31T23:59:59Z","Activo":true}],"Total":1}`,
+			`{"Success":true,"Status":"200","Data":[{"Id":900,"MstSolicitudCotizacionId":{"Id":%d},"FechaCierre":"2099-12-31","ResponsableTerceroId":25,"RegistroActual":true,"Activo":true}],"Total":1}`,
 			versionMstID,
 		),
 	)
@@ -240,11 +249,6 @@ func TestRegistrarObservacionAutenticada(t *testing.T) {
 		t.Errorf("relación proveedor-solicitud inesperada: %v", payload["RelSolicitudCotizacionProveedorId"])
 	}
 
-	version, okVersion := payload["HistMstSolicitudCotizacionId"].(map[string]any)
-	if !okVersion || version["Id"] != float64(900) {
-		t.Errorf("versión histórica inesperada: %v", payload["HistMstSolicitudCotizacionId"])
-	}
-
 	texto, okTexto := payload["Texto"].(string)
 	if !okTexto {
 		t.Fatal("el campo Texto no llegó como cadena")
@@ -265,7 +269,7 @@ func TestRegistrarObservacionRechazaPlazoInvalido(t *testing.T) {
 	}{
 		{
 			nombre:         "plazo vencido",
-			fecha:          `"2000-01-01T00:00:00Z"`,
+			fecha:          `"2000-01-01"`,
 			statusEsperado: http.StatusConflict,
 		},
 		{
@@ -293,7 +297,7 @@ func TestRegistrarObservacionRechazaPlazoInvalido(t *testing.T) {
 				"GET /v1/hist_mst_solicitud_cotizacion",
 				http.StatusOK,
 				fmt.Sprintf(
-					`{"Success":true,"Status":"200","Data":[{"Id":900,"MstSolicitudCotizacionId":{"Id":500},"FechaLimiteObservaciones":%s,"Activo":true}],"Total":1}`,
+					`{"Success":true,"Status":"200","Data":[{"Id":900,"MstSolicitudCotizacionId":{"Id":500},"FechaCierre":%s,"Activo":true}],"Total":1}`,
 					tt.fecha,
 				),
 			)
@@ -370,7 +374,7 @@ func TestListarObservacionesFiltraPorRelacionVersionYEstado(t *testing.T) {
 		t.Fatal("no se registraron los parámetros de consulta")
 	}
 
-	queryEsperado := "Activo:true,RelSolicitudCotizacionProveedorId.Id:700,HistMstSolicitudCotizacionId.Id:900"
+	queryEsperado := "Activo:true,RelSolicitudCotizacionProveedorId.Id__in:700"
 	if got := consulta.Get("query"); got != queryEsperado {
 		t.Errorf("query esperado %q; recibido %q", queryEsperado, got)
 	}
@@ -382,5 +386,106 @@ func TestListarObservacionesFiltraPorRelacionVersionYEstado(t *testing.T) {
 	}
 	if got := consulta.Get("limit"); got != "0" {
 		t.Errorf("limit esperado 0; recibido %q", got)
+	}
+}
+
+// prepararResponsableListado configura una versión con un responsable específico.
+func prepararResponsableListado(t *testing.T, responsableID int) *crudRutasFalso {
+	t.Helper()
+
+	falso := prepararAutorizacionObservaciones(t, 500, 500)
+
+	falso.Responder(
+		"GET /v1/hist_mst_solicitud_cotizacion/900",
+		http.StatusOK,
+		fmt.Sprintf(
+			`{"Success":true,"Status":"200","Data":{"Id":900,"MstSolicitudCotizacionId":{"Id":500},"ResponsableTerceroId":%d,"RegistroActual":true,"Activo":true}}`,
+			responsableID,
+		),
+	)
+
+	falso.Responder(
+		"GET /v1/hist_mst_solicitud_cotizacion",
+		http.StatusOK,
+		fmt.Sprintf(
+			`{"Success":true,"Status":"200","Data":[{"Id":900,"MstSolicitudCotizacionId":{"Id":500},"ResponsableTerceroId":%d,"RegistroActual":true,"Activo":true,"FechaCierre":"2099-12-31"}],"Total":1}`,
+			responsableID,
+		),
+	)
+
+	return falso
+}
+
+func TestListarObservacionesResponsableAutorizado(t *testing.T) {
+	falso := prepararResponsableListado(t, 25)
+
+	clave := "GET /v1/solicitud_cotizacion_observacion_proveedor/"
+	falso.Responder(
+		clave,
+		http.StatusOK,
+		`{"Success":true,"Status":"200","Data":[{"Id":901,"Activo":true,"Texto":"Observación de prueba","UsuarioCreacionId":80,"HistMstSolicitudCotizacionId":{"Id":900}}],"Total":1}`,
+	)
+
+	var respuesta struct {
+		Data []ObservacionProveedor `json:"Data"`
+	}
+
+	ok, status, err := ListarObservacionesResponsable(
+		contextoRespuestaObservacion(),
+		900,
+		&respuesta,
+	)
+	if err != nil {
+		t.Fatalf("error inesperado al listar observaciones: %v", err)
+	}
+	if !ok || status != http.StatusOK {
+		t.Fatalf("resultado inesperado: ok=%v status=%d", ok, status)
+	}
+	if len(respuesta.Data) != 1 || respuesta.Data[0].Id != 901 {
+		t.Fatalf("observaciones inesperadas: %+v", respuesta.Data)
+	}
+
+	consulta := falso.Consulta(clave)
+	if consulta == nil {
+		t.Fatal("no se registraron los parámetros de consulta")
+	}
+
+	if got := consulta.Get("query"); got != "Activo:true,RelSolicitudCotizacionProveedorId.Id__in:700" {
+		t.Errorf("query inesperado: %q", got)
+	}
+	if got := consulta.Get("sortby"); got != "FechaCreacion" {
+		t.Errorf("sortby inesperado: %q", got)
+	}
+	if got := consulta.Get("order"); got != "asc" {
+		t.Errorf("order inesperado: %q", got)
+	}
+	if got := consulta.Get("limit"); got != "0" {
+		t.Errorf("limit inesperado: %q", got)
+	}
+}
+
+func TestListarObservacionesResponsableNoAutorizado(t *testing.T) {
+	falso := prepararResponsableListado(t, 26)
+
+	clave := "GET /v1/solicitud_cotizacion_observacion_proveedor/"
+
+	var respuesta struct {
+		Data []ObservacionProveedor `json:"Data"`
+	}
+
+	ok, status, err := ListarObservacionesResponsable(
+		contextoRespuestaObservacion(),
+		900,
+		&respuesta,
+	)
+
+	if err == nil {
+		t.Fatal("se esperaba un error de autorización")
+	}
+	if ok || status != http.StatusForbidden {
+		t.Fatalf("resultado inesperado: ok=%v status=%d error=%v", ok, status, err)
+	}
+	if falso.Visitas(clave) != 0 {
+		t.Fatal("se consultaron observaciones sin autorización del responsable")
 	}
 }

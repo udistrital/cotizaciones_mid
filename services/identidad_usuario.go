@@ -7,11 +7,20 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
 
-const urlUserInfoWSO2 = "https://autenticacion.portaloas.udistrital.edu.co/oauth2/userinfo"
+const urlUserInfoWSO2Default = "https://autenticacion.portaloas.udistrital.edu.co/oauth2/userinfo"
+
+func obtenerURLUserInfo() string {
+	url := strings.TrimSpace(os.Getenv("USERINFO_SERVICE"))
+	if url == "" {
+		return urlUserInfoWSO2Default
+	}
+	return url
+}
 
 var (
 	ErrIdentidadNoEncontrada = errors.New("no existe un tercero asociado al usuario autenticado")
@@ -27,47 +36,61 @@ type terceroIdentidad struct {
 }
 
 type respuestaUserInfo struct {
-	Sub string `json:"sub"`
+	Sub  string          `json:"sub"`
+	Role json.RawMessage `json:"role"`
 }
 
-// ResolverIdentidadAutenticada obtiene la identidad WSO2 desde el contexto
-// HTTP y devuelve el Id del tercero asociado.
-func ResolverIdentidadAutenticada(ctx context.Context) (int64, error) {
+// consultarUserInfoAutenticado consulta WSO2 y devuelve la identidad completa.
+// El campo Role es opcional para conservar compatibilidad con el foro.
+func consultarUserInfoAutenticado(ctx context.Context) (respuestaUserInfo, error) {
 	authorization, _ := ctx.Value("Authorization").(string)
 	authorization = strings.TrimSpace(authorization)
 
 	partes := strings.Fields(authorization)
 	if len(partes) != 2 || !strings.EqualFold(partes[0], "Bearer") || partes[1] == "" {
-		return 0, ErrUsuarioNoAutenticado
+		return respuestaUserInfo{}, ErrUsuarioNoAutenticado
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, urlUserInfoWSO2, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, obtenerURLUserInfo(), nil)
 	if err != nil {
-		return 0, fmt.Errorf("no fue posible construir la consulta de identidad: %w", err)
+		return respuestaUserInfo{}, fmt.Errorf("no fue posible construir la consulta de identidad: %w", err)
 	}
+
 	req.Header.Set("Authorization", authorization)
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := clienteUserInfo.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("no fue posible consultar la identidad WSO2: %w", err)
+		return respuestaUserInfo{}, fmt.Errorf("no fue posible consultar la identidad WSO2: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return 0, ErrUsuarioNoAutenticado
+		return respuestaUserInfo{}, ErrUsuarioNoAutenticado
 	}
+
 	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("WSO2 userinfo respondió con HTTP %d", resp.StatusCode)
+		return respuestaUserInfo{}, fmt.Errorf("WSO2 userinfo respondió con HTTP %d", resp.StatusCode)
 	}
 
 	var identidad respuestaUserInfo
 	if err := json.NewDecoder(resp.Body).Decode(&identidad); err != nil {
-		return 0, fmt.Errorf("respuesta inválida de WSO2 userinfo: %w", err)
+		return respuestaUserInfo{}, fmt.Errorf("respuesta inválida de WSO2 userinfo: %w", err)
 	}
 
 	if strings.TrimSpace(identidad.Sub) == "" {
-		return 0, ErrUsuarioNoAutenticado
+		return respuestaUserInfo{}, ErrUsuarioNoAutenticado
+	}
+
+	return identidad, nil
+}
+
+// ResolverIdentidadAutenticada obtiene la identidad WSO2 desde el contexto
+// HTTP y devuelve el Id del tercero asociado.
+func ResolverIdentidadAutenticada(ctx context.Context) (int64, error) {
+	identidad, err := consultarUserInfoAutenticado(ctx)
+	if err != nil {
+		return 0, err
 	}
 
 	return ResolverTerceroPorUsuarioWSO2(ctx, identidad.Sub)

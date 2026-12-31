@@ -41,6 +41,7 @@ func ListarRespuestasObservacion(ctx context.Context, observacionID int64, targe
 }
 
 // RegistrarRespuestaObservacion crea una respuesta asociada a una observación.
+// Impide registrar una segunda respuesta activa para la misma observación.
 func RegistrarRespuestaObservacion(ctx context.Context, observacionID int64, contenido string, target any) (bool, int, error) {
 	if observacionID <= 0 {
 		return false, 400, errors.New("el ID de la observación debe ser mayor que cero")
@@ -54,6 +55,25 @@ func RegistrarRespuestaObservacion(ctx context.Context, observacionID int64, con
 	terceroID, _, status, err := validarSolicitanteObservacion(ctx, observacionID)
 	if err != nil {
 		return false, status, err
+	}
+
+	filtros := url.Values{}
+	filtros.Set("query", fmt.Sprintf("ObservacionId.Id:%d,Activo:true", observacionID))
+	filtros.Set("limit", "2")
+
+	var raw json.RawMessage
+	ok, status, err := GetAllCotizaciones(ctx, endpointRespuestaObservacion, filtros, &raw)
+	if err != nil || !ok {
+		return ok, status, err
+	}
+
+	resultado, err := decodeAPIListWithTotal[RespuestaObservacionProveedor](raw)
+	if err != nil {
+		return false, 502, err
+	}
+
+	if len(resultado.Data) > 0 {
+		return false, 409, errors.New("la observación ya tiene una respuesta activa; utilice la operación de edición")
 	}
 
 	payload := RespuestaObservacionProveedor{

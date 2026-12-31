@@ -48,9 +48,9 @@ func TestResolverTerceroPorUsuarioWSO2(t *testing.T) {
 		error     error
 	}{
 		{
-			nombre: "tercero encontrado",
+			nombre:    "tercero encontrado",
 			respuesta: `[{"Id":25,"Activo":true,"UsuarioWSO2":"sub-prueba"}]`,
-			esperado: 25,
+			esperado:  25,
 		},
 		{
 			nombre:    "tercero no encontrado",
@@ -95,4 +95,37 @@ func TestResolverTerceroPorUsuarioWSO2RechazaSubInvalido(t *testing.T) {
 	if err == nil {
 		t.Fatal("se esperaba error para un sub inválido")
 	}
+}
+
+func TestObtenerURLUserInfo(t *testing.T) {
+	t.Run("usa USERINFO_SERVICE cuando está configurada", func(t *testing.T) {
+		t.Setenv("USERINFO_SERVICE", "https://wso2-pruebas.example.com/userinfo")
+
+		got := obtenerURLUserInfo()
+		esperado := "https://wso2-pruebas.example.com/userinfo"
+
+		if got != esperado {
+			t.Fatalf("URL esperada %q; recibida %q", esperado, got)
+		}
+	})
+
+	t.Run("usa URL predeterminada cuando la variable está vacía", func(t *testing.T) {
+		t.Setenv("USERINFO_SERVICE", "")
+
+		got := obtenerURLUserInfo()
+		if got != urlUserInfoWSO2Default {
+			t.Fatalf("URL esperada %q; recibida %q", urlUserInfoWSO2Default, got)
+		}
+	})
+
+	t.Run("elimina espacios de la variable configurada", func(t *testing.T) {
+		t.Setenv("USERINFO_SERVICE", "  https://wso2-pruebas.example.com/userinfo  ")
+
+		got := obtenerURLUserInfo()
+		esperado := "https://wso2-pruebas.example.com/userinfo"
+
+		if got != esperado {
+			t.Fatalf("URL esperada %q; recibida %q", esperado, got)
+		}
+	})
 }
