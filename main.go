@@ -41,57 +41,97 @@ func main() {
 		parametros,
 	)
 	controllers.ConfigurarSolicitudService(solicitud)
+	controllers.ConfigurarSolicitudVersionesService(
+		services.NewSolicitudVersionesService(solicitud),
+	)
 	controllers.ConfigurarDetalleSolicitudService(services.NewDetalleSolicitudService(
 		solicitud,
 		services.NewResolvedorClasificacion(parametros),
 	))
+	configEstadoSolicitud := configuracionDocumentoRequerido()
 	controllers.ConfigurarDocumentoRequeridoService(services.NewDocumentoRequeridoService(
-		configuracionDocumentoRequerido(),
+		configEstadoSolicitud,
 		parametros,
 	))
+
+	controllers.ConfigurarDocumentoInformativoService(
+		services.NewDocumentoInformativoService(
+			parametros,
+			configuracionEditabilidadSolicitud(),
+			parametros,
+		),
+	)
+
 	controllers.ConfigurarSolicitudListadoService(services.NewSolicitudListadoService(
 		configuracionListadoSolicitudes(),
 		parametros,
 	))
+	controllers.ConfigurarOferentesSolicitudService(
+		services.NewOferentesSolicitudService(parametros),
+	)
 
 	tipoEstadoSolicitud := textoEnvODefecto(
-		"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT")
-	// Los grupos de rol y la sesión son los mismos para el cambio de estado y
-	// la consulta de ofertas.
+		"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT",
+	)
+
+	// Los grupos de rol y la sesión son compartidos por el cambio de estado
+	// y las ofertas (consulta y registro).
 	roles := map[services.GrupoRol][]string{
 		services.GrupoSolicitante: listaEnvODefecto(
 			"COTIZACIONES_ROLES_SOLICITANTE", "JEFE_DEPENDENCIA,ORDENADOR_DEL_GASTO"),
 		services.GrupoOrdenador: listaEnvODefecto(
 			"COTIZACIONES_ROLES_ORDENADOR", "ORDENADOR_DEL_GASTO"),
+		services.GrupoProveedor: listaEnvODefecto(
+			"COTIZACIONES_ROLES_PROVEEDOR", "PROVEEDOR"),
 	}
+
 	sesion := services.NewSesionOAS(textoEnvODefecto(
-		"USERINFO_SERVICE", "https://autenticacion.portaloas.udistrital.edu.co/oauth2/userinfo"))
-	controllers.ConfigurarEstadoSolicitudService(services.NewEstadoSolicitudService(
-		services.EstadoSolicitudConfig{
-			TipoParametroEstadoSolicitud: tipoEstadoSolicitud,
-			Roles:                        roles,
-		},
-		parametros,
-		sesion,
+		"USERINFO_SERVICE",
+		"https://autenticacion.portaloas.udistrital.edu.co/oauth2/userinfo",
 	))
-	controllers.ConfigurarSolicitudConsultaService(services.NewSolicitudConsultaService(
-		tipoEstadoSolicitud,
-		parametros,
-	))
-	controllers.ConfigurarOfertaService(services.NewOfertaService(
-		services.OfertaConfig{
-			TipoParametroEstadoSolicitud: tipoEstadoSolicitud,
-			Roles:                        roles,
-		},
-		parametros,
-		sesion,
-	))
+
+	controllers.ConfigurarEstadoSolicitudService(
+		services.NewEstadoSolicitudService(
+			services.EstadoSolicitudConfig{
+				TipoParametroEstadoSolicitud: tipoEstadoSolicitud,
+				Roles:                        roles,
+			},
+			parametros,
+			sesion,
+		),
+	)
+
+	controllers.ConfigurarSolicitudConsultaService(
+		services.NewSolicitudConsultaService(
+			tipoEstadoSolicitud,
+			parametros,
+		),
+	)
+
+	controllers.ConfigurarOfertaService(
+		services.NewOfertaService(
+			services.OfertaConfig{
+				TipoParametroEstadoSolicitud: tipoEstadoSolicitud,
+				TipoParametroEstadoPostulacion: textoEnvODefecto(
+					"COTIZACIONES_TIPO_PARAMETRO_ESTADO_POSTULACION", "EST_POST_COT"),
+				Roles: roles,
+			},
+			parametros,
+			sesion,
+		),
+	)
+	actividadEconomica := services.NewActividadEconomicaService(configEstadoSolicitud, parametros)
+	controllers.ConfigurarActividadEconomicaService(actividadEconomica)
+	controllers.ConfigurarBusquedaProveedoresService(
+		services.NewBusquedaProveedoresService(actividadEconomica),
+	)
 
 	if beego.BConfig.RunMode == "dev" {
 		beego.BConfig.WebConfig.DirectoryIndex = true
 		beego.BConfig.WebConfig.StaticDir["/swagger"] = "swagger"
 	}
 
+	beego.InsertFilter("*", beego.BeforeStatic, controllers.LimitarCuerpoCargaDocumentoInformativo)
 	configurarCORS()
 	configurarPropagacionAuthorization()
 	apistatus.Init()
@@ -104,8 +144,17 @@ func main() {
 // agrega los encabezados CORS a las respuestas del MID. No se habilita PATCH:
 // las actualizaciones del dominio usan PUT.
 func configurarCORS() {
-	beego.InsertFilter("*", beego.BeforeRouter, cors.Allow(&cors.Options{
-		AllowOrigins: config.CORSAllowedOrigins(beego.BConfig.RunMode),
+	opciones := opcionesCORS(beego.BConfig.RunMode)
+	if len(opciones.AllowOrigins) == 0 {
+		log.Printf("config: CORS sin orígenes permitidos; el acceso cross-origin queda deshabilitado")
+	}
+	beego.InsertFilter("*", beego.BeforeRouter, cors.Allow(opciones))
+}
+
+func opcionesCORS(runMode string) *cors.Options {
+	origenes := config.CORSAllowedOrigins(runMode)
+	return &cors.Options{
+		AllowOrigins: origenes,
 		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowHeaders: []string{
 			"Origin",
@@ -117,11 +166,12 @@ func configurarCORS() {
 			"X-CSRFToken",
 			"X-XSRF-TOKEN",
 			"X-Amzn-Trace-Id",
+			"X-Operacion-Id",
 		},
-		ExposeHeaders:    []string{"Content-Length"},
-		AllowCredentials: true,
+		ExposeHeaders:    []string{"Content-Length", "X-Operacion-Id"},
+		AllowCredentials: false,
 		MaxAge:           12 * time.Hour,
-	}))
+	}
 }
 
 // configurarPropagacionAuthorization registra el contexto compartido que
@@ -163,6 +213,14 @@ func configuracionDocumentoRequerido() services.DocumentoRequeridoConfig {
 			"COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD", "EST_SOL_COT"),
 		CodigoEstadoBorrador: textoEnvODefecto(
 			"COTIZACIONES_CODIGO_ESTADO_BORRADOR", "BORRADOR_COT"),
+	}
+}
+
+func configuracionEditabilidadSolicitud() services.SolicitudEditabilidadConfig {
+	config := configuracionDocumentoRequerido()
+	return services.SolicitudEditabilidadConfig{
+		TipoParametroEstadoSolicitud: config.TipoParametroEstadoSolicitud,
+		CodigoEstadoEditable:         config.CodigoEstadoBorrador,
 	}
 }
 

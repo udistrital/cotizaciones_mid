@@ -25,6 +25,10 @@ type ResumenOferta struct {
 	ItemsSolicitud    int           `json:"ItemsSolicitud"`
 	Documentos        int           `json:"Documentos"`
 	Totales           TotalesOferta `json:"Totales"`
+	// EstadoId y EstadoCodigo son el estado de la postulación (EST_POST_COT)
+	// de la versión vigente.
+	EstadoId     int    `json:"EstadoId"`
+	EstadoCodigo string `json:"EstadoCodigo"`
 }
 
 // InvitacionOferta es una fila del listado: un proveedor invitado a la
@@ -70,6 +74,10 @@ type VersionOferta struct {
 	Descuentos         *string `json:"Descuentos"`
 	Observaciones      *string `json:"Observaciones"`
 	SoporteCotizacion  string  `json:"SoporteCotizacion"`
+	// EstadoId y EstadoCodigo son el estado de la postulación (EST_POST_COT)
+	// de la versión. EstadoCodigo va vacío si el Id no está en el catálogo.
+	EstadoId     int    `json:"EstadoId"`
+	EstadoCodigo string `json:"EstadoCodigo"`
 }
 
 // VersionResumen identifica una versión en la lista de versiones.
@@ -108,8 +116,11 @@ type DocumentoOferta struct {
 	Obligatorio          bool   `json:"Obligatorio"`
 	DocumentoId          int    `json:"DocumentoId"`
 	TipoDocumentoId      int    `json:"TipoDocumentoId"`
-	Enlace               string `json:"Enlace"`
-	FechaCreacion        string `json:"FechaCreacion"`
+	// Nombre es el nombre original del archivo (documento.nombre, #109);
+	// null si no se guardó.
+	Nombre        *string `json:"Nombre"`
+	Enlace        string  `json:"Enlace"`
+	FechaCreacion string  `json:"FechaCreacion"`
 }
 
 // OfertaDetalle es la respuesta de
@@ -125,4 +136,96 @@ type OfertaDetalle struct {
 	Items        []ItemOferta      `json:"Items"`
 	Totales      TotalesOferta     `json:"Totales"`
 	Documentos   []DocumentoOferta `json:"Documentos"`
+}
+
+// OfertaRegistro es el cuerpo de POST /v1/solicitud/oferta/:idSolicitud. El
+// proveedor no viaja en el cuerpo: se toma de la sesión. Los campos son
+// punteros para distinguir "no enviado" de un valor vacío.
+type OfertaRegistro struct {
+	// FechaVencimiento es el último día de validez de la oferta (AAAA-MM-DD).
+	FechaVencimiento   *string `json:"FechaVencimiento"`
+	Descripcion        *string `json:"Descripcion"`
+	InformacionEntrega *string `json:"InformacionEntrega"`
+	Descuentos         *string `json:"Descuentos"`
+	Observaciones      *string `json:"Observaciones"`
+	// SoporteCotizacion es el uuid del documento de soporte, ya cargado en el
+	// gestor documental.
+	SoporteCotizacion *string `json:"SoporteCotizacion"`
+	// Items son los ítems cotizados. Los ítems de la solicitud que no vienen
+	// quedan sin cotizar (oferta parcial).
+	Items []ItemOfertaRegistro `json:"Items"`
+	// Documentos son las referencias a los documentos requeridos, ya cargados
+	// en el gestor documental.
+	Documentos []DocumentoOfertaRegistro `json:"Documentos"`
+}
+
+// ItemOfertaRegistro es un ítem cotizado de la oferta.
+type ItemOfertaRegistro struct {
+	// DetSolicitudCotizacionId es el ítem de la solicitud que se cotiza.
+	DetSolicitudCotizacionId *int     `json:"DetSolicitudCotizacionId"`
+	ValorUnitario            *float64 `json:"ValorUnitario"`
+	// Iva es la tasa entre 0 y 1 (0.19 = 19 %).
+	Iva          *float64 `json:"Iva"`
+	FichaTecnica *string  `json:"FichaTecnica"`
+}
+
+// DocumentoOfertaRegistro es la referencia a un documento que responde a un
+// documento requerido de la solicitud. El archivo se carga aparte; aquí solo
+// se guarda su enlace.
+type DocumentoOfertaRegistro struct {
+	DocumentoRequeridoId *int    `json:"DocumentoRequeridoId"`
+	Enlace               *string `json:"Enlace"`
+	// Nombre es opcional: el nombre original del archivo (documento.nombre).
+	Nombre *string `json:"Nombre"`
+}
+
+// OfertaActualizacion es el cuerpo de PUT /v1/solicitud/oferta/:idSolicitud:
+// el ajuste de la oferta después de una modificación aprobada de la solicitud
+// (PENDIENTE_AJUSTE → AJUSTE_CONFIRMADO en la máquina de postulación). Crea
+// una versión nueva de la oferta; la anterior queda en el historial.
+//
+// Hay dos formas:
+//   - Reconfirmar: true y ningún otro campo. La nueva versión mantiene los
+//     datos, los ítems todavía vigentes en la solicitud y los documentos.
+//   - Los mismos campos del registro, con la oferta completa. Documentos es
+//     opcional: si no viene se conservan los documentos de la oferta; si
+//     viene, reemplaza los documentos de los requeridos que incluye.
+type OfertaActualizacion struct {
+	Reconfirmar bool `json:"Reconfirmar"`
+	OfertaRegistro
+}
+
+// CambioEstadoOfertaEntrada es el cuerpo de
+// POST /v1/solicitud/oferta/estado/:idSolicitud. El proveedor se toma de la
+// sesión.
+type CambioEstadoOfertaEntrada struct {
+	// Accion es la acción que se ejecuta. Por ahora solo ENVIAR: pasa la
+	// oferta de APLICANDO_POST a OFERTA_ENVIADA_POST.
+	Accion string `json:"Accion"`
+	// Justificacion es opcional; si no viene se registra un motivo por
+	// defecto en el historial de estados de la oferta.
+	Justificacion string `json:"Justificacion"`
+}
+
+// EstadoOferta es un estado de la postulación: su Id en Parámetros y su
+// código.
+type EstadoOferta struct {
+	Id     int    `json:"Id"`
+	Codigo string `json:"Codigo"`
+}
+
+// CambioEstadoOferta es la respuesta del cambio de estado de la oferta.
+type CambioEstadoOferta struct {
+	SolicitudId int `json:"SolicitudId"`
+	// OfertaId es el de mst_cotizacion y VersionId el de la versión
+	// (hist_mst_cotizacion) cuyo estado cambió.
+	OfertaId             int          `json:"OfertaId"`
+	VersionId            int          `json:"VersionId"`
+	Accion               string       `json:"Accion"`
+	EstadoAnterior       EstadoOferta `json:"EstadoAnterior"`
+	EstadoNuevo          EstadoOferta `json:"EstadoNuevo"`
+	ResponsableTerceroId int          `json:"ResponsableTerceroId"`
+	Justificacion        string       `json:"Justificacion"`
+	// FechaEnvio es la nueva fecha de envío de la versión.
+	FechaEnvio string `json:"FechaEnvio"`
 }

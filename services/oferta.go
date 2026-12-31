@@ -37,9 +37,12 @@ const (
 	msgOfertaAntesDelCierre  = "La oferta no está disponible antes del cierre de la solicitud"
 	msgProveedorNoInvitado   = "El proveedor no está invitado a la solicitud"
 	msgProveedorSinOferta    = "El proveedor no ha enviado oferta"
-	msgVersionNoEncontrada   = "Versión de la oferta no encontrada"
-	msgProveedorIDInvalido   = "El identificador del proveedor debe ser un entero positivo"
-	msgVersionIDInvalido     = "version debe ser un entero positivo"
+	// msgProveedorSinOfertaRegistrada es para el propio proveedor: incluye el
+	// borrador, así que lo que falta es el registro, no el envío.
+	msgProveedorSinOfertaRegistrada = "El proveedor no ha registrado oferta en esta solicitud"
+	msgVersionNoEncontrada          = "Versión de la oferta no encontrada"
+	msgProveedorIDInvalido          = "El identificador del proveedor debe ser un entero positivo"
+	msgVersionIDInvalido            = "version debe ser un entero positivo"
 )
 
 // tamanoLoteIds limita cuántos ids viajan en un filtro __in, para no armar
@@ -59,6 +62,9 @@ type OfertaConfig struct {
 	// TipoParametroEstadoSolicitud es el código del tipo de parámetro de los
 	// estados de la solicitud (EST_SOL_COT).
 	TipoParametroEstadoSolicitud string
+	// TipoParametroEstadoPostulacion es el código del tipo de parámetro de los
+	// estados de la postulación del oferente (EST_POST_COT).
+	TipoParametroEstadoPostulacion string
 	// Roles son los roles del autenticador que pertenecen a cada grupo.
 	Roles map[GrupoRol][]string
 	// Ahora devuelve la hora actual. Si es nil se usa time.Now; las pruebas lo
@@ -77,6 +83,17 @@ type OfertaService struct {
 // NewOfertaService crea el service de ofertas.
 func NewOfertaService(config OfertaConfig, parametros ResolvedorParametros, sesion ResolvedorSesion) *OfertaService {
 	return &OfertaService{config: config, parametros: parametros, sesion: sesion}
+}
+
+// verificarConfiguracion responde 500 si falta algo de lo que dependen las
+// ofertas.
+func (s *OfertaService) verificarConfiguracion() error {
+	if s.parametros == nil || s.sesion == nil || s.config.TipoParametroEstadoSolicitud == "" ||
+		s.config.TipoParametroEstadoPostulacion == "" {
+		return errorSolicitud(http.StatusInternalServerError, msgOfertaNoConfigurada,
+			errors.New("faltan Parámetros, la sesión o los tipos de parámetro de los estados"))
+	}
+	return nil
 }
 
 // gruposConsultaOfertas son los grupos de rol que pueden ver las ofertas.
@@ -120,7 +137,9 @@ type versionOfertaCRUD struct {
 	SoporteCotizacion  string  `json:"SoporteCotizacion"`
 	AnteriorId         *idCRUD `json:"AnteriorId"`
 	RegistroActual     bool    `json:"RegistroActual"`
+	EstadoId           int     `json:"EstadoId"`
 	Activo             bool    `json:"Activo"`
+	FechaCreacion      string  `json:"FechaCreacion"`
 }
 
 type itemOfertaCRUD struct {
@@ -134,6 +153,7 @@ type itemOfertaCRUD struct {
 }
 
 type relItemOfertaCRUD struct {
+	Id        int             `json:"Id"`
 	MaestroId *idCRUD         `json:"MaestroId"`
 	DetalleId *itemOfertaCRUD `json:"DetalleId"`
 	Activo    bool            `json:"Activo"`
@@ -159,9 +179,10 @@ type documentoOfertaCRUD struct {
 		Obligatorio     bool   `json:"Obligatorio"`
 	} `json:"DocumentoRequeridoId"`
 	DocumentoId *struct {
-		Id              int    `json:"Id"`
-		TipoDocumentoId int    `json:"TipoDocumentoId"`
-		Enlace          string `json:"Enlace"`
+		Id              int     `json:"Id"`
+		TipoDocumentoId int     `json:"TipoDocumentoId"`
+		Nombre          *string `json:"Nombre"`
+		Enlace          string  `json:"Enlace"`
 	} `json:"DocumentoId"`
 	Activo        bool   `json:"Activo"`
 	FechaCreacion string `json:"FechaCreacion"`
@@ -203,7 +224,11 @@ func (s *OfertaService) Listar(ctx context.Context, solicitudID int) (models.Lis
 		return listado, nil
 	}
 
-	resumenes, err := resumirOfertas(ctx, solicitudID, invitaciones)
+	estadosOferta, err := resolverEstadosPostulacion(ctx, s.parametros, s.config.TipoParametroEstadoPostulacion)
+	if err != nil {
+		return models.ListadoOfertas{}, err
+	}
+	resumenes, err := resumirOfertas(ctx, solicitudID, invitaciones, estadosOferta)
 	if err != nil {
 		return models.ListadoOfertas{}, err
 	}
@@ -225,9 +250,8 @@ func (s *OfertaService) Listar(ctx context.Context, solicitudID int) (models.Lis
 // autorizar valida la sesión, la solicitud, el rol y el estado. Devuelve si
 // las ofertas ya se pueden mostrar (RN-29).
 func (s *OfertaService) autorizar(ctx context.Context, solicitudID int) (bool, error) {
-	if s.parametros == nil || s.sesion == nil || s.config.TipoParametroEstadoSolicitud == "" {
-		return false, errorSolicitud(http.StatusInternalServerError, msgOfertaNoConfigurada,
-			errors.New("faltan Parámetros, la sesión o el tipo de parámetro del estado"))
+	if err := s.verificarConfiguracion(); err != nil {
+		return false, err
 	}
 	sesion, err := s.sesion.Resolver(ctx)
 	if err != nil {
@@ -328,7 +352,7 @@ func consultarInvitaciones(ctx context.Context, solicitudID int) ([]invitacionCR
 // resumirOfertas arma el resumen de la versión vigente de la oferta de cada
 // invitación. La clave del mapa es el id de la invitación; las invitaciones
 // sin oferta no aparecen.
-func resumirOfertas(ctx context.Context, solicitudID int, invitaciones []invitacionCRUD) (map[int]*models.ResumenOferta, error) {
+func resumirOfertas(ctx context.Context, solicitudID int, invitaciones []invitacionCRUD, estadosOferta map[string]int) (map[int]*models.ResumenOferta, error) {
 	resumenes := map[int]*models.ResumenOferta{}
 	if len(invitaciones) == 0 {
 		return resumenes, nil
@@ -420,10 +444,12 @@ func resumirOfertas(ctx context.Context, solicitudID int, invitaciones []invitac
 		}
 	}
 
+	noEnviados := estadosNoEnviados(estadosOferta)
 	for invitacionID, ofertaID := range ofertaDeInvitacion {
 		vigente, tieneVersion := vigentes[ofertaID]
-		if !tieneVersion {
-			// Una oferta sin versiones activas no es una oferta enviada.
+		if !tieneVersion || noEnviados[vigente.EstadoId] {
+			// Una oferta sin versiones activas, en borrador o vencida sin
+			// enviar no es una oferta enviada.
 			continue
 		}
 		_, totales, cotizados := armarItems(itemsDeVersion[vigente.Id], itemsSolicitud, vigente.Id)
@@ -438,6 +464,8 @@ func resumirOfertas(ctx context.Context, solicitudID int, invitaciones []invitac
 			ItemsSolicitud:    len(itemsSolicitud),
 			Documentos:        documentosDeOferta[ofertaID],
 			Totales:           totales,
+			EstadoId:          vigente.EstadoId,
+			EstadoCodigo:      codigoEstadoOferta(estadosOferta, vigente.EstadoId),
 		}
 	}
 	return resumenes, nil
@@ -636,19 +664,58 @@ func (s *OfertaService) Obtener(ctx context.Context, solicitudID, proveedorID, v
 	if err != nil {
 		return models.OfertaDetalle{}, err
 	}
-	ofertas, err := listarPorIds[ofertaCRUD](ctx, endpointOferta, "RelSolicitudCotizacionProveedorId.Id", []int{invitacion.Id}, "Activo:true")
+	return s.armarDetalleOferta(ctx, solicitudID, proveedorID, invitacion.Id, versionID, false)
+}
+
+// ObtenerPropia devuelve la oferta del proveedor de la sesión en la solicitud,
+// incluida la que todavía no envió (APLICANDO_POST) o venció sin enviarse: el
+// proveedor necesita recuperarla para corregirla, enviarla o ajustarla. No
+// aplica RN-29: la reserva de las ofertas es frente al solicitante, no frente
+// a su autor.
+//
+// Orden de validación: ids (400), sesión (401), rol (403), solicitud (404),
+// proveedor del usuario e invitación (403), oferta y versión (404).
+func (s *OfertaService) ObtenerPropia(ctx context.Context, solicitudID, versionID int) (models.OfertaDetalle, error) {
+	switch {
+	case solicitudID <= 0:
+		return models.OfertaDetalle{}, errorSolicitud(http.StatusBadRequest, msgSolicitudIDInvalido, nil)
+	case versionID < 0:
+		return models.OfertaDetalle{}, errorSolicitud(http.StatusBadRequest, msgVersionIDInvalido, nil)
+	}
+	if err := s.verificarConfiguracion(); err != nil {
+		return models.OfertaDetalle{}, err
+	}
+	p, err := s.participacionProveedor(ctx, solicitudID)
+	if err != nil {
+		return models.OfertaDetalle{}, err
+	}
+	return s.armarDetalleOferta(ctx, solicitudID, p.proveedorID, p.invitacionID, versionID, true)
+}
+
+// armarDetalleOferta lee la oferta activa de la invitación y arma su detalle:
+// la versión vigente, o la indicada en versionID (0 = vigente), con sus ítems,
+// totales, documentos y la lista de versiones. Con incluirNoEnviadas en false
+// (vista del solicitante) una oferta en borrador o vencida sin enviar responde
+// 404, como si no existiera.
+func (s *OfertaService) armarDetalleOferta(ctx context.Context, solicitudID, proveedorID, invitacionID, versionID int,
+	incluirNoEnviadas bool) (models.OfertaDetalle, error) {
+	msgSinOferta := msgProveedorSinOferta
+	if incluirNoEnviadas {
+		msgSinOferta = msgProveedorSinOfertaRegistrada
+	}
+	ofertas, err := listarPorIds[ofertaCRUD](ctx, endpointOferta, "RelSolicitudCotizacionProveedorId.Id", []int{invitacionID}, "Activo:true")
 	if err != nil {
 		return models.OfertaDetalle{}, err
 	}
 	ofertaID := 0
 	for _, o := range ofertas {
 		if o.Activo && o.RelSolicitudCotizacionProveedorId != nil &&
-			o.RelSolicitudCotizacionProveedorId.Id == invitacion.Id && o.Id > ofertaID {
+			o.RelSolicitudCotizacionProveedorId.Id == invitacionID && o.Id > ofertaID {
 			ofertaID = o.Id
 		}
 	}
 	if ofertaID == 0 {
-		return models.OfertaDetalle{}, errorSolicitud(http.StatusNotFound, msgProveedorSinOferta, nil)
+		return models.OfertaDetalle{}, errorSolicitud(http.StatusNotFound, msgSinOferta, nil)
 	}
 
 	todas, err := listarPorIds[versionOfertaCRUD](ctx, endpointVersionOferta, "MstCotizacionId.Id", []int{ofertaID}, "Activo:true")
@@ -662,10 +729,19 @@ func (s *OfertaService) Obtener(ctx context.Context, solicitudID, proveedorID, v
 		}
 	}
 	if len(versiones) == 0 {
-		return models.OfertaDetalle{}, errorSolicitud(http.StatusNotFound, msgProveedorSinOferta, nil)
+		return models.OfertaDetalle{}, errorSolicitud(http.StatusNotFound, msgSinOferta, nil)
 	}
 	ordenarVersiones(versiones)
 	vigente := indiceVigente(versiones)
+	estadosOferta, err := resolverEstadosPostulacion(ctx, s.parametros, s.config.TipoParametroEstadoPostulacion)
+	if err != nil {
+		return models.OfertaDetalle{}, err
+	}
+	if !incluirNoEnviadas && estadosNoEnviados(estadosOferta)[versiones[vigente].EstadoId] {
+		// La oferta está en borrador o venció sin enviarse: para el
+		// solicitante el proveedor no presentó oferta.
+		return models.OfertaDetalle{}, errorSolicitud(http.StatusNotFound, msgSinOferta, nil)
+	}
 	elegida := vigente
 	if versionID > 0 {
 		elegida = -1
@@ -714,7 +790,7 @@ func (s *OfertaService) Obtener(ctx context.Context, solicitudID, proveedorID, v
 		Id:           ofertaID,
 		SolicitudId:  solicitudID,
 		ProveedorId:  proveedorID,
-		InvitacionId: invitacion.Id,
+		InvitacionId: invitacionID,
 		Version: models.VersionOferta{
 			Id:                 version.Id,
 			Numero:             elegida + 1,
@@ -727,6 +803,8 @@ func (s *OfertaService) Obtener(ctx context.Context, solicitudID, proveedorID, v
 			Descuentos:         version.Descuentos,
 			Observaciones:      version.Observaciones,
 			SoporteCotizacion:  version.SoporteCotizacion,
+			EstadoId:           version.EstadoId,
+			EstadoCodigo:       codigoEstadoOferta(estadosOferta, version.EstadoId),
 		},
 		Versiones:  resumen,
 		Items:      items,
@@ -782,17 +860,24 @@ func consultarDocumentosOferta(ctx context.Context, ofertaID int) ([]models.Docu
 		if f := d.DocumentoId; f != nil {
 			doc.DocumentoId = f.Id
 			doc.TipoDocumentoId = f.TipoDocumentoId
+			doc.Nombre = f.Nombre
 			doc.Enlace = f.Enlace
 		}
 		documentos = append(documentos, doc)
 	}
+	ordenarDocumentosOferta(documentos)
+	return documentos, nil
+}
+
+// ordenarDocumentosOferta ordena por documento requerido y, dentro de cada
+// uno, por id.
+func ordenarDocumentosOferta(documentos []models.DocumentoOferta) {
 	sort.SliceStable(documentos, func(i, j int) bool {
 		if documentos[i].DocumentoRequeridoId != documentos[j].DocumentoRequeridoId {
 			return documentos[i].DocumentoRequeridoId < documentos[j].DocumentoRequeridoId
 		}
 		return documentos[i].Id < documentos[j].Id
 	})
-	return documentos, nil
 }
 
 // ── Lecturas genéricas al CRUD ─────────────────────────────────────────────
